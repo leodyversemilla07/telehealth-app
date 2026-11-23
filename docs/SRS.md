@@ -92,7 +92,7 @@ The application is designed as a **minimal viable product (MVP)** with three pri
 | Consultation Consent       | Versioned, appointment-scoped data-sharing consent enforced server-side at booking (F-APPT-10)                | ✅ Implemented                                                   |
 | Consent Withdrawal         | Patients can withdraw the consent of an upcoming appointment and export their consent history (F-APPT-11/12)  | ✅ Implemented                                                   |
 | Consultation Payments      | Consultation fee collected through a payment gateway before the consultation (F-PAY)                          | ✅ Implemented (provider-agnostic: PayMongo, Stripe, local test) |
-| Account Deletion           | DELETE /api/users/me + UI; deactivates user, removes direct identifiers, retains anonymized clinical records. | ✅ Implemented                                                   |
+| Account Deletion           | `users.deleteAccount` tRPC procedure + UI; deactivates user, removes direct identifiers, retains anonymized clinical records. | ✅ Implemented                                                   |
 | Server-side Route Guard    | Next.js 16 proxy.ts session check on protected areas                                                          | ✅ Implemented                                                   |
 | Standardized Error Codes   | SRS Appendix C codes in every error response (NFR-REL-03)                                                     | ✅ Implemented                                                   |
 
@@ -841,117 +841,161 @@ The complete schema is maintained at `packages/db/prisma/schema.prisma` (the `@t
 
 ### Appendix B: API Route Map
 
-> **Note:** the domain modules have migrated from REST onto typed **tRPC**
-> procedures at `/api/trpc` (admin, appointments, auditLogs, availability,
-> doctors, documents, notifications, patients, records, reviews). The REST
-> paths below remain for the auth-adjacent (Better Auth), multipart/binary
-> (document and avatar upload) and streaming/third-party (LiveKit) modules,
-> which cannot use a JSON procedure contract.
+> **Decision (2026-11-30):** the REST/tRPC split is now **permanent**, not a
+> migration in progress. The two surfaces are separated by purpose, not by
+> legacy:
+>
+> - **tRPC** (`/api/trpc`) — the **domain surface**. Everything the app
+>   itself calls: appointments, availability, admin and audit, chat, consent,
+>   doctors, documents, notifications, patients, payments, push,
+>   recommendations, records, reviews, security alerts and users.
+> - **REST** (`/api/**`) — the **edge surface**. Better Auth, multipart and
+>   binary transfers (document upload, avatar upload, file download),
+>   third-party integrations (LiveKit tokens, payment provider webhooks) and
+>   the public doctor directory.
+>
+> The admin and audit-log surface is on tRPC (`admin`, `auditLogs`). See
+> B.1 for the rule, B.2 for the reasoning and B.6 for the known costs.
+
+#### B.1 The rule
+
+| The endpoint is…                                                                                  | It goes on… |
+| ------------------------------------------------------------------------------------------------- | ----------- |
+| A domain procedure the web app calls (appointments, availability, admin, audit, chat, consent, …) | tRPC        |
+| Part of the admin / compliance area                                                               | tRPC        |
+| A multipart upload or a file stream                                                               | REST        |
+| A third-party callback or integration token                                                       | REST        |
+| Owned by Better Auth                                                                              | REST        |
+| Public, unauthenticated directory data                                                            | REST        |
+
+A module may have both: `documents` exposes tRPC procedures for the metadata
+and a REST controller for the multipart upload and the authenticated file
+download; `payments` exposes tRPC procedures for checkout, listing and
+refunds, and a REST controller for the provider webhooks. Both are
+deliberate — a webhook needs the raw body and a download needs a stream,
+neither of which tRPC handles.
+
+#### B.2 Why the admin surface is on tRPC
+
+1. **One contract for the whole domain.** The admin procedures are inferred
+   from the server's Zod schemas exactly like the rest of the app, so the
+   web no longer hand-writes the admin response types.
+2. **Server-side filtering is part of the contract.** Search, filtering and
+   pagination over `admin.listUsers`, `admin.listAllDoctors`,
+   `admin.reports` and `auditLogs.list` live in the router inputs and are
+   covered by contract tests.
+3. **The compliance surface is read by the admin console, which is a tRPC
+   client.** Keeping a second REST surface for it would mean two validation
+   paradigms and two response-type registries for the same data.
+4. **The contract drift is closed.** The admin responses are declared as
+   Zod contracts in the API (`admin.contracts.ts`,
+   `audit-logs.contracts.ts`), so the web infers them instead of restating
+   them.
+
+#### B.3 REST routes
+
+Global prefix `/api`. Health lives at `/` (no prefix). Socket.IO is mounted
+on the raw server at `/socket.io` (outside the prefix).
 
 ```
-# Authentication (Better Auth)
+# Health
+GET  /                              # Liveness + database probe
+
+# Authentication (Better Auth — owns /api/auth/*)
+# The exact sub-paths are Better Auth's route set; the web calls them
+# through the Better Auth client SDK, never by hand.
 POST /api/auth/sign-in
 POST /api/auth/sign-up
 POST /api/auth/sign-out
 POST /api/auth/reset-password
 POST /api/auth/forgot-password
 POST /api/auth/change-password
-GET /api/auth/session
-
-# 2FA (Better Auth)
+GET  /api/auth/session
 POST /api/auth/two-factor/verify
 POST /api/auth/two-factor/enable
 POST /api/auth/two-factor/disable
 POST /api/auth/two-factor/backup-codes
 
-# Doctor Discovery (public)
-GET /api/doctors                       # Search approved doctors (specialty, search, sort)
-GET /api/doctors/:id                   # Doctor profile detail (with avg rating)
-POST /api/recommendations              # AI recommendation (symptoms → doctors)
+# Documents — multipart upload and authenticated binary download
+POST /api/documents                # Multipart, 10 MB cap + MIME/magic-byte check
+GET  /api/documents/:id/file       # Authenticated stream — never public
 
-# Availability (public + doctor)
-GET /api/availability/:doctorId        # Doctor's weekly schedule
-GET /api/availability/:doctorId/slots?date=  # Available slots for a date
-PUT /api/availability                  # Set weekly availability (Doctor)
-GET /api/availability/mine             # Get my availability (Doctor)
-POST /api/availability/time-off        # Block specific time (Doctor)
-GET /api/availability/time-off         # Get my time-off blocks (Doctor)
-DELETE /api/availability/time-off/:id  # Remove a time-off entry (Doctor)
+# Users — multipart avatar and public directory
+POST /api/users/me/avatar          # Multipart upload
+GET  /api/users/public             # Public doctor directory (no PHI)
 
-# Appointments
-POST /api/appointments                 # Create appointment (Patient)
-GET /api/appointments                  # My appointments list (Patient or Doctor)
-GET /api/appointments/:id              # Appointment detail
-PATCH /api/appointments/:id/status     # Update status (Doctor/Admin)
-PATCH /api/appointments/:id/cancel     # Cancel appointment
-PATCH /api/appointments/:id/reschedule # Reschedule appointment (Patient)
-GET /api/appointments/upcoming         # Upcoming appointments
-GET /api/appointments/history          # Past appointments
+# Payments — provider webhooks (raw body + signature verification)
+POST /api/payments/webhook
+POST /api/payments/webhook/:provider
 
-# Medical Documents — tRPC: documents.byAppointment, documents.mine
-# The multipart upload and the binary download stay on REST:
-# POST /api/documents, GET /api/documents/:id/file
-
-# Medical Records & Prescriptions
-GET /api/records/consultations         # My consultations list
-GET /api/records/consultations/:id     # Single consultation detail
-POST /api/records/consultations        # Create consultation notes (Doctor)
-POST /api/records/consultations/:id/prescriptions  # Add prescription (Doctor)
-GET /api/records/prescriptions         # My prescriptions (Patient)
-
-# Video Consultation (LiveKit) — REST: the LiveKit token minting stays on
-# REST because it is a third-party streaming integration, not a JSON domain
-# procedure.
-POST /api/video/join                   # Get token to join the appointment room
-POST /api/video/end                    # End consultation
-
-# Notifications (Socket.IO + tRPC notifications router)
-GET /api/notifications                 # List notifications
-GET /api/notifications/unread-count    # Unread count
-PATCH /api/notifications/:id/read      # Mark as read
-PATCH /api/notifications/read-all      # Mark all as read
-
-# Chat — tRPC: chat.conversations, chat.conversation, chat.contacts,
-# chat.unreadCount, chat.send, chat.markAsRead
-# Real-time delivery runs over Socket.IO (/socket.io).
-
-# Patient Profile
-POST /api/patients/profile             # Create/update patient profile
-GET /api/patients/profile              # Get patient profile
-
-# Doctor Registration
-POST /api/doctors/register             # Register as doctor
-
-# Doctor Reviews
-GET /api/reviews/doctors/:doctorId     # Get doctor reviews
-POST /api/reviews                      # Submit review (Patient)
-
-# User Management (Self) — tRPC: users.me, users.updateMe, users.sessions,
-# users.revokeSession, users.revokeOtherSessions, users.deleteAccount
-# The avatar upload stays REST (multipart): POST /api/users/me/avatar
-
-# Security Alerts — tRPC: securityAlerts.list, securityAlerts.markAllRead
-
-# Consent — tRPC: consent.list, consent.record
-
-# AI Recommendations — tRPC: recommendations.recommend,
-# recommendations.checkSymptoms
-
-# Push Notifications — tRPC: push.vapidPublicKey, push.subscribe,
-# push.unsubscribe
-
-# Admin + Audit (tRPC — /api/trpc)
-# admin.dashboard, admin.reports, admin.listUsers, admin.getUser,
-# admin.updateUser, admin.banUser, admin.unbanUser, admin.setRole,
-# admin.listAllDoctors, admin.approveDoctor, admin.rejectDoctor,
-# admin.verifyDoctor, admin.unverifyDoctor, auditLogs.list
-
-# Security Alerts (User-facing)
-GET /api/security-alerts               # My security alerts
-
-# Storage (S3)
-POST /api/storage/upload               # Upload file (profile photo, etc.)
+# Video consultation (LiveKit) — third-party token minting
+POST /api/video/join               # Get token to join the appointment room
+POST /api/video/end                # End consultation
 ```
+
+#### B.4 tRPC procedures
+
+Mounted at `/api/trpc`. 87 procedures across 17 routers. Role restrictions
+are enforced by `RolesMiddleware`; 2FA is required for DOCTOR and ADMIN
+procedures.
+
+```
+admin           dashboard, reports, listUsers, getUser, updateUser, banUser,
+                unbanUser, setRole, listAllDoctors, approveDoctor,
+                rejectDoctor, verifyDoctor, unverifyDoctor
+appointments    create, findMine, findUpcoming, findHistory, findOne,
+                updateStatus, cancel, reschedule, sendReminders
+auditLogs       list
+availability    setAvailability, getMyAvailability, addTimeOff, getTimeOff,
+                deleteTimeOff, getAvailableSlots, getSchedule
+chat            conversations, conversation, contacts, unreadCount, send,
+                markAsRead
+consent         list, record, export, revokeForAppointment
+doctors         list, byId, register, myProfile, updateMyProfile
+documents       byAppointment, mine
+notifications   list, unreadCount, preferences, updatePreferences,
+                markAllRead, markAsRead
+patients        me, updateMe
+payments        createCheckout, myPayments, byId, list, refund, reconcile,
+                activeProvider, providers, confirm
+push            vapidPublicKey, subscribe, unsubscribe
+recommendations recommend, checkSymptoms
+records         create, byAppointment, myRecords, myPrescriptions,
+                doctorPatients, doctorPatientRecords
+reviews         create, byDoctor, myReviews, hasReviewed
+securityAlerts  list, markAllRead
+users           me, updateMe, sessions, revokeSession, revokeOtherSessions,
+                deleteAccount
+```
+
+#### B.5 What is authoritative where both exist
+
+For the same domain data, the **tRPC procedure is authoritative for the
+web client**. The REST path is not a second implementation — it calls the
+same service. Two modules deliberately expose both: `documents` (tRPC
+queries the metadata, the REST controller owns the multipart upload and
+the authenticated download) and `payments` (tRPC owns checkout, listing
+and refunds, the REST controller owns the provider webhooks).
+
+#### B.6 Known costs of the dual surface
+
+These are accepted deliberately, not overlooked:
+
+1. **Dates cross the two surfaces differently.** tRPC responses keep real
+   `Date` objects (the shared `dateTransformer`); REST responses carry
+   ISO-8601 strings. The web normalizes with `toDate()` in
+   `apps/web/lib/dates.ts` — never `new Date(obj.createdAt)`.
+2. **Two validation paradigms.** REST inputs use `class-validator` DTOs
+   (needed for Swagger); tRPC inputs use Zod (the contract source of
+   truth). The remaining REST DTOs are the multipart upload, the video
+   token request and the pagination helper; converting them to Zod is a
+   separate, deliberate change — not a side effect of this decision.
+3. **Swagger covers REST only**, and is disabled in production. The admin
+   and compliance surface is therefore not in the OpenAPI document; it is
+   specified here and enforced by the generated router contracts.
+4. **The REST surface is small by design.** Every new domain endpoint
+   lands on tRPC unless it needs a raw body, a stream or a third-party
+   signature.
 
 ### Appendix C: Error Codes
 
@@ -1025,6 +1069,7 @@ Formal privacy, regulatory, certification, and data-residency review remains out
 | 1.7     | 2026-11-29 | System | Added §3.6 Consultation Payments (F-PAY-01…F-PAY-08): the consultation fee is collected through a payment gateway, settled by signed webhooks and refunded by administrators. Added the `payments` router and the Payment model.                                              |
 | 1.8     | 2026-11-29 | System | Added F-APPT-11 (withdrawal of the consultation consent for an upcoming appointment) and F-APPT-12 (export of the consent history as JSON/CSV). Added `consent.revokeForAppointment` and `consent.export`, plus the notice-version bump tooling (`pnpm consent:notice:bump`). |
 | 1.9     | 2026-11-30 | System | Made the payment layer provider-agnostic (F-PAY-09…F-PAY-11): a canonical provider contract, a provider registry, a shared adapter contract suite, a Stripe adapter, canonical webhook events, a webhook route per provider and a reconcile procedure for missed webhooks.    |
+| 1.10    | 2026-11-30 | System | Recorded the REST/tRPC boundary (Appendix B): tRPC is the domain surface — admin and audit logs included — while REST is limited to the edge surface (Better Auth, multipart/binary transfers, payment-provider webhooks, LiveKit tokens and the public directory). Rewrote the route map against the controllers as implemented, and recorded the known costs of the dual surface (B.6). |
 
 ---
 
