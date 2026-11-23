@@ -19,6 +19,10 @@ export class AuditLogsRouter {
   @Query({ input: auditLogListInput, meta: { roles: ["ADMIN"] } })
   @UseMiddlewares(AuthMiddleware, RolesMiddleware)
   list(@Input() input: AuditLogListInput) {
-    return this.auditLogs.getLogs(input.limit ?? 50, input.offset ?? 0)
+    return this.auditLogs.getLogs(input.limit ?? 50, input.offset ?? 0, {
+      search: input.search,
+      from: input.from,
+      to: input.to,
+    })
   }
 }

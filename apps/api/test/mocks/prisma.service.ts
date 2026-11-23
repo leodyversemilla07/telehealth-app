@@ -59,6 +59,7 @@ export class PrismaService {
     findUnique: jest.fn(),
     findMany: jest.fn(),
     count: jest.fn(),
+    groupBy: jest.fn(),
     update: jest.fn(),
     create: jest.fn(),
     delete: jest.fn(),
@@ -72,6 +73,8 @@ export class PrismaService {
   auditLog = {
     create: jest.fn(),
     findMany: jest.fn(),
+    count: jest.fn(),
+    groupBy: jest.fn(),
   }
 
   notification = {

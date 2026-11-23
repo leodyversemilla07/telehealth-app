@@ -34,6 +34,8 @@ export interface AdminUserList {
   total: number
   limit: number
   offset: number
+  /** Role facets for the current search term; ignores the selected role. */
+  roleCounts: Record<Role, number>
 }
 
 export interface AdminDashboardStats {
@@ -68,6 +70,8 @@ export interface AdminReports {
     reason: string | null
     timestamp: Date
   }>
+  /** Total audit events in the selected range. */
+  auditLogCount: number
   totalAppointments: number
   completedAppointments: number
   cancelledAppointments: number

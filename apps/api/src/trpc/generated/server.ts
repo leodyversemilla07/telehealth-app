@@ -16,9 +16,9 @@ import { z } from "zod";
 // runtime TRPCModule configuration so clients deserialize Date values.
 const t = initTRPC.create({ transformer: dateTransformer });
 const publicProcedure = t.procedure;
-import { paginationInput } from "../../records/../trpc/contracts.util";
-import { adminTargetIdInput, adminUpdateUserInput, adminBanUserInput, adminSetRoleInput, adminRejectDoctorInput } from "../../admin/admin.contracts";
+import { adminReportsInput, adminListUsersInput, adminTargetIdInput, adminUpdateUserInput, adminBanUserInput, adminSetRoleInput, adminListDoctorsInput, adminRejectDoctorInput } from "../../admin/admin.contracts";
 import { createAppointmentInput, appointmentIdInput, updateAppointmentStatusInput, rescheduleAppointmentInput } from "../../appointments/appointments.contracts";
+import { paginationInput } from "../../records/../trpc/contracts.util";
 import { auditLogListInput } from "../../audit-logs/audit-logs.contracts";
 import { setAvailabilityInput, createTimeOffInput, timeOffIdInput, availableSlotsInput } from "../../availability/availability.contracts";
 import { doctorIdInput, searchDoctorsInput, registerDoctorInput, updateDoctorProfileInput } from "../../doctors/doctors.contracts";
@@ -56,9 +56,10 @@ const appRouter = t.router({
     dashboard: publicProcedure
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["dashboard"]>>),
     reports: publicProcedure
+      .input(adminReportsInput)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["reports"]>>),
     listUsers: publicProcedure
-      .input(paginationInput)
+      .input(adminListUsersInput)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["listUsers"]>>),
     getUser: publicProcedure
       .input(adminTargetIdInput)
@@ -76,7 +77,7 @@ const appRouter = t.router({
       .input(adminSetRoleInput)
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["setRole"]>>),
     listAllDoctors: publicProcedure
-      .input(paginationInput)
+      .input(adminListDoctorsInput)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["listAllDoctors"]>>),
     approveDoctor: publicProcedure
       .input(adminTargetIdInput)

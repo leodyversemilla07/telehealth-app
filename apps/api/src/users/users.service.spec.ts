@@ -12,6 +12,8 @@ type MockPrisma = {
     findUnique: jest.Mock
     findMany: jest.Mock
     update: jest.Mock
+    count: jest.Mock
+    groupBy: jest.Mock
   }
   patientProfile: { updateMany: jest.Mock }
   doctorProfile: { updateMany: jest.Mock }
@@ -61,6 +63,8 @@ describe("UsersService", () => {
         findUnique: jest.fn(),
         findMany: jest.fn(),
         update: jest.fn(),
+        count: jest.fn(),
+        groupBy: jest.fn(),
       },
       account: { deleteMany: jest.fn() },
       session: {
@@ -374,5 +378,82 @@ describe("UsersService", () => {
     expect(prisma.$transaction).not.toHaveBeenCalled()
     expect(prisma.user.update).not.toHaveBeenCalled()
     expect(prisma.auditLog.create).not.toHaveBeenCalled()
+  })
+
+  describe("findAll", () => {
+    beforeEach(() => {
+      prisma.user.findMany.mockResolvedValue([])
+      prisma.user.count.mockResolvedValue(0)
+      prisma.user.groupBy.mockResolvedValue([])
+    })
+
+    it("should filter by a case-insensitive search term", async () => {
+      await service.findAll(25, 0, { search: "alice" })
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: [
+              { email: { contains: "alice", mode: "insensitive" } },
+              { name: { contains: "alice", mode: "insensitive" } },
+              { firstName: { contains: "alice", mode: "insensitive" } },
+              { lastName: { contains: "alice", mode: "insensitive" } },
+            ],
+          },
+          take: 25,
+          skip: 0,
+        }),
+      )
+    })
+
+    it("should restrict the result to a single role", async () => {
+      await service.findAll(50, 0, { role: "DOCTOR" })
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { role: "DOCTOR" } }),
+      )
+    })
+
+    it("should combine the search term and the role filter", async () => {
+      await service.findAll(50, 0, { search: "alice", role: "PATIENT" })
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: expect.any(Array),
+            role: "PATIENT",
+          },
+        }),
+      )
+    })
+
+    it("should ignore a blank search term", async () => {
+      await service.findAll(50, 0, { search: "   " })
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: {} }),
+      )
+    })
+
+    it("should return role counts that ignore the selected role", async () => {
+      prisma.user.count.mockResolvedValue(2)
+      prisma.user.groupBy.mockResolvedValue([
+        { role: "PATIENT", _count: { id: 5 } },
+        { role: "DOCTOR", _count: { id: 3 } },
+        { role: "ADMIN", _count: { id: 1 } },
+      ])
+
+      const result = await service.findAll(50, 0, { role: "PATIENT" })
+
+      expect(result.roleCounts).toEqual({
+        PATIENT: 5,
+        DOCTOR: 3,
+        ADMIN: 1,
+      })
+      // The facet must ignore the selected role so the pills stay stable.
+      expect(prisma.user.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({ where: {} }),
+      )
+    })
   })
 })

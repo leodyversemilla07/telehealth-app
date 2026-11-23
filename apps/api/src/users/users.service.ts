@@ -3,12 +3,44 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common"
+import type { Prisma } from "@telehealth/db"
 import type { Role } from "@workspace/shared/types/user"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { SecurityAlertsService } from "../security-alerts/security-alerts.service"
 import { StorageService } from "../storage/storage.service"
+
+/**
+ * Filters accepted by the admin user list.
+ */
+export interface AdminUserFilters {
+  /** Case-insensitive partial match on name / email. */
+  search?: string
+  /** Restrict the result to a single role. */
+  role?: Role
+}
+
+/**
+ * Build the Prisma `where` clause for the admin user search box.
+ *
+ * Kept separate from the role filter so the role-count facet can ignore the
+ * selected role while still honouring the search term.
+ */
+function buildUserSearchWhere(search?: string): Prisma.UserWhereInput {
+  const term = search?.trim()
+  if (!term) return {}
+
+  const contains = { contains: term, mode: "insensitive" as const }
+  return {
+    OR: [
+      { email: contains },
+      { name: contains },
+      { firstName: contains },
+      { lastName: contains },
+    ],
+  }
+}
 
 @Injectable()
 export class UsersService {
@@ -21,11 +53,20 @@ export class UsersService {
   ) {}
 
   /**
-   * Fetch all users (admin only).
+   * Fetch users for the admin list.
+   *
+   * Search and role filtering run in the database: the admin portal has to
+   * be able to reach every account, not just the first page of them.
+   * `roleCounts` is a facet over the search term only (it ignores the
+   * selected role) so the filter pills can show how many accounts sit in
+   * each role without a second round-trip.
    */
-  async findAll(limit = 50, offset = 0) {
-    const where = {}
-    const [items, total] = await Promise.all([
+  async findAll(limit = 50, offset = 0, filters?: AdminUserFilters) {
+    const searchWhere = buildUserSearchWhere(filters?.search)
+    const where: Prisma.UserWhereInput = { ...searchWhere }
+    if (filters?.role) where.role = filters.role
+
+    const [items, total, roleGroups] = await Promise.all([
       this.prisma.user.findMany({
         where,
         select: {
@@ -52,8 +93,23 @@ export class UsersService {
         skip: offset,
       }),
       this.prisma.user.count({ where }),
+      this.prisma.user.groupBy({
+        by: ["role"],
+        where: searchWhere,
+        _count: { id: true },
+      }),
     ])
-    return { items, total, limit, offset }
+
+    const roleCounts: Record<Role, number> = {
+      PATIENT: 0,
+      DOCTOR: 0,
+      ADMIN: 0,
+    }
+    for (const group of roleGroups) {
+      roleCounts[group.role] = group._count.id
+    }
+
+    return { items, total, limit, offset, roleCounts }
   }
 
   /**

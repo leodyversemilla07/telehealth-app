@@ -32,12 +32,19 @@ describe("API (e2e) — full AppModule", () => {
 
   beforeAll(async () => {
     const { AppModule } = await import("../src/app.module")
+    // Imported dynamically too: create-app pulls in the Better Auth
+    // instance, which reads the env at module scope — the fallbacks above
+    // have to be in place first.
+    const { buildValidationPipe } = await import("../src/create-app")
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile()
 
     app = moduleFixture.createNestApplication({ bodyParser: false })
+    // Install the same validation contract the app factory uses, so the
+    // e2e sees the same transformed values a real request gets.
+    app.useGlobalPipes(buildValidationPipe())
     prisma = moduleFixture.get(PrismaService)
     await app.init()
   })
@@ -91,6 +98,9 @@ describe("API (e2e) — full AppModule", () => {
         { id: "u1", name: "Ada", email: "ada@example.com" },
       ])
       ;(prisma.user.count as jest.Mock).mockResolvedValue(1)
+      ;(prisma.user.groupBy as jest.Mock).mockResolvedValue([
+        { role: "ADMIN", _count: { id: 1 } },
+      ])
 
       const res = await request(app.getHttpServer())
         .get("/api/trpc/admin.listUsers?input=%7B%7D")
@@ -98,6 +108,49 @@ describe("API (e2e) — full AppModule", () => {
 
       expect(res.body.result.data.items).toHaveLength(1)
       expect(res.body.result.data.total).toBe(1)
+      expect(res.body.result.data.roleCounts).toEqual({
+        PATIENT: 0,
+        DOCTOR: 0,
+        ADMIN: 1,
+      })
+    })
+
+    it("forwards the admin list filters to the query layer", async () => {
+      mockGetSession.mockResolvedValueOnce({
+        user: { id: "admin-1", role: "ADMIN", twoFactorEnabled: true },
+      })
+      ;(prisma.user.findMany as jest.Mock).mockResolvedValue([])
+      ;(prisma.user.count as jest.Mock).mockResolvedValue(0)
+      ;(prisma.user.groupBy as jest.Mock).mockResolvedValue([])
+
+      await request(app.getHttpServer())
+        .get("/api/trpc/admin.listUsers")
+        .query({
+          input: JSON.stringify({
+            limit: 10,
+            offset: 20,
+            search: "ada",
+            role: "ADMIN",
+          }),
+        })
+        .expect(200)
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          take: 10,
+          skip: 20,
+          where: expect.objectContaining({ role: "ADMIN" }),
+        }),
+      )
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: expect.arrayContaining([
+              { email: { contains: "ada", mode: "insensitive" } },
+            ]),
+          }),
+        }),
+      )
     })
   })
 

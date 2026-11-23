@@ -1,5 +1,22 @@
 import { Injectable } from "@nestjs/common"
+import type { Prisma } from "@telehealth/db"
+import {
+  parsePhtDateRange,
+  toPrismaDateFilter,
+} from "../common/utils/date-range.util"
 import { PrismaService } from "../prisma/prisma.service"
+
+/**
+ * Filters accepted by the admin audit-log list.
+ */
+export interface AuditLogFilters {
+  /** Case-insensitive partial match on action / actor / target / reason. */
+  search?: string
+  /** Inclusive start day (YYYY-MM-DD, PHT). */
+  from?: string
+  /** Inclusive end day (YYYY-MM-DD, PHT). */
+  to?: string
+}
 
 @Injectable()
 export class AuditLogsService {
@@ -53,14 +70,33 @@ export class AuditLogsService {
     })
   }
 
-  async getLogs(limit = 50, offset = 0) {
+  async getLogs(limit = 50, offset = 0, filters?: AuditLogFilters) {
+    const where: Prisma.AuditLogWhereInput = {}
+
+    const term = filters?.search?.trim()
+    if (term) {
+      const contains = { contains: term, mode: "insensitive" as const }
+      where.OR = [
+        { action: contains },
+        { actorEmail: contains },
+        { targetEmail: contains },
+        { reason: contains },
+      ]
+    }
+
+    const timestampFilter = toPrismaDateFilter(
+      parsePhtDateRange(filters?.from, filters?.to),
+    )
+    if (timestampFilter) where.timestamp = timestampFilter
+
     const [items, total] = await this.prisma.$transaction([
       this.prisma.auditLog.findMany({
+        where,
         take: limit,
         skip: offset,
         orderBy: { timestamp: "desc" },
       }),
-      this.prisma.auditLog.count(),
+      this.prisma.auditLog.count({ where }),
     ])
     return { items, total, limit, offset }
   }

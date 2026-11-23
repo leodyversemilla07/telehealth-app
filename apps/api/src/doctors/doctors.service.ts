@@ -59,6 +59,62 @@ export type ApprovedDoctor = Omit<
   totalReviews: number
 }
 
+/**
+ * Approval states the admin doctor list can be filtered by.
+ */
+export type DoctorApprovalStatus = "PENDING" | "APPROVED" | "REJECTED"
+
+/**
+ * Filters accepted by the admin doctor list.
+ */
+export interface AdminDoctorFilters {
+  /** Case-insensitive partial match on name / email / specialty / license. */
+  search?: string
+  /** Restrict the result to a single approval state. */
+  status?: DoctorApprovalStatus
+}
+
+/**
+ * Build the Prisma `where` clause for the admin doctor search box.
+ *
+ * Kept separate from the status filter so the status-count facet can ignore
+ * the selected status while still honouring the search term.
+ */
+function buildDoctorSearchWhere(
+  search?: string,
+): Prisma.DoctorProfileWhereInput {
+  const term = search?.trim()
+  if (!term) return {}
+
+  const contains = { contains: term, mode: "insensitive" as const }
+  return {
+    OR: [
+      { specialty: contains },
+      { prcLicenseNumber: contains },
+      { user: { email: contains } },
+      { user: { name: contains } },
+    ],
+  }
+}
+
+/**
+ * Map an approval state onto its Prisma filter.
+ *
+ * A profile is PENDING until an admin acts on it; a REJECTED profile is one
+ * that carries a rejection reason, which is also how an approved doctor is
+ * revoked.
+ */
+function approvalStatusWhere(
+  status: DoctorApprovalStatus,
+): Prisma.DoctorProfileWhereInput {
+  if (status === "APPROVED") return { isApproved: true }
+  if (status === "REJECTED") {
+    return { isApproved: false, rejectionReason: { not: null } }
+  }
+  // PENDING — registered, but an admin has not acted on it yet.
+  return { isApproved: false, rejectionReason: null }
+}
+
 @Injectable()
 export class DoctorsService {
   constructor(
@@ -182,34 +238,61 @@ export class DoctorsService {
   }
 
   /**
-   * Get all doctors (with user info).
+   * Get all doctors (with user info) for the admin list.
+   *
+   * Search and approval-status filtering run in the database: a doctor
+   * waiting for approval must stay visible no matter how many profiles
+   * exist. `statusCounts` is a facet over the search term only (it ignores
+   * the selected status) so the filter pills can show how many profiles sit
+   * in each state without a second round-trip.
    */
-  async findAll(limit = 50, offset = 0) {
-    const where = {}
-    const [items, total] = await Promise.all([
-      this.prisma.doctorProfile.findMany({
-        where,
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              image: true,
+  async findAll(limit = 50, offset = 0, filters?: AdminDoctorFilters) {
+    const searchWhere = buildDoctorSearchWhere(filters?.search)
+    const where: Prisma.DoctorProfileWhereInput = { ...searchWhere }
+    if (filters?.status) {
+      Object.assign(where, approvalStatusWhere(filters.status))
+    }
+
+    const [items, total, pendingCount, approvedCount, rejectedCount] =
+      await Promise.all([
+        this.prisma.doctorProfile.findMany({
+          where,
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                image: true,
+              },
             },
           },
-        },
-        orderBy: { createdAt: "desc" },
-        take: limit,
-        skip: offset,
-      }),
-      this.prisma.doctorProfile.count({ where }),
-    ])
+          orderBy: { createdAt: "desc" },
+          take: limit,
+          skip: offset,
+        }),
+        this.prisma.doctorProfile.count({ where }),
+        this.prisma.doctorProfile.count({
+          where: { ...searchWhere, ...approvalStatusWhere("PENDING") },
+        }),
+        this.prisma.doctorProfile.count({
+          where: { ...searchWhere, ...approvalStatusWhere("APPROVED") },
+        }),
+        this.prisma.doctorProfile.count({
+          where: { ...searchWhere, ...approvalStatusWhere("REJECTED") },
+        }),
+      ])
+
     return {
       items: items.map((doctor) => this.serializeDoctor(doctor)),
       total,
       limit,
       offset,
+      statusCounts: {
+        PENDING: pendingCount,
+        APPROVED: approvedCount,
+        REJECTED: rejectedCount,
+      },
     }
   }
 

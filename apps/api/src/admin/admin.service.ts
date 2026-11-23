@@ -1,10 +1,18 @@
 import { Injectable } from "@nestjs/common"
+import type { Prisma } from "@telehealth/db"
 import type { Role } from "@workspace/shared/types/user"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { CacheService } from "../common/cache/cache.service"
-import { DoctorsService } from "../doctors/doctors.service"
+import {
+  parsePhtDateRange,
+  toPrismaDateFilter,
+} from "../common/utils/date-range.util"
+import {
+  type AdminDoctorFilters,
+  DoctorsService,
+} from "../doctors/doctors.service"
 import { PrismaService } from "../prisma/prisma.service"
-import { UsersService } from "../users/users.service"
+import { type AdminUserFilters, UsersService } from "../users/users.service"
 import type {
   AdminDashboardStats,
   AdminReports,
@@ -28,8 +36,12 @@ export class AdminService {
 
   // ─── User management (delegated) ───────────────────────────────────────
 
-  async listUsers(limit?: number, offset?: number): Promise<AdminUserList> {
-    return this.usersService.findAll(limit, offset)
+  async listUsers(
+    limit?: number,
+    offset?: number,
+    filters?: AdminUserFilters,
+  ): Promise<AdminUserList> {
+    return this.usersService.findAll(limit, offset, filters)
   }
 
   async getUser(id: string) {
@@ -63,8 +75,12 @@ export class AdminService {
 
   // ─── Doctor management (delegated) ─────────────────────────────────────
 
-  async listAllDoctors(limit?: number, offset?: number) {
-    return this.doctorsService.findAll(limit, offset)
+  async listAllDoctors(
+    limit?: number,
+    offset?: number,
+    filters?: AdminDoctorFilters,
+  ) {
+    return this.doctorsService.findAll(limit, offset, filters)
   }
 
   async approveDoctor(id: string, actorId: string) {
@@ -147,9 +163,25 @@ export class AdminService {
 
   // ─── Reports ──────────────────────────────────────────────────────────
 
-  async getReports(): Promise<AdminReports> {
-    const cached = await this.cache.get<AdminReports>("admin:reports")
+  async getReports(from?: string, to?: string): Promise<AdminReports> {
+    // The range is part of the cache key: a filtered report must never be
+    // served from (or poison) the unfiltered entry.
+    const cacheKey = `admin:reports:${from ?? ""}:${to ?? ""}`
+    const cached = await this.cache.get<AdminReports>(cacheKey)
     if (cached) return cached
+
+    // Appointment metrics are scoped by the day the appointment starts;
+    // audit metrics by when the event was recorded. Both use the PHT
+    // calendar days the admin picked.
+    const range = parsePhtDateRange(from, to)
+    const startTimeFilter = toPrismaDateFilter(range)
+    const appointmentWhere: Prisma.AppointmentWhereInput = startTimeFilter
+      ? { startTime: startTimeFilter }
+      : {}
+    const timestampFilter = toPrismaDateFilter(range)
+    const auditWhere: Prisma.AuditLogWhereInput = timestampFilter
+      ? { timestamp: timestampFilter }
+      : {}
 
     const [
       appointmentsByStatus,
@@ -157,34 +189,46 @@ export class AdminService {
       usersByRole,
       auditLogsByAction,
       recentAuditLogs,
+      auditLogCount,
       totalAppointments,
       completedAppointments,
       cancelledAppointments,
     ] = await Promise.all([
       this.prisma.appointment.groupBy({
         by: ["status"],
+        where: appointmentWhere,
         _count: { id: true },
       }),
       this.prisma.appointment.groupBy({
         by: ["type"],
+        where: appointmentWhere,
         _count: { id: true },
       }),
+      // Role counts are a platform-wide snapshot — they are not scoped by
+      // the appointment/audit window.
       this.prisma.user.groupBy({
         by: ["role"],
         _count: { id: true },
       }),
       this.prisma.auditLog.groupBy({
         by: ["action"],
+        where: auditWhere,
         _count: { id: true },
         orderBy: { _count: { id: "desc" } },
       }),
       this.prisma.auditLog.findMany({
+        where: auditWhere,
         take: 20,
         orderBy: { timestamp: "desc" },
       }),
-      this.prisma.appointment.count(),
-      this.prisma.appointment.count({ where: { status: "COMPLETED" } }),
-      this.prisma.appointment.count({ where: { status: "CANCELLED" } }),
+      this.prisma.auditLog.count({ where: auditWhere }),
+      this.prisma.appointment.count({ where: appointmentWhere }),
+      this.prisma.appointment.count({
+        where: { ...appointmentWhere, status: "COMPLETED" },
+      }),
+      this.prisma.appointment.count({
+        where: { ...appointmentWhere, status: "CANCELLED" },
+      }),
     ])
 
     const reports: AdminReports = {
@@ -205,6 +249,7 @@ export class AdminService {
         count: a._count.id,
       })),
       recentAuditLogs,
+      auditLogCount,
       totalAppointments,
       completedAppointments,
       cancelledAppointments,
@@ -218,7 +263,7 @@ export class AdminService {
           : 0,
     }
 
-    await this.cache.set("admin:reports", reports, 60_000)
+    await this.cache.set(cacheKey, reports, 60_000)
     return reports
   }
 }

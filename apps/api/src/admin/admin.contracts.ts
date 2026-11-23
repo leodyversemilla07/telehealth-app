@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { isIsoDate } from "../trpc/contracts.util"
+import { isIsoDate, paginationInput } from "../trpc/contracts.util"
 
 /**
  * Admin tRPC contracts. The wire shapes mirror the retired REST DTOs so the
@@ -10,6 +10,24 @@ import { isIsoDate } from "../trpc/contracts.util"
 /** Identifier of the user or doctor profile an admin action targets. */
 export const adminTargetIdInput = z.object({
   id: z.string().min(1, "id is required"),
+})
+
+/** Search and pagination for the admin user list. */
+export const adminListUsersInput = paginationInput.extend({
+  search: z.string().trim().max(120).optional(),
+  role: z.enum(["PATIENT", "DOCTOR", "ADMIN"]).optional(),
+})
+
+/** Search, approval-state filter and pagination for the admin doctor list. */
+export const adminListDoctorsInput = paginationInput.extend({
+  search: z.string().trim().max(120).optional(),
+  status: z.enum(["PENDING", "APPROVED", "REJECTED"]).optional(),
+})
+
+/** Inclusive PHT calendar-day range for admin reports. */
+export const adminReportsInput = z.object({
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
 })
 
 /** Admin edit of a user's display name / avatar. */
@@ -44,6 +62,9 @@ export const adminRejectDoctorInput = z.object({
 })
 
 export type AdminTargetIdInput = z.infer<typeof adminTargetIdInput>
+export type AdminListUsersInput = z.infer<typeof adminListUsersInput>
+export type AdminListDoctorsInput = z.infer<typeof adminListDoctorsInput>
+export type AdminReportsInput = z.infer<typeof adminReportsInput>
 export type AdminUpdateUserInput = z.infer<typeof adminUpdateUserInput>
 export type AdminBanUserInput = z.infer<typeof adminBanUserInput>
 export type AdminSetRoleInput = z.infer<typeof adminSetRoleInput>

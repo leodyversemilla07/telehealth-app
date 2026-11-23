@@ -137,6 +137,7 @@ describe("AuditLogsService", () => {
 
       expect(result).toEqual({ items, total: 7, limit: 2, offset: 10 })
       expect(prisma.auditLog.findMany).toHaveBeenCalledWith({
+        where: {},
         take: 2,
         skip: 10,
         orderBy: { timestamp: "desc" },
@@ -150,10 +151,65 @@ describe("AuditLogsService", () => {
 
       expect(result).toEqual({ items: [], total: 0, limit: 50, offset: 0 })
       expect(prisma.auditLog.findMany).toHaveBeenCalledWith({
+        where: {},
         take: 50,
         skip: 0,
         orderBy: { timestamp: "desc" },
       })
+    })
+
+    it("should filter by a case-insensitive search term", async () => {
+      prisma.$transaction.mockResolvedValue([[], 0])
+
+      await service.getLogs(50, 0, { search: "ban" })
+
+      expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: [
+              { action: { contains: "ban", mode: "insensitive" } },
+              { actorEmail: { contains: "ban", mode: "insensitive" } },
+              { targetEmail: { contains: "ban", mode: "insensitive" } },
+              { reason: { contains: "ban", mode: "insensitive" } },
+            ],
+          },
+        }),
+      )
+      expect(prisma.auditLog.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({ OR: expect.any(Array) }),
+      })
+    })
+
+    it("should translate the PHT day range into UTC instants", async () => {
+      prisma.$transaction.mockResolvedValue([[], 0])
+
+      await service.getLogs(50, 0, {
+        from: "2026-11-22",
+        to: "2026-11-22",
+      })
+
+      // 2026-11-22 00:00 PHT = 2026-11-21T16:00:00Z; the day ends at
+      // 2026-11-23 00:00 PHT = 2026-11-22T16:00:00Z (exclusive).
+      expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            timestamp: {
+              gte: new Date("2026-11-21T16:00:00.000Z"),
+              lt: new Date("2026-11-22T16:00:00.000Z"),
+            },
+          },
+        }),
+      )
+    })
+
+    it("should ignore a blank search term", async () => {
+      prisma.$transaction.mockResolvedValue([[], 0])
+
+      await service.getLogs(50, 0, { search: "   " })
+
+      expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: {} }),
+      )
     })
   })
 })

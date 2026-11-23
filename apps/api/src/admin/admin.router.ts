@@ -9,19 +9,24 @@ import {
   UseMiddlewares,
 } from "nestjs-trpc"
 import type { AuthedTrpcContext } from "../trpc/context.types"
-import { paginationInput } from "../trpc/contracts.util"
 import { AuthMiddleware } from "../trpc/middlewares/auth.middleware"
 import { RolesMiddleware } from "../trpc/middlewares/roles.middleware"
 import type {
   AdminBanUserInput,
+  AdminListDoctorsInput,
+  AdminListUsersInput,
   AdminRejectDoctorInput,
+  AdminReportsInput,
   AdminSetRoleInput,
   AdminTargetIdInput,
   AdminUpdateUserInput,
 } from "./admin.contracts"
 import {
   adminBanUserInput,
+  adminListDoctorsInput,
+  adminListUsersInput,
   adminRejectDoctorInput,
+  adminReportsInput,
   adminSetRoleInput,
   adminTargetIdInput,
   adminUpdateUserInput,
@@ -48,18 +53,21 @@ export class AdminRouter {
     return this.admin.getDashboardStats()
   }
 
-  @Query({ meta: { roles: ["ADMIN"] } })
+  @Query({ input: adminReportsInput, meta: { roles: ["ADMIN"] } })
   @UseMiddlewares(AuthMiddleware, RolesMiddleware)
-  reports() {
-    return this.admin.getReports()
+  reports(@Input() input: AdminReportsInput) {
+    return this.admin.getReports(input.from, input.to)
   }
 
   // ─── User management ───────────────────────────────────────────────────
 
-  @Query({ input: paginationInput, meta: { roles: ["ADMIN"] } })
+  @Query({ input: adminListUsersInput, meta: { roles: ["ADMIN"] } })
   @UseMiddlewares(AuthMiddleware, RolesMiddleware)
-  listUsers(@Input() input: { limit?: number; offset?: number }) {
-    return this.admin.listUsers(input.limit, input.offset)
+  listUsers(@Input() input: AdminListUsersInput) {
+    return this.admin.listUsers(input.limit, input.offset, {
+      search: input.search,
+      role: input.role,
+    })
   }
 
   @Query({ input: adminTargetIdInput, meta: { roles: ["ADMIN"] } })
@@ -103,10 +111,13 @@ export class AdminRouter {
 
   // ─── Doctor management ─────────────────────────────────────────────────
 
-  @Query({ input: paginationInput, meta: { roles: ["ADMIN"] } })
+  @Query({ input: adminListDoctorsInput, meta: { roles: ["ADMIN"] } })
   @UseMiddlewares(AuthMiddleware, RolesMiddleware)
-  listAllDoctors(@Input() input: { limit?: number; offset?: number }) {
-    return this.admin.listAllDoctors(input.limit, input.offset)
+  listAllDoctors(@Input() input: AdminListDoctorsInput) {
+    return this.admin.listAllDoctors(input.limit, input.offset, {
+      search: input.search,
+      status: input.status,
+    })
   }
 
   @Mutation({ input: adminTargetIdInput, meta: { roles: ["ADMIN"] } })

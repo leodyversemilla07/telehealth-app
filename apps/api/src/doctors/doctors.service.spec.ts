@@ -12,6 +12,7 @@ type MockPrisma = {
     findMany: jest.Mock
     update: jest.Mock
     create: jest.Mock
+    count: jest.Mock
   }
   user: {
     findUnique: jest.Mock
@@ -45,6 +46,7 @@ describe("DoctorsService", () => {
         findMany: jest.fn(),
         update: jest.fn(),
         create: jest.fn(),
+        count: jest.fn(),
       },
       user: {
         findUnique: jest.fn(),
@@ -347,6 +349,80 @@ describe("DoctorsService", () => {
           data: { isVerified: false, verifiedAt: null },
         }),
       )
+    })
+  })
+
+  describe("findAll", () => {
+    beforeEach(() => {
+      prisma.doctorProfile.findMany.mockResolvedValue([])
+      prisma.doctorProfile.count.mockResolvedValue(0)
+    })
+
+    it("should filter by a case-insensitive search term", async () => {
+      await service.findAll(25, 0, { search: "santos" })
+
+      expect(prisma.doctorProfile.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: [
+              { specialty: { contains: "santos", mode: "insensitive" } },
+              { prcLicenseNumber: { contains: "santos", mode: "insensitive" } },
+              { user: { email: { contains: "santos", mode: "insensitive" } } },
+              { user: { name: { contains: "santos", mode: "insensitive" } } },
+            ],
+          },
+          take: 25,
+          skip: 0,
+        }),
+      )
+    })
+
+    it("should map PENDING to unapproved profiles without a reason", async () => {
+      await service.findAll(50, 0, { status: "PENDING" })
+
+      expect(prisma.doctorProfile.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { isApproved: false, rejectionReason: null },
+        }),
+      )
+    })
+
+    it("should map REJECTED to unapproved profiles carrying a reason", async () => {
+      await service.findAll(50, 0, { status: "REJECTED" })
+
+      expect(prisma.doctorProfile.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { isApproved: false, rejectionReason: { not: null } },
+        }),
+      )
+    })
+
+    it("should map APPROVED to approved profiles", async () => {
+      await service.findAll(50, 0, { status: "APPROVED" })
+
+      expect(prisma.doctorProfile.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { isApproved: true } }),
+      )
+    })
+
+    it("should return status counts that ignore the selected status", async () => {
+      prisma.doctorProfile.count
+        .mockResolvedValueOnce(3) // total (filtered by status)
+        .mockResolvedValueOnce(4) // pending
+        .mockResolvedValueOnce(5) // approved
+        .mockResolvedValueOnce(6) // rejected
+
+      const result = await service.findAll(50, 0, { status: "PENDING" })
+
+      expect(result.statusCounts).toEqual({
+        PENDING: 4,
+        APPROVED: 5,
+        REJECTED: 6,
+      })
+      // The facet must ignore the selected status so the pills stay stable.
+      expect(prisma.doctorProfile.count).toHaveBeenCalledWith({
+        where: { isApproved: true },
+      })
     })
   })
 })

@@ -48,21 +48,40 @@ describe("AdminRouter", () => {
     expect(service.getDashboardStats).toHaveBeenCalled()
   })
 
-  it("reports delegates to the service", async () => {
-    await expect(router.reports()).resolves.toEqual({
+  it("reports delegates to the service without a date range", async () => {
+    await expect(router.reports({})).resolves.toEqual({
       totalAppointments: 5,
     })
-    expect(service.getReports).toHaveBeenCalled()
+    expect(service.getReports).toHaveBeenCalledWith(undefined, undefined)
   })
 
-  it("listUsers passes pagination through", async () => {
-    await router.listUsers({ limit: 10, offset: 5 })
-    expect(service.listUsers).toHaveBeenCalledWith(10, 5)
+  it("reports passes the PHT date range through", async () => {
+    await router.reports({
+      from: "2026-11-01",
+      to: "2026-11-30",
+    })
+    expect(service.getReports).toHaveBeenCalledWith("2026-11-01", "2026-11-30")
   })
 
-  it("listUsers defaults pagination when omitted", async () => {
+  it("listUsers passes pagination and filters through", async () => {
+    await router.listUsers({
+      limit: 10,
+      offset: 5,
+      search: "alice",
+      role: "PATIENT",
+    })
+    expect(service.listUsers).toHaveBeenCalledWith(10, 5, {
+      search: "alice",
+      role: "PATIENT",
+    })
+  })
+
+  it("listUsers defaults pagination and filters when omitted", async () => {
     await router.listUsers({})
-    expect(service.listUsers).toHaveBeenCalledWith(undefined, undefined)
+    expect(service.listUsers).toHaveBeenCalledWith(undefined, undefined, {
+      search: undefined,
+      role: undefined,
+    })
   })
 
   it("getUser delegates with the input id", async () => {
@@ -109,9 +128,17 @@ describe("AdminRouter", () => {
     expect(service.setRole).toHaveBeenCalledWith("admin-1", "u1", "DOCTOR")
   })
 
-  it("listAllDoctors passes pagination through", async () => {
-    await router.listAllDoctors({ limit: 25, offset: 0 })
-    expect(service.listAllDoctors).toHaveBeenCalledWith(25, 0)
+  it("listAllDoctors passes pagination and filters through", async () => {
+    await router.listAllDoctors({
+      limit: 25,
+      offset: 0,
+      search: "santos",
+      status: "PENDING",
+    })
+    expect(service.listAllDoctors).toHaveBeenCalledWith(25, 0, {
+      search: "santos",
+      status: "PENDING",
+    })
   })
 
   it("approveDoctor delegates with the admin id", async () => {

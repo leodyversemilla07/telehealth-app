@@ -59,6 +59,7 @@ describe("AdminService (service-level, mocked Prisma)", () => {
       auditLog: {
         findMany: jest.fn().mockResolvedValue([]),
         groupBy: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
         create: jest.fn(),
       },
       notification: { create: jest.fn() },
@@ -227,6 +228,33 @@ describe("AdminService (service-level, mocked Prisma)", () => {
       expect(reports.cancelledAppointments).toBe(50)
       expect(reports.completionRate).toBe(60)
       expect(reports.cancellationRate).toBe(10)
+    })
+
+    it("should scope the appointment and audit metrics to the requested PHT day range", async () => {
+      await service.getReports("2026-11-22", "2026-11-22")
+
+      // 2026-11-22 00:00 PHT = 2026-11-21T16:00:00Z; the day ends at
+      // 2026-11-23 00:00 PHT = 2026-11-22T16:00:00Z (exclusive).
+      const expectedRange = {
+        gte: new Date("2026-11-21T16:00:00.000Z"),
+        lt: new Date("2026-11-22T16:00:00.000Z"),
+      }
+
+      expect(prisma.appointment.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { startTime: expectedRange },
+        }),
+      )
+      expect(prisma.auditLog.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { timestamp: expectedRange },
+        }),
+      )
+      // Role counts are a platform-wide snapshot and stay unscoped.
+      const roleGroupByArgs = (prisma.user.groupBy as jest.Mock).mock.calls.at(
+        -1,
+      )?.[0]
+      expect(roleGroupByArgs.where).toBeUndefined()
     })
   })
 })

@@ -29,6 +29,23 @@ export interface CreatedApp {
   io: SocketIOServer
 }
 
+/**
+ * The validation contract for every REST route.
+ *
+ * Exported so the e2e suites can install the exact same pipe the app
+ * factory uses. An e2e app that skips validation silently accepts
+ * malformed input the production app would reject (and, conversely, sees
+ * raw query strings instead of the transformed values a real request gets).
+ */
+export function buildValidationPipe(): ValidationPipe {
+  return new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+    transformOptions: { enableImplicitConversion: true },
+  })
+}
+
 export async function createApp(): Promise<CreatedApp> {
   const logger = new Logger("Bootstrap")
   const app = await NestFactory.create(AppModule, {
@@ -285,14 +302,7 @@ export async function createApp(): Promise<CreatedApp> {
     credentials: true,
     methods: "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
   })
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: { enableImplicitConversion: true },
-    }),
-  )
+  app.useGlobalPipes(buildValidationPipe())
 
   // Swagger / OpenAPI docs
   if (process.env.NODE_ENV !== "production") {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "@jest/globals"
-import { type INestApplication, ValidationPipe } from "@nestjs/common"
+import type { INestApplication } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
 import type { PrismaClient } from "@telehealth/db"
 import { CONSULTATION_DATA_SHARING_NOTICE_VERSION } from "@workspace/shared"
@@ -116,19 +116,13 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
     })
 
     const { AppModule } = await import("../src/app.module")
+    const { buildValidationPipe } = await import("../src/create-app")
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile()
 
     app = moduleFixture.createNestApplication({ bodyParser: false })
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-        transformOptions: { enableImplicitConversion: true },
-      }),
-    )
+    app.useGlobalPipes(buildValidationPipe())
     await app.init()
   })
 

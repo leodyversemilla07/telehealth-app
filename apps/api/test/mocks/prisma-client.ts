@@ -86,6 +86,7 @@ export class PrismaClient {
     findMany: jest.fn(),
     update: jest.fn(),
     count: jest.fn(),
+    groupBy: jest.fn(),
   }
   patientProfile = {
     findFirst: jest.fn(),
@@ -98,6 +99,13 @@ export class PrismaClient {
     findMany: jest.fn(),
     update: jest.fn(),
     count: jest.fn(),
+    groupBy: jest.fn(),
+  }
+  auditLog = {
+    create: jest.fn(),
+    findMany: jest.fn(),
+    count: jest.fn(),
+    groupBy: jest.fn(),
   }
   notification = {
     findMany: jest.fn(),
