@@ -224,8 +224,16 @@ export default function AdminAuditLogsPage() {
       <div className="flex flex-col flex-wrap items-start justify-between gap-3 rounded-xl border border-border/40 bg-card p-4 shadow-sm sm:flex-row sm:items-center">
         <div className="flex w-full flex-col gap-3 sm:max-w-xl sm:flex-row sm:items-center">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <label htmlFor="admin-audit-search" className="sr-only">
+              Search audit logs by action, email, or reason
+            </label>
+            <Search
+              aria-hidden="true"
+              className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+            />
             <Input
+              id="admin-audit-search"
+              type="search"
               placeholder="Search action, email, or reason..."
               value={searchInput}
               onChange={(e) => handleSearchChange(e.target.value)}
@@ -406,7 +414,7 @@ export default function AdminAuditLogsPage() {
                 </SelectContent>
               </Select>
             </div>
-            <span className="text-xs text-muted-foreground">
+            <span aria-live="polite" className="text-xs text-muted-foreground">
               Page {safePage + 1} of {totalPages}
               <span className="mx-2 hidden sm:inline">·</span>
               <span className="hidden sm:inline">{total} total</span>
@@ -422,9 +430,7 @@ export default function AdminAuditLogsPage() {
                   <PaginationPrevious
                     text=""
                     onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    className={
-                      safePage === 0 ? "pointer-events-none opacity-50" : ""
-                    }
+                    disabled={safePage === 0}
                   />
                 </PaginationItem>
                 {pageItems.map((item) =>
@@ -449,11 +455,7 @@ export default function AdminAuditLogsPage() {
                     onClick={() =>
                       setPage((p) => Math.min(totalPages - 1, p + 1))
                     }
-                    className={
-                      safePage >= totalPages - 1
-                        ? "pointer-events-none opacity-50"
-                        : ""
-                    }
+                    disabled={safePage >= totalPages - 1}
                   />
                 </PaginationItem>
               </PaginationContent>

@@ -195,6 +195,30 @@ describe("AdminUsersPage", () => {
     await screen.findByText("Rows per page:")
   })
 
+  it("renders the pagination as keyboard-operable buttons", async () => {
+    await renderAdminUsers()
+    await screen.findByText("Rows per page:")
+
+    // A link without an href is not focusable and cannot be activated from
+    // the keyboard, so the page numbers have to be real buttons.
+    const pageButton = screen.getByRole("button", { name: "1" })
+    expect(pageButton.tagName).toBe("BUTTON")
+
+    const previous = screen.getByRole("button", { name: "Go to previous page" })
+    expect(previous.tagName).toBe("BUTTON")
+    // The first page has nowhere to go back to — say so programmatically,
+    // not just with a faded style.
+    expect(previous).toBeDisabled()
+  })
+
+  it("labels the search input for assistive technology", async () => {
+    await renderAdminUsers()
+    const input = await screen.findByRole("searchbox", {
+      name: /search users by name or email/i,
+    })
+    expect(input).toBeDefined()
+  })
+
   it("bans a user through the dialog with a reason", async () => {
     await renderAdminUsers()
     await screen.findByText("Rows per page:")

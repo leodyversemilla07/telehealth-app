@@ -342,7 +342,7 @@ export default function AdminUsersPage() {
                 </SelectContent>
               </Select>
             </div>
-            <span className="text-xs text-muted-foreground">
+            <span aria-live="polite" className="text-xs text-muted-foreground">
               Page {safePage + 1} of {totalPages}
               <span className="mx-2 hidden sm:inline">·</span>
               <span className="hidden sm:inline">{total} total</span>
@@ -358,9 +358,7 @@ export default function AdminUsersPage() {
                   <PaginationPrevious
                     text=""
                     onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    className={
-                      safePage === 0 ? "pointer-events-none opacity-50" : ""
-                    }
+                    disabled={safePage === 0}
                   />
                 </PaginationItem>
                 {pageItems.map((item) =>
@@ -385,11 +383,7 @@ export default function AdminUsersPage() {
                     onClick={() =>
                       setPage((p) => Math.min(totalPages - 1, p + 1))
                     }
-                    className={
-                      safePage >= totalPages - 1
-                        ? "pointer-events-none opacity-50"
-                        : ""
-                    }
+                    disabled={safePage >= totalPages - 1}
                   />
                 </PaginationItem>
               </PaginationContent>

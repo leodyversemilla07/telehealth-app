@@ -38,27 +38,81 @@ function PaginationItem({ ...props }: React.ComponentProps<"li">) {
 
 type PaginationLinkProps = {
   isActive?: boolean
-} & Pick<React.ComponentProps<typeof Button>, "size"> &
-  React.ComponentProps<"a">
+  /** Renders a real link instead of a button — omit for in-page paging. */
+  href?: string
+  disabled?: boolean
+  className?: string
+  children?: React.ReactNode
+  onClick?: React.MouseEventHandler
+  title?: string
+  target?: string
+  rel?: string
+  "aria-label"?: string
+  "aria-describedby"?: string
+} & Pick<React.ComponentProps<typeof Button>, "size">
 
+/**
+ * A single pagination control.
+ *
+ * Renders a `<button>` unless an `href` is supplied. An `<a>` without an
+ * `href` is neither focusable nor keyboard-activatable and carries no
+ * role, so paging with it would put the whole control out of reach of
+ * keyboard and screen-reader users (WCAG 2.1.1, 4.1.2).
+ */
 function PaginationLink({
   className,
   isActive,
   size = "icon",
-  ...props
+  href,
+  disabled,
+  onClick,
+  title,
+  target,
+  rel,
+  ...aria
 }: PaginationLinkProps) {
+  const shared = {
+    "aria-current": isActive ? ("page" as const) : undefined,
+    "data-slot": "pagination-link",
+    "data-active": isActive,
+  }
+
+  if (href) {
+    return (
+      <Button
+        variant={isActive ? "outline" : "ghost"}
+        size={size}
+        className={cn(className)}
+        nativeButton={false}
+        render={
+          <a
+            href={href}
+            title={title}
+            target={target}
+            rel={rel}
+            onClick={onClick}
+            {...aria}
+            {...shared}
+          />
+        }
+      />
+    )
+  }
+
   return (
     <Button
       variant={isActive ? "outline" : "ghost"}
       size={size}
       className={cn(className)}
-      nativeButton={false}
+      nativeButton
+      disabled={disabled}
       render={
-        <a
-          aria-current={isActive ? "page" : undefined}
-          data-slot="pagination-link"
-          data-active={isActive}
-          {...props}
+        <button
+          type="button"
+          title={title}
+          onClick={onClick}
+          {...aria}
+          {...shared}
         />
       }
     />
