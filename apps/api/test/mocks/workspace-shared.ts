@@ -1,5 +1,16 @@
 import { z } from "zod"
 
+// Jest stand-in for the `@workspace/shared` package.
+//
+// The real package is a workspace dependency, but it is published as
+// compiled ESM under `dist/`. Re-exporting the actual implementation (rather
+// than hand-writing stubs) keeps the mock faithful: a test that passes
+// against the mock is testing the same PHT/date math that ships.
+//
+// `dateTransformer` stays hand-written because it is a serialiser hook, not
+// data — the identity implementation keeps tRPC payloads untouched in tests.
+export * from "@workspace/shared/utils/pht.util"
+
 export const dateTransformer = {
   serialize: (value: unknown) => value,
   deserialize: (value: unknown) => value,
@@ -14,8 +25,3 @@ export const consultationDataSharingConsentSchema = z.object({
   granted: z.boolean(),
   version: z.string().min(1).max(32),
 })
-
-export function formatPHTFull(date: Date | string | undefined): string {
-  if (!date) return ""
-  return typeof date === "string" ? date : date.toISOString()
-}
