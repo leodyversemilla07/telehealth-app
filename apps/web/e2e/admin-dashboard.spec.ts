@@ -1,0 +1,48 @@
+import { expect, test } from "@playwright/test"
+import { expectPageTitle, loginAs } from "./helpers"
+
+/**
+ * End-to-end coverage for the Admin portal:
+ *   - Admin dashboard renders platform metrics (users, patients, appointments, etc.)
+ *   - Admin user management page lists the seeded accounts
+ *
+ * Prerequisites: seed data applied (see e2e/helpers.ts for canonical credentials).
+ */
+
+test.describe("Admin Portal", () => {
+  test("admin dashboard renders platform metrics", async ({ page }) => {
+    await loginAs(page, "admin")
+    await page.goto("/admin/dashboard")
+    await expectPageTitle(page, /platform administration/i)
+
+    // Primary stats cards
+    await expect(page.getByText(/total users/i).first()).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(page.getByText(/total patients/i).first()).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(page.getByText(/appointments/i).first()).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(page.getByText(/approved doctors/i).first()).toBeVisible({
+      timeout: 15_000,
+    })
+
+    // Secondary status cards
+    await expect(page.getByText(/pending approval/i).first()).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(page.getByText(/banned users/i).first()).toBeVisible({
+      timeout: 15_000,
+    })
+  })
+
+  test("admin can open the user management page", async ({ page }) => {
+    await loginAs(page, "admin")
+    await page.goto("/admin/users")
+    await expect(page.getByText("admin@example.com").first()).toBeVisible({
+      timeout: 15_000,
+    })
+  })
+})
