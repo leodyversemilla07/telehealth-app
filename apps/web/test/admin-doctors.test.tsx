@@ -30,6 +30,8 @@ const MOCK_DOCTORS = {
       clinicAddress: "Quezon City",
       pricePerVisit: 1500,
       isApproved: true,
+      isVerified: false,
+      rejectionReason: null,
       createdAt: "2026-01-15T00:00:00Z",
       user: {
         id: "u1",
@@ -49,6 +51,8 @@ const MOCK_DOCTORS = {
       clinicAddress: "Makati",
       pricePerVisit: 2000,
       isApproved: false,
+      isVerified: false,
+      rejectionReason: null,
       createdAt: "2026-03-20T00:00:00Z",
       user: {
         id: "u2",
@@ -68,6 +72,8 @@ const MOCK_DOCTORS = {
       clinicAddress: "Pasig",
       pricePerVisit: 1200,
       isApproved: true,
+      isVerified: false,
+      rejectionReason: null,
       createdAt: "2026-02-10T00:00:00Z",
       user: {
         id: "u3",
@@ -78,6 +84,37 @@ const MOCK_DOCTORS = {
     },
   ],
   total: 3,
+  limit: 10,
+  offset: 0,
+  statusCounts: { PENDING: 1, APPROVED: 2, REJECTED: 0 },
+}
+
+function mockDoctorsQuery(input: unknown) {
+  const filters = (input ?? {}) as {
+    search?: string
+    status?: "PENDING" | "APPROVED" | "REJECTED"
+  }
+  const term = filters.search?.toLowerCase() ?? ""
+  const searchMatches = MOCK_DOCTORS.items.filter(
+    (doctor) =>
+      !term ||
+      doctor.user.email.toLowerCase().includes(term) ||
+      doctor.user.name?.toLowerCase().includes(term) ||
+      doctor.specialty.toLowerCase().includes(term) ||
+      doctor.prcLicenseNumber.toLowerCase().includes(term),
+  )
+  const statusOf = (doctor: (typeof MOCK_DOCTORS.items)[number]) => {
+    if (doctor.isApproved) return "APPROVED" as const
+    if (doctor.rejectionReason) return "REJECTED" as const
+    return "PENDING" as const
+  }
+  const items = filters.status
+    ? searchMatches.filter((doctor) => statusOf(doctor) === filters.status)
+    : searchMatches
+  const statusCounts = { PENDING: 0, APPROVED: 0, REJECTED: 0 }
+  for (const doctor of searchMatches) statusCounts[statusOf(doctor)] += 1
+
+  return { ...MOCK_DOCTORS, items, total: items.length, statusCounts }
 }
 
 async function renderAdminDoctors({ fail = false } = {}) {
@@ -92,7 +129,7 @@ async function renderAdminDoctors({ fail = false } = {}) {
       listAllDoctors: {
         query: fail
           ? () => Promise.reject(new Error("network down"))
-          : () => MOCK_DOCTORS,
+          : (input: unknown) => mockDoctorsQuery(input),
       },
       approveDoctor: { mutation: () => ({ id: "d1" }) },
       rejectDoctor: { mutation: () => ({ id: "d1" }) },
@@ -258,7 +295,9 @@ describe("AdminDoctorsPage", () => {
       .click(screen.getByRole("button", { name: /^Pending/ }))
 
     expect(await screen.findByText("Dr. Skin")).toBeDefined()
-    expect(screen.queryByText("Dr. Heart")).toBeNull()
+    await waitFor(() => {
+      expect(screen.queryAllByText("Dr. Heart")).toHaveLength(0)
+    })
   })
 
   it("filters by search term across name, email and specialty", async () => {
@@ -273,7 +312,9 @@ describe("AdminDoctorsPage", () => {
       )
 
     expect(await screen.findByText("Dr. Skin")).toBeDefined()
-    expect(screen.queryByText("Dr. Heart")).toBeNull()
+    await waitFor(() => {
+      expect(screen.queryAllByText("Dr. Heart")).toHaveLength(0)
+    })
   })
 
   it("shows the empty state when a filter matches nothing", async () => {

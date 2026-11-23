@@ -35,7 +35,7 @@ import {
 } from "@workspace/ui/components/select"
 import { toast } from "@workspace/ui/components/toast"
 import { Search, Users } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { BanDialog } from "@/components/admin/users/ban-dialog"
 import { RoleDialog } from "@/components/admin/users/role-dialog"
 import { UserSearchBar } from "@/components/admin/users/user-search-bar"
@@ -51,13 +51,18 @@ import {
   useUnbanUser,
 } from "@/hooks/use-admin"
 import { getPageItems } from "@/lib/page-items"
+import { useDebouncedValue } from "@/lib/use-debounced-value"
 
 const ROLES = ["ALL", "PATIENT", "DOCTOR", "ADMIN"] as const
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
 
+type RoleFilter = (typeof ROLES)[number]
+
 export default function AdminUsersPage() {
-  const [searchQuery, setSearchQuery] = useState("")
-  const [roleFilter, setRoleFilter] = useState<string>("ALL")
+  const [searchInput, setSearchInput] = useState("")
+  // Debounced so a request is not fired on every keystroke.
+  const search = useDebouncedValue(searchInput.trim(), 300)
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>("ALL")
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState<number>(10)
   const [selectedUserForBan, setSelectedUserForBan] = useState<UserDto | null>(
@@ -69,46 +74,47 @@ export default function AdminUsersPage() {
     role: "PATIENT" | "DOCTOR" | "ADMIN"
   } | null>(null)
 
-  // 1. Fetch Users Query
-  const { data, isPending, error } = useAdminUsers()
+  // Filtering and pagination happen on the server: the admin portal has to
+  // be able to reach every account, not just the first page of them.
+  const { data, isPending, error, isFetching } = useAdminUsers({
+    limit: pageSize,
+    offset: page * pageSize,
+    search: search || undefined,
+    role: roleFilter === "ALL" ? undefined : roleFilter,
+  })
+
   const users: UserDto[] = data?.items ?? []
+  const total = data?.total ?? 0
+  const roleCounts = data?.roleCounts ?? {
+    PATIENT: 0,
+    DOCTOR: 0,
+    ADMIN: 0,
+  }
+  // Counts for the search term alone — the role filter must not hide the
+  // size of the other buckets.
+  const totalUsers = roleCounts.PATIENT + roleCounts.DOCTOR + roleCounts.ADMIN
 
-  // Client-side filtering by search + role
-  const filteredUsers = useMemo(() => {
-    return users.filter((user) => {
-      const term = searchQuery.toLowerCase()
-      const matchesSearch =
-        user.email.toLowerCase().includes(term) ||
-        user.name?.toLowerCase().includes(term)
-      const matchesRole = roleFilter === "ALL" || user.role === roleFilter
-      return matchesSearch && matchesRole
-    })
-  }, [users, searchQuery, roleFilter])
-
-  // Pagination
-  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize))
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const safePage = Math.min(page, totalPages - 1)
-  const paginatedUsers = filteredUsers.slice(
-    safePage * pageSize,
-    (safePage + 1) * pageSize,
-  )
-  const pageItems = useMemo(
-    () => getPageItems(safePage + 1, totalPages),
-    [safePage, totalPages],
-  )
+  const pageItems = getPageItems(safePage + 1, totalPages)
 
-  // Reset page when filters change
-  const handleSearchChange = (query: string) => {
-    setSearchQuery(query)
+  // Keep the current page inside the result set (e.g. after a ban shrinks it).
+  useEffect(() => {
+    if (page !== safePage) setPage(safePage)
+  }, [page, safePage])
+
+  /** A new filter means a new result set — start from the first page. */
+  function handleSearchChange(value: string) {
+    setSearchInput(value)
     setPage(0)
   }
 
-  const handleRoleFilterChange = (role: string) => {
+  function handleRoleFilterChange(role: RoleFilter) {
     setRoleFilter(role)
     setPage(0)
   }
 
-  // 2. Mutations
+  // Mutations
   const roleMutation = useSetUserRole()
   const banMutation = useBanUser()
   const unbanMutation = useUnbanUser()
@@ -133,15 +139,6 @@ export default function AdminUsersPage() {
       type: "success",
     })
   }
-
-  // Role filter counts
-  const roleCounts = useMemo(() => {
-    const counts: Record<string, number> = { ALL: users.length }
-    for (const u of users) {
-      counts[u.role] = (counts[u.role] || 0) + 1
-    }
-    return counts
-  }, [users])
 
   function handleOpenBanModal(user: UserDto) {
     setSelectedUserForBan(user)
@@ -195,6 +192,9 @@ export default function AdminUsersPage() {
     }
   }
 
+  const roleCountFor = (role: RoleFilter) =>
+    role === "ALL" ? totalUsers : roleCounts[role]
+
   return (
     <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
       {/* Title & Description */}
@@ -212,10 +212,10 @@ export default function AdminUsersPage() {
 
       {/* Control bar */}
       <UserSearchBar
-        searchQuery={searchQuery}
+        searchQuery={searchInput}
         setSearchQuery={handleSearchChange}
-        totalCount={users.length}
-        filteredCount={filteredUsers.length}
+        totalCount={totalUsers}
+        filteredCount={total}
       />
 
       {/* Role filter pills */}
@@ -225,10 +225,10 @@ export default function AdminUsersPage() {
             key={role}
             type="button"
             onClick={() => handleRoleFilterChange(role)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all border ${
+            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all ${
               roleFilter === role
-                ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                : "bg-card text-muted-foreground border-border/60 hover:bg-muted hover:text-foreground"
+                ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                : "border-border/60 bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
             <Users className="h-3 w-3" />
@@ -236,13 +236,13 @@ export default function AdminUsersPage() {
               ? "All"
               : role.charAt(0) + role.slice(1).toLowerCase()}
             <span
-              className={`ml-0.5 inline-flex items-center justify-center rounded-full px-1.5 py-0 text-[10px] font-bold ${
+              className={`-ml-0.5 inline-flex items-center justify-center rounded-full px-1.5 py-0 text-[10px] font-bold ${
                 roleFilter === role
                   ? "bg-primary-foreground/20 text-primary-foreground"
                   : "bg-muted-foreground/10 text-muted-foreground"
               }`}
             >
-              {roleCounts[role] || 0}
+              {roleCountFor(role)}
             </span>
           </button>
         ))}
@@ -263,7 +263,7 @@ export default function AdminUsersPage() {
       )}
 
       {/* Empty State */}
-      {!isPending && !error && filteredUsers.length === 0 && (
+      {!isPending && !error && users.length === 0 && (
         <Empty className="py-12">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -271,14 +271,19 @@ export default function AdminUsersPage() {
             </EmptyMedia>
             <EmptyTitle>No matching users found</EmptyTitle>
             <EmptyDescription>
-              Your search for &ldquo;{searchQuery}&rdquo; yielded no results.
+              {searchInput
+                ? `Your search for “${searchInput}” yielded no results.`
+                : "No users match the selected role."}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setSearchQuery("")}
+              onClick={() => {
+                setSearchInput("")
+                setRoleFilter("ALL")
+              }}
             >
               Reset search filter
             </Button>
@@ -287,10 +292,10 @@ export default function AdminUsersPage() {
       )}
 
       {/* User Table Dashboard */}
-      {!isPending && !error && filteredUsers.length > 0 && (
+      {!isPending && !error && users.length > 0 && (
         <>
           <UserTable
-            users={paginatedUsers}
+            users={users}
             onOpenRoleModal={handleOpenRoleModal}
             onOpenBanModal={handleOpenBanModal}
             onUnban={(id) =>
@@ -313,7 +318,7 @@ export default function AdminUsersPage() {
           />
 
           {/* Pagination (shadcn) */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-card border border-border/40 rounded-xl px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/40 bg-card px-4 py-3">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <span className="hidden sm:inline">Rows per page:</span>
               <Select
@@ -323,11 +328,7 @@ export default function AdminUsersPage() {
                   setPage(0)
                 }}
               >
-                <SelectTrigger
-                  id="rows-per-page"
-                  aria-label="Rows per page"
-                  className="h-7 w-20 text-xs"
-                >
+                <SelectTrigger id="rows-per-page" className="h-7 w-20 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent align="start">
@@ -344,9 +345,12 @@ export default function AdminUsersPage() {
             <span className="text-xs text-muted-foreground">
               Page {safePage + 1} of {totalPages}
               <span className="mx-2 hidden sm:inline">·</span>
-              <span className="hidden sm:inline">
-                {filteredUsers.length} total
-              </span>
+              <span className="hidden sm:inline">{total} total</span>
+              {isFetching && (
+                <span className="ml-2 text-[10px] uppercase tracking-wide">
+                  Updating…
+                </span>
+              )}
             </span>
             <Pagination className="mx-0 w-auto">
               <PaginationContent>

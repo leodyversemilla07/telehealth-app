@@ -1,7 +1,17 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
+import type { inferRouterInputs } from "@trpc/server"
+import type { AppRouter } from "api/app-router"
 import { useTRPC } from "@/lib/trpc/client"
+
+type AdminInputs = inferRouterInputs<AppRouter>["admin"]
+type AuditLogInputs = inferRouterInputs<AppRouter>["auditLogs"]
 
 /**
  * Admin console data hooks.
@@ -23,31 +33,34 @@ export function useAdminDashboard() {
   })
 }
 
-export function useAdminReports() {
+export function useAdminReports(input: AdminInputs["reports"] = {}) {
   const trpc = useTRPC()
   return useQuery({
-    ...trpc.admin.reports.queryOptions(),
+    ...trpc.admin.reports.queryOptions(input),
   })
 }
 
-export function useAdminUsers() {
+export function useAdminUsers(input: AdminInputs["listUsers"] = {}) {
   const trpc = useTRPC()
   return useQuery({
-    ...trpc.admin.listUsers.queryOptions({}),
+    ...trpc.admin.listUsers.queryOptions(input),
+    placeholderData: keepPreviousData,
   })
 }
 
-export function useAdminDoctors() {
+export function useAdminDoctors(input: AdminInputs["listAllDoctors"] = {}) {
   const trpc = useTRPC()
   return useQuery({
-    ...trpc.admin.listAllDoctors.queryOptions({}),
+    ...trpc.admin.listAllDoctors.queryOptions(input),
+    placeholderData: keepPreviousData,
   })
 }
 
-export function useAuditLogs() {
+export function useAuditLogs(input: AuditLogInputs["list"] = {}) {
   const trpc = useTRPC()
   return useQuery({
-    ...trpc.auditLogs.list.queryOptions({}),
+    ...trpc.auditLogs.list.queryOptions(input),
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -60,7 +73,7 @@ export function useSetUserRole() {
     ...trpc.admin.setRole.mutationOptions(),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: trpc.admin.listUsers.queryKey({}),
+        queryKey: trpc.admin.listUsers.queryKey(),
       })
     },
   })
@@ -73,7 +86,7 @@ export function useBanUser() {
     ...trpc.admin.banUser.mutationOptions(),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: trpc.admin.listUsers.queryKey({}),
+        queryKey: trpc.admin.listUsers.queryKey(),
       })
     },
   })
@@ -86,7 +99,7 @@ export function useUnbanUser() {
     ...trpc.admin.unbanUser.mutationOptions(),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: trpc.admin.listUsers.queryKey({}),
+        queryKey: trpc.admin.listUsers.queryKey(),
       })
     },
   })
@@ -99,7 +112,7 @@ export function useUpdateUser() {
     ...trpc.admin.updateUser.mutationOptions(),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: trpc.admin.listUsers.queryKey({}),
+        queryKey: trpc.admin.listUsers.queryKey(),
       })
     },
   })
@@ -114,7 +127,7 @@ export function useApproveDoctor() {
     ...trpc.admin.approveDoctor.mutationOptions(),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: trpc.admin.listAllDoctors.queryKey({}),
+        queryKey: trpc.admin.listAllDoctors.queryKey(),
       })
     },
   })
@@ -127,7 +140,7 @@ export function useRejectDoctor() {
     ...trpc.admin.rejectDoctor.mutationOptions(),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: trpc.admin.listAllDoctors.queryKey({}),
+        queryKey: trpc.admin.listAllDoctors.queryKey(),
       })
     },
   })
@@ -140,7 +153,7 @@ export function useSetDoctorVerification() {
     ...trpc.admin.verifyDoctor.mutationOptions(),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: trpc.admin.listAllDoctors.queryKey({}),
+        queryKey: trpc.admin.listAllDoctors.queryKey(),
       })
     },
   })
@@ -153,7 +166,7 @@ export function useUnverifyDoctor() {
     ...trpc.admin.unverifyDoctor.mutationOptions(),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: trpc.admin.listAllDoctors.queryKey({}),
+        queryKey: trpc.admin.listAllDoctors.queryKey(),
       })
     },
   })

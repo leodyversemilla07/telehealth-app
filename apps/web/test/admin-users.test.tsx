@@ -54,6 +54,32 @@ const MOCK_USERS = {
     },
   ],
   total: 4,
+  limit: 10,
+  offset: 0,
+  roleCounts: { PATIENT: 2, DOCTOR: 1, ADMIN: 1 },
+}
+
+function mockUsersQuery(input: unknown) {
+  const filters = (input ?? {}) as {
+    search?: string
+    role?: "PATIENT" | "DOCTOR" | "ADMIN"
+  }
+  const term = filters.search?.toLowerCase() ?? ""
+  const searchMatches = MOCK_USERS.items.filter(
+    (user) =>
+      !term ||
+      user.email.toLowerCase().includes(term) ||
+      user.name?.toLowerCase().includes(term),
+  )
+  const items = filters.role
+    ? searchMatches.filter((user) => user.role === filters.role)
+    : searchMatches
+  const roleCounts = { PATIENT: 0, DOCTOR: 0, ADMIN: 0 }
+  for (const user of searchMatches) {
+    roleCounts[user.role as keyof typeof roleCounts] += 1
+  }
+
+  return { ...MOCK_USERS, items, total: items.length, roleCounts }
 }
 
 async function renderAdminUsers({ fail = false } = {}) {
@@ -68,7 +94,7 @@ async function renderAdminUsers({ fail = false } = {}) {
       listUsers: {
         query: fail
           ? () => Promise.reject(new Error("network down"))
-          : () => MOCK_USERS,
+          : (input: unknown) => mockUsersQuery(input),
       },
       setRole: {
         mutation: () => ({ id: "1", email: "admin@test.com", role: "DOCTOR" }),
@@ -142,7 +168,9 @@ describe("AdminUsersPage", () => {
     // doctor@test.com appears in both visible and mobile spans
     const matches = await screen.findAllByText("doctor@test.com")
     expect(matches.length).toBeGreaterThanOrEqual(1)
-    expect(screen.queryByText("admin@test.com")).toBeNull()
+    await waitFor(() => {
+      expect(screen.queryAllByText("admin@test.com")).toHaveLength(0)
+    })
   })
 
   it("filters users by search query", async () => {
@@ -157,7 +185,9 @@ describe("AdminUsersPage", () => {
 
     const matches = await screen.findAllByText("doctor@test.com")
     expect(matches.length).toBeGreaterThanOrEqual(1)
-    expect(screen.queryByText("admin@test.com")).toBeNull()
+    await waitFor(() => {
+      expect(screen.queryAllByText("admin@test.com")).toHaveLength(0)
+    })
   })
 
   it("shows pagination controls", async () => {

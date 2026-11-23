@@ -53,7 +53,16 @@ const STATUS_ICONS: Record<string, typeof CheckCircle> = {
 export default function AdminReportsPage() {
   const [dateRange, setDateRange] = useState<{ from?: string; to?: string }>({})
 
-  const { data: reports, isPending, error } = useAdminReports()
+  // The range is applied server-side: filtering a 20-row sample in the
+  // browser would report counts that do not match the underlying data.
+  const {
+    data: reports,
+    isPending,
+    error,
+  } = useAdminReports({
+    from: dateRange.from || undefined,
+    to: dateRange.to || undefined,
+  })
 
   if (isPending) {
     return (
@@ -415,61 +424,51 @@ export default function AdminReportsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          {(() => {
-            const filteredLogs = reports.recentAuditLogs.filter((log) => {
-              const logDate = new Date(log.timestamp)
-              const matchesFrom = dateRange.from
-                ? logDate >= new Date(dateRange.from)
-                : true
-              const matchesTo = dateRange.to
-                ? logDate <= new Date(`${dateRange.to}T23:59:59`)
-                : true
-              return matchesFrom && matchesTo
-            })
-            if (filteredLogs.length === 0) {
-              return (
-                <p className="text-xs text-muted-foreground text-center py-6">
-                  {dateRange.from || dateRange.to
-                    ? "No events in the selected date range."
-                    : "No events recorded."}
-                </p>
-              )
-            }
-            return (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Action</TableHead>
-                    <TableHead>Actor</TableHead>
-                    <TableHead className="hidden md:table-cell">
-                      Reason
-                    </TableHead>
-                    <TableHead className="text-right">Time</TableHead>
+          {reports.recentAuditLogs.length === 0 ? (
+            <p className="text-xs text-muted-foreground text-center py-6">
+              {dateRange.from || dateRange.to
+                ? "No events in the selected date range."
+                : "No events recorded."}
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Action</TableHead>
+                  <TableHead>Actor</TableHead>
+                  <TableHead className="hidden md:table-cell">Reason</TableHead>
+                  <TableHead className="text-right">Time</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {reports.recentAuditLogs.map((log) => (
+                  <TableRow key={log.id}>
+                    <TableCell>
+                      <Badge variant="outline" className="font-medium">
+                        {log.action}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {log.actorEmail}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground hidden md:table-cell max-w-[200px] truncate">
+                      {log.reason || "—"}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground text-right whitespace-nowrap">
+                      {log.timestamp.toLocaleString("en-PH", {
+                        timeZone: "Asia/Manila",
+                      })}
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredLogs.map((log) => (
-                    <TableRow key={log.id}>
-                      <TableCell>
-                        <Badge variant="outline" className="font-medium">
-                          {log.action}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {log.actorEmail}
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground hidden md:table-cell max-w-[200px] truncate">
-                        {log.reason || "—"}
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground text-right whitespace-nowrap">
-                        {new Date(log.timestamp).toLocaleString()}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )
-          })()}
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          <div className="border-t border-border/40 px-4 py-3 text-xs text-muted-foreground">
+            Showing {reports.recentAuditLogs.length} of {reports.auditLogCount}{" "}
+            audit events
+            {(dateRange.from || dateRange.to) && " in the selected range"}
+          </div>
         </CardContent>
       </Card>
     </div>
