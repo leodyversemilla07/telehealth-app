@@ -62,10 +62,11 @@
 
 This Software Requirements Specification (SRS) defines the complete functional and non-functional requirements for a Telehealth Application built for the **WC Launchpad Builder Round**. The system enables patients to connect with licensed healthcare professionals through video consultations, secure messaging, and integrated health record management, with privacy and security controls planned for the product.
 
-The application is designed as a **minimal viable product (MVP)** with two primary modules:
+The application is designed as a **minimal viable product (MVP)** with three primary modules:
 
 - **Patient Module** — account management, doctor discovery, appointment booking, video consultations, and health records
 - **Doctor Module** — profile management, schedule management, virtual consultations, consultation notes, and prescriptions
+- **Admin Module** — user and doctor management, doctor approval and verification, audit logs, security alerts, and platform reports
 
 ### 1.2 Product Scope
 
@@ -180,6 +181,15 @@ The system supports the following high-level functions:
 7. **Notifications**
    - Real-time push notifications for booked, upcoming, and updated appointments
    - Schedule change alerts
+
+8. **Administration**
+   - Admin dashboard with platform metrics and recent activity
+   - User search, role changes, and ban/unban
+   - Doctor approval and PRC verification
+   - Audit log review and security alert management
+
+9. **Chat**
+   - Real-time, persistent messaging between patients and their doctor with read tracking
 
 ### 2.3 User Characteristics
 
@@ -477,6 +487,41 @@ Rules that keep the layer honest:
 | F-NOTIF-03 | The system shall send a notification to the Doctor when a Patient has booked an appointment.       | Test: Doctor receives booking notification          |
 | F-NOTIF-04 | The system shall allow users to configure their notification preferences.                          | Test: Toggling notifications on/off works           |
 
+### 3.9 Admin Module
+
+**ID:** F-ADMIN
+
+**Description:** The system shall provide an administration interface for platform-wide management: user and doctor management, doctor approval and verification, audit logs, security alerts, and platform reports.
+
+**Priority:** Critical
+
+#### Functional Requirements
+
+| ID         | Requirement                                                                                                                     | Verification                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| F-ADMIN-01 | The system shall provide an admin dashboard with platform metrics (users, doctors, appointments, security) and recent activity. | Test: Dashboard renders metrics and recent activity   |
+| F-ADMIN-02 | The system shall allow admins to search users, change their roles, and ban/unban accounts.                                      | Test: Role changes and bans persist in the user table |
+| F-ADMIN-03 | The system shall allow admins to approve, reject, or verify doctors (PRC license verification) and unverify them.               | Test: Approval/rejection/verification status updates  |
+| F-ADMIN-04 | The system shall provide audit logs searchable by actor, action, and date range with pagination.                                | Test: Logs filter by actor/action/date and paginate   |
+| F-ADMIN-05 | The system shall provide date-range reports for appointments and platform activity.                                             | Test: Reports render for the selected date range      |
+| F-ADMIN-06 | The system shall allow admins to review security alerts and manage admin notification preferences.                              | Test: Alerts marked read; notification toggles work   |
+
+### 3.10 Chat Module
+
+**ID:** F-CHAT
+
+**Description:** The system shall provide real-time, persistent messaging between patients and their doctor, with read tracking.
+
+**Priority:** High
+
+#### Functional Requirements
+
+| ID        | Requirement                                                                                                  | Verification                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| F-CHAT-01 | The system shall deliver messages in real time via Socket.IO between patients and their doctor.              | Test: Sent message appears on both sides immediately |
+| F-CHAT-02 | The system shall persist messages, track read state, and let users mark conversations as read.               | Test: Reload shows history; unread counts update     |
+| F-CHAT-03 | The system shall sanitize message content before storage to prevent markup injection (isomorphic-dompurify). | Test: Script tags in messages are stripped           |
+
 ---
 
 ## 4. External Interface Requirements
@@ -613,8 +658,8 @@ Rules that keep the numbers in place:
 | ---------- | ------------------------------------------------------------------------------------------------------------- |
 | NFR-SEC-01 | Sensitive data protections are a production-hardening requirement and require formal review before launch.    |
 | NFR-SEC-02 | All data in transit shall be encrypted using TLS 1.3.                                                         |
-| NFR-SEC-03 | Passwords shall be hashed using bcrypt (minimum 12 rounds).                                                   |
-| NFR-SEC-04 | Session tokens shall be cryptographically random and stored as HTTP-only, SameSite=Strict cookies.            |
+| NFR-SEC-03 | Passwords shall be hashed using scrypt (Better Auth default, via node:crypto).                                |
+| NFR-SEC-04 | Session tokens shall be cryptographically random and stored as HTTP-only, SameSite=Lax cookies.               |
 | NFR-SEC-05 | API endpoints shall enforce rate limiting (30 requests per 60-second window).                                 |
 | NFR-SEC-06 | All database queries shall use parameterized queries to prevent SQL injection.                                |
 | NFR-SEC-07 | Access to health records shall be logged with: user ID, timestamp, IP address, action performed, resource ID. |
@@ -975,10 +1020,11 @@ Formal privacy, regulatory, certification, and data-residency review remains out
 | 1.2     | 2026-05-29 | System | Added Doctor Reviews/Ratings schema and JSON structures in Appendix A.                                                                                                                                                                                                        |
 | 1.3     | 2026-05-30 | System | Updated schema to uuid(); added lockout, 2FA, chat, review, security models. Added bonus features. Final deliverable checklist.                                                                                                                                               |
 | 1.4     | 2026-07-20 | System | Added notification preferences, PRC auto-reverification cron, waiting room overlay, post-visit redirect, and bundle analyzer.                                                                                                                                                 |
-| 1.5     | 2026-11-28 | System | Added F-APPT-10 (appointment-scoped, versioned consultation data-sharing consent enforced server-side at booking) and extended the ConsentLog model with `appointmentId`/`policyVersion`.                                                                                     |
-| 1.7     | 2026-11-29 | System | Added F-APPT-11 (withdrawal of the consultation consent for an upcoming appointment) and F-APPT-12 (export of the consent history as JSON/CSV). Added `consent.revokeForAppointment` and `consent.export`, plus the notice-version bump tooling (`pnpm consent:notice:bump`). |
-| 1.6     | 2026-11-29 | System | Added §3.6 Consultation Payments (F-PAY-01…F-PAY-08): the consultation fee is collected through a payment gateway, settled by signed webhooks and refunded by administrators. Added the `payments` router and the Payment model.                                              |
-| 1.8     | 2026-11-30 | System | Made the payment layer provider-agnostic (F-PAY-09…F-PAY-11): a canonical provider contract, a provider registry, a shared adapter contract suite, a Stripe adapter, canonical webhook events, a webhook route per provider and a reconcile procedure for missed webhooks.    |
+| 1.5     | 2026-11-20 | System | Added Admin Module (F-ADMIN-01..06) and Chat Module (F-CHAT-01..03); refreshed to match the current implementation.                                                                                                                                                           |
+| 1.6     | 2026-11-28 | System | Added F-APPT-10 (appointment-scoped, versioned consultation data-sharing consent enforced server-side at booking) and extended the ConsentLog model with `appointmentId`/`policyVersion`.                                                                                     |
+| 1.7     | 2026-11-29 | System | Added §3.6 Consultation Payments (F-PAY-01…F-PAY-08): the consultation fee is collected through a payment gateway, settled by signed webhooks and refunded by administrators. Added the `payments` router and the Payment model.                                              |
+| 1.8     | 2026-11-29 | System | Added F-APPT-11 (withdrawal of the consultation consent for an upcoming appointment) and F-APPT-12 (export of the consent history as JSON/CSV). Added `consent.revokeForAppointment` and `consent.export`, plus the notice-version bump tooling (`pnpm consent:notice:bump`). |
+| 1.9     | 2026-11-30 | System | Made the payment layer provider-agnostic (F-PAY-09…F-PAY-11): a canonical provider contract, a provider registry, a shared adapter contract suite, a Stripe adapter, canonical webhook events, a webhook route per provider and a reconcile procedure for missed webhooks.    |
 
 ---
 

@@ -76,16 +76,16 @@ Use these consistently across the app:
   Failed to load
 </div>
 
-// Chart with themed colors
-const chartConfig = {
-  weight: { label: "Weight", color: "var(--chart-2)" },
-  systolic: { label: "Systolic", color: "var(--chart-1)" },
-  diastolic: { label: "Diastolic", color: "var(--chart-3)" },
-} satisfies ChartConfig
+// Chart tokens are exposed as CSS variables (and as --color-chart-1..5
+// utilities via @theme inline in @workspace/ui/globals.css):
+const series = {
+  systolic: "var(--chart-1)",
+  diastolic: "var(--chart-3)",
+  weight: "var(--chart-2)",
+}
 
-// Using in Recharts
-<Line stroke="var(--chart-1)" />
-<Bar fill="var(--chart-2)" />
+// Any SVG/canvas layer can consume them, e.g. inline styles:
+//   stroke: var(--chart-1);  fill: var(--chart-2);
 ```
 
 ---
@@ -118,4 +118,4 @@ Then use: `bg-my-token`, `text-my-token-foreground`
 
 ---
 
-_Last updated: 2026-05-29_
+_Last updated: 2026-11-20_

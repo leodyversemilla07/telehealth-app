@@ -12,7 +12,7 @@
   <a href="https://github.com/leodyversemilla07/telehealth-app/actions/workflows/ci.yml"><img src="https://github.com/leodyversemilla07/telehealth-app/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/leodyversemilla07/telehealth-app/actions/workflows/e2e.yml"><img src="https://github.com/leodyversemilla07/telehealth-app/actions/workflows/e2e.yml/badge.svg?branch=main" alt="E2E" /></a>
   <img src="https://img.shields.io/badge/Node.js-%E2%89%A524-339933?logo=node.js&logoColor=white" alt="Node.js >= 24" />
-  <img src="https://img.shields.io/badge/pnpm-12.16.1-F69220?logo=pnpm&logoColor=white" alt="pnpm 12.16.1" />
+  <img src="https://img.shields.io/badge/pnpm-12.23.0-F69220?logo=pnpm&logoColor=white" alt="pnpm 12.23.0" />
   <img src="https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white" alt="TypeScript 6" />
   <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
 </p>
@@ -79,7 +79,7 @@ The monorepo is organized around a typed tRPC/REST API, a Next.js application, a
 | Data         | PostgreSQL 16, Prisma 7 with `@prisma/adapter-pg`, Redis (optional for shared rate limits, cache, and Socket.IO rooms)       |
 | Auth         | Better Auth 1.7 — email/password, email verification, TOTP 2FA, account lockout, RBAC                                        |
 | Integrations | LiveKit (video), Resend (email), NVIDIA NIM (AI recommendations), S3-compatible storage, Web Push (VAPID)                    |
-| Tooling      | pnpm 12.16.1, Turborepo 2.11, Biome 2, TypeScript 6, Jest 30, Vitest 5, Playwright 1.64                                      |
+| Tooling      | pnpm 12.23.0, Turborepo 2.11, Biome 2, TypeScript 6, Jest 30, Vitest 5, Playwright 1.65.1                                    |
 
 ## Architecture
 
@@ -127,7 +127,7 @@ telehealth-app/
 ### Prerequisites
 
 - **Node.js 24 or newer**
-- **pnpm 12.16.1** (`corepack enable` is the simplest way to get the pinned version)
+- **pnpm 12.23.0** (`corepack enable` is the simplest way to get the pinned version)
 - **PostgreSQL 16** running locally or reachable over the network
 - Optional: Redis, a LiveKit project, a Resend account and verified sender domain, an NVIDIA NIM API key, and an S3-compatible bucket
 
@@ -368,3 +368,5 @@ curl -fsS http://localhost:3001/health   # readiness (includes database latency)
 - [Design System](docs/DESIGN-SYSTEM.md) — color tokens, semantic status colors, and component usage
 - [API README](apps/api/README.md) — backend architecture, modules, environment details, and testing
 - [Web README](apps/web/README.md) — frontend routes, features, and data fetching
+- [Production Readiness Assessment](docs/PRODUCTION-READINESS.md) — formal-review status, verified security posture, and launch sequence
+- Package READMEs — [`@telehealth/env`](packages/env/README.md), [`@telehealth/db`](packages/db/README.md), [`@telehealth/shared`](packages/shared/README.md), [`@telehealth/ui`](packages/ui/README.md), [`@telehealth/auth`](packages/auth/README.md), [`@workspace/typescript-config`](packages/typescript-config/README.md)
