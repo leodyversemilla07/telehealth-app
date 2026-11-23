@@ -13,15 +13,34 @@ The app READMEs (root, `apps/api`, `apps/web`) state that formal privacy,
 regulatory, data-residency, and accessibility reviews are still required
 before production use with real patient data.
 
-| Review                                                                | Who runs it          | Status         | Owner / target |
-| --------------------------------------------------------------------- | -------------------- | -------------- | -------------- |
-| Privacy review (consent UX, retention, PII handling)                  | Legal/privacy office | ⬜ Not started | — / —          |
-| Regulatory review (telehealth/medical licensing — e.g. PRC in PH)     | Compliance/legal     | ⬜ Not started | — / —          |
-| Data-residency decision (where patient data lives: PG, uploads)       | Ops/legal            | ⬜ Not started | — / —          |
-| Accessibility review (WCAG 2.2 AA — required by `apps/web/README.md`) | Product/engineering  | ⬜ Not started | — / —          |
+Each review has a briefing document in `docs/reviews/` that lists the
+controls already verified in the code, the findings surfaced while
+preparing the brief, and the questions only the reviewer can answer.
+
+| Review                                                                | Who runs it          | Status         | Owner / target | Brief                                                |
+| --------------------------------------------------------------------- | -------------------- | -------------- | -------------- | ---------------------------------------------------- |
+| Privacy review (consent UX, retention, PII handling)                  | Legal/privacy office | ⬜ Not started | — / —          | [Privacy](./reviews/PRIVACY-REVIEW.md)               |
+| Regulatory review (telehealth/medical licensing — e.g. PRC in PH)     | Compliance/legal     | ⬜ Not started | — / —          | [Regulatory](./reviews/REGULATORY-REVIEW.md)         |
+| Data-residency decision (where patient data lives: PG, uploads)       | Ops/legal            | ⬜ Not started | — / —          | [Data residency](./reviews/DATA-RESIDENCY-REVIEW.md) |
+| Accessibility review (WCAG 2.2 AA — required by `apps/web/README.md`) | Product/engineering  | ⬜ Not started | — / —          | [Accessibility](./reviews/ACCESSIBILITY-REVIEW.md)   |
 
 These are formal human-expert reviews; the code-level controls assessed in
 Section 2 provide a baseline, not a substitute.
+
+The briefs already carry the findings that surfaced from the code review
+on 2026-11-23. The ones most likely to change the launch date:
+
+- **Prescription medication and dosage are written into the audit trail**
+  (privacy finding P-1) — readable by any admin and retained for seven
+  years.
+- **Symptom data is sent to an external model provider** (data-residency
+  finding D-1) — identifiers are stripped, but the symptoms are health
+  data and the provider is offshore with no pinned region.
+- **There is no consent to the remote consultation itself**, and no
+  emergency or out-of-scope escalation path (regulatory findings R-1, R-2).
+- **The password visibility toggle cannot be reached by keyboard**, and
+  eleven form inputs have no programmatic label (accessibility findings
+  A-1, A-3 — both Level A failures).
 
 ## 2. Current security posture (verified from code)
 

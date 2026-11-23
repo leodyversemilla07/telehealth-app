@@ -369,4 +369,5 @@ curl -fsS http://localhost:3001/health   # readiness (includes database latency)
 - [API README](apps/api/README.md) — backend architecture, modules, environment details, and testing
 - [Web README](apps/web/README.md) — frontend routes, features, and data fetching
 - [Production Readiness Assessment](docs/PRODUCTION-READINESS.md) — formal-review status, verified security posture, and launch sequence
+- [Formal review briefs](docs/reviews/README.md) — the privacy, regulatory, data-residency and accessibility reviews that must be completed before handling real patient data
 - Package READMEs — [`@telehealth/env`](packages/env/README.md), [`@telehealth/db`](packages/db/README.md), [`@telehealth/shared`](packages/shared/README.md), [`@telehealth/ui`](packages/ui/README.md), [`@telehealth/auth`](packages/auth/README.md), [`@workspace/typescript-config`](packages/typescript-config/README.md)
