@@ -37,6 +37,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Setup pnpm + Node
+        uses: pnpm/setup@v2
+        with:
+          version: 12.23.0
+          runtime: node@24
+          install: false
+          cache: true
+          cache-dependency-path: pnpm-lock.yaml
+
       - name: Validate the compose file
         run: docker compose config --quiet
 
