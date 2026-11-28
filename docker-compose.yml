@@ -76,6 +76,9 @@ services:
       # accounts is a development/demo operation by definition.
       NODE_ENV: development
       DATABASE_URL: postgresql://${POSTGRES_USER:-telehealth}:${POSTGRES_PASSWORD:-telehealth_dev}@postgres:5432/${POSTGRES_DB:-telehealth}?schema=public&sslmode=disable
+      # The seed encrypts the fixed 2FA secrets with the auth secret, so it
+      # must be the same value the API uses.
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required (32+ chars)}
     command:
       ["pnpm", "--filter", "@telehealth/db", "exec", "tsx", "prisma/seed.ts"]
     depends_on:
