@@ -72,6 +72,9 @@ services:
       dockerfile: apps/api/Dockerfile
       target: migrator
     environment:
+      # The seed script refuses to run with NODE_ENV=production — seeding demo
+      # accounts is a development/demo operation by definition.
+      NODE_ENV: development
       DATABASE_URL: postgresql://${POSTGRES_USER:-telehealth}:${POSTGRES_PASSWORD:-telehealth_dev}@postgres:5432/${POSTGRES_DB:-telehealth}?schema=public
     command:
       ["pnpm", "--filter", "@telehealth/db", "exec", "tsx", "prisma/seed.ts"]

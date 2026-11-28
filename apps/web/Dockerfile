@@ -21,8 +21,17 @@ ENV CI=true
 RUN corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate
 WORKDIR /app
 
+# ───────────────────────────────────────────────────────── toolchain ──
+# The Prisma schema engine is a native binary linked against OpenSSL; the
+# slim base image ships neither the `openssl` binary nor the detection
+# Prisma uses to pick its engine build.
+FROM base AS toolchain
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
 # ────────────────────────────────────────────────────────────── deps ──
-FROM base AS deps
+FROM toolchain AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
@@ -33,8 +42,12 @@ COPY packages/shared/package.json packages/shared/package.json
 COPY packages/ui/package.json packages/ui/package.json
 COPY packages/typescript-config packages/typescript-config
 
-# The root postinstall (env build → prisma generate) runs during install and
-# therefore needs these sources to already exist in the layer.
+# Lifecycle scripts run during install and therefore need these sources to
+# already exist in the layer:
+#   - apps/api/scripts: the api postinstall (chmod of the nestjs-trpc binary)
+#   - packages/env:    the root postinstall builds it (tsc)
+#   - packages/db:     the root postinstall generates the Prisma client
+COPY apps/api/scripts apps/api/scripts
 COPY packages/env/src packages/env/src
 COPY packages/env/tsconfig.json packages/env/tsconfig.json
 COPY packages/db/prisma packages/db/prisma
