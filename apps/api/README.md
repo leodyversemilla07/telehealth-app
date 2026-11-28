@@ -367,7 +367,8 @@ The `ci` workflow runs formatting, linting, type-checking, unit tests, coverage,
 
 ## Operations
 
-- **Health:** `GET /` is a lightweight liveness probe; `GET /api` also checks database connectivity and reports latency.
+- **Health:** `GET /` is a lightweight liveness probe; `GET /health` is the readiness probe (database connectivity + latency, `503` when the database is unreachable) and `GET /api` returns the same payload.
+- **Container image:** `apps/api/Dockerfile` builds a multi-stage image whose runtime layer carries only the production dependency closure (`pnpm deploy --prod`). The `migrator` target provides the Prisma CLI for `migrate deploy`/seed jobs — the API never migrates on boot.
 - **Logging:** Pino structured logs, with a request ID attached to every response as `X-Request-Id`.
 - **Errors:** stable machine-readable `code` values from the shared error table, plus `details` for validation failures.
 - **Rate limits:** `429` responses include `Retry-After` and `X-RateLimit-*` headers.
@@ -382,6 +383,7 @@ The `ci` workflow runs formatting, linting, type-checking, unit tests, coverage,
 ## Documentation
 
 - [Root README](../../README.md) — monorepo setup, scripts, and shared architecture
+- [Operations Runbook](../../docs/OPERATIONS.md) — deployment, configuration, health checks, backups, incident triage
 - [Web README](../web/README.md) — routes, data fetching, and frontend architecture
 - [Software Requirements Specification](../../docs/SRS.md) — product scope, requirements, data model, and route map
 - [Design System](../../docs/DESIGN-SYSTEM.md) — color tokens and component usage

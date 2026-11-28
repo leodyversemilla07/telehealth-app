@@ -11,6 +11,7 @@ import express from "express"
 import helmet from "helmet"
 import { Server as SocketIOServer } from "socket.io"
 import { AppModule } from "./app.module"
+import { AppService } from "./app.service"
 import { auth } from "./auth/auth"
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter"
 import { RequestIdInterceptor } from "./common/interceptors/request-id.interceptor"
@@ -44,6 +45,21 @@ export async function createApp(): Promise<CreatedApp> {
   // Root health check endpoint (ALB health check requires this at /, not /api)
   expressApp.get("/", (_req: Request, res: Response) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() })
+  })
+
+  // Readiness check WITH database connectivity — used by Docker healthchecks,
+  // compose dependency conditions and load balancers. `/` stays a cheap
+  // liveness probe that never touches the database, so a slow or briefly
+  // unavailable database cannot trigger a restart loop; `/health` reports 503
+  // when the database is unreachable so traffic is withheld instead.
+  const appService = app.get(AppService)
+  expressApp.get("/health", async (_req: Request, res: Response) => {
+    try {
+      const health = await appService.getHealth()
+      res.status(health.database.status === "healthy" ? 200 : 503).json(health)
+    } catch {
+      res.status(503).json({ status: "error" })
+    }
   })
 
   // Enforce API route namespacing

@@ -1,0 +1,171 @@
+# Telehealth App — local / single-host deployment stack.
+#
+#   docker compose up -d --build      # build + start everything
+#   docker compose run --rm migrate   # apply database migrations
+#   docker compose run --rm seed      # load demo accounts (optional)
+#   docker compose ps                 # health status
+#   docker compose logs -f api        # follow the API logs
+#   docker compose down               # stop (data volumes are kept)
+#
+# Secrets come from the environment (docker compose reads ./.env — the same
+# root .env the apps use — and the shell). See .env.docker.example for the
+# full list and docs/OPERATIONS.md for the runbook.
+
+name: telehealth
+
+services:
+  # ── Data stores ──────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-telehealth}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-telehealth_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-telehealth}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-telehealth} -d ${POSTGRES_DB:-telehealth}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:8.2-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ── Schema migrations (one-shot job) ────────────────────────────────────
+  # Runs BEFORE the API starts. It never runs on API boot, so a rolling
+  # deploy cannot race two versions of the schema against each other.
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrator
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-telehealth}:${POSTGRES_PASSWORD:-telehealth_dev}@postgres:5432/${POSTGRES_DB:-telehealth}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # Demo accounts (admin/doctor/patient). Optional — never started by
+  # `docker compose up` (profile); run on demand:
+  #   docker compose run --rm seed
+  seed:
+    profiles: ["seed"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrator
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-telehealth}:${POSTGRES_PASSWORD:-telehealth_dev}@postgres:5432/${POSTGRES_DB:-telehealth}?schema=public
+    command:
+      ["pnpm", "--filter", "@telehealth/db", "exec", "tsx", "prisma/seed.ts"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # ── API ──────────────────────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-telehealth}:${POSTGRES_PASSWORD:-telehealth_dev}@postgres:5432/${POSTGRES_DB:-telehealth}?schema=public
+      REDIS_URL: redis://redis:6379
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required (32+ chars)}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      # Comma-separated list of allowed browser origins.
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      # Required in production: password reset + email verification.
+      RESEND_API_KEY: ${RESEND_API_KEY:?RESEND_API_KEY is required in production}
+      EMAIL_FROM: ${EMAIL_FROM:-Telehealth <no-reply@tele-health.app>}
+      # Optional integrations — unset means the feature is disabled.
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      NIM_API_KEY: ${NIM_API_KEY:-}
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@tele-health.app}
+      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-}
+      CANCELLATION_WINDOW_HOURS: ${CANCELLATION_WINDOW_HOURS:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    ports:
+      # Published for local debugging only. In production keep the API
+      # private and expose it through the web tier / reverse proxy.
+      - "${API_PORT:-3001}:3001"
+    healthcheck:
+      test:
+        ["CMD", "curl", "-fsS", "http://127.0.0.1:3001/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  # ── Web (Next.js) ────────────────────────────────────────────────────────
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: runtime
+      args:
+        # Baked into the routes manifest at build time: the browser talks to
+        # the web origin and Next proxies /api/* to the API container.
+        API_URL: http://api:3001
+        # Empty = same-origin proxying through Next (recommended).
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  postgres-data:
+  redis-data:

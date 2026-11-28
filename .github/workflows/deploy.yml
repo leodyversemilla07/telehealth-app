@@ -1,0 +1,82 @@
+name: deploy
+
+# Validates the deployment bundle: builds both production images, brings the
+# compose stack up (Postgres + Redis + migrations + API + web), seeds demo
+# data and drives the containerized app with the read-only Playwright smoke
+# suite. A change that breaks the Dockerfiles, the compose wiring or the
+# production boot path fails here instead of at deploy time.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Docker bundle (build → migrate → smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Non-secret placeholders: the API refuses to boot with NODE_ENV=production
+      # without RESEND_API_KEY, and a placeholder is enough for a boot/smoke test
+      # (no email is sent by the read-only smoke suite).
+      BETTER_AUTH_SECRET: deploy-bundle-smoke-secret-0123456789abcdef
+      RESEND_API_KEY: re_placeholder
+      POSTGRES_USER: telehealth
+      POSTGRES_PASSWORD: telehealth_dev
+      POSTGRES_DB: telehealth
+      EMAIL_FROM: Telehealth <no-reply@example.com>
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate the compose file
+        run: docker compose config --quiet
+
+      - name: Build the production images
+        run: docker compose build
+
+      - name: Start the stack (migrations run as a dependency)
+        run: docker compose up -d
+
+      - name: Wait for the stack to become healthy
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3001/health > /dev/null \
+              && curl -fsS http://127.0.0.1:3000/health > /dev/null; then
+              echo "stack is healthy"
+              docker compose ps
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "stack did not become healthy in time"
+          docker compose ps
+          docker compose logs --tail=200
+          exit 1
+
+      - name: Seed demo accounts
+        run: docker compose run --rm --no-deps seed
+
+      - name: Install Playwright (browser + runner deps)
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter web exec playwright install --with-deps chromium
+
+      - name: Smoke test the containerized stack
+        env:
+          E2E_EXTERNAL_SERVERS: "true"
+          WEB_URL: http://127.0.0.1:3000
+          API_URL: http://127.0.0.1:3001
+        run: pnpm --filter web exec playwright test e2e/prod-smoke.spec.ts
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose logs --tail=300

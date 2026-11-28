@@ -393,11 +393,15 @@ The `e2e` workflow runs against PostgreSQL and Redis on every pull request, on p
 
 ## Deployment
 
-- The included `Procfile` starts the app with `next start --port $PORT`.
+- The included `Procfile` starts the app with `next start --port $PORT` (PaaS-style deploys).
+- The container image (`apps/web/Dockerfile`) uses the Next.js **standalone** output (`output: "standalone"` in `next.config.mjs`), so only the traced runtime dependencies are shipped.
+- `API_URL` is a **build** argument for the container: Next evaluates `rewrites()` while building, so the `/api/*` proxy target is baked into the routes manifest. Point it at the API's address inside the deployment network (e.g. `http://api:3001`).
 - Set the root environment variables in the hosting provider; `API_URL` must be reachable from the Next.js server.
 - Keep `NEXT_PUBLIC_API_URL` empty when the web app and API share a domain and the rewrites are active.
 - Serve the app behind a proxy that forwards `Host` and `X-Forwarded-Proto` so CSP WebSocket origins and session checks resolve correctly.
 - Nonce-based CSP requires dynamic rendering, which the root layout enforces.
+- `GET /health` is the web liveness probe used by the container healthcheck; the API container owns the database readiness signal.
+- See the [operations runbook](../../docs/OPERATIONS.md) for the full deploy, rollback and incident procedure.
 - The app can be deployed independently of the API as long as the API URL, database, and optional integrations are available.
 
 > [!WARNING]

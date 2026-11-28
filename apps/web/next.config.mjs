@@ -28,6 +28,16 @@ const apiBaseUrl = process.env.API_URL || "http://localhost:3001"
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Emit a self-contained server bundle (.next/standalone) so the production
+  // Docker image can ship only the traced runtime dependencies instead of the
+  // whole workspace. `next start` (PaaS/Procfile deploys) keeps working.
+  output: "standalone",
+
+  // The app lives in apps/web but the dependencies are hoisted to the
+  // workspace root — without this, file tracing stops at apps/web and the
+  // standalone output misses the shared packages.
+  outputFileTracingRoot: workspaceRoot,
+
   // Transpile workspace packages
   transpilePackages: ["@workspace/ui", "@workspace/shared"],
 

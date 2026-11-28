@@ -7,7 +7,10 @@ import {
 } from "express"
 
 // ── Module-level doubles (mock-prefixed so jest.mock factories close over them) ──
-const mockRouteHandlers: Array<(req: Request, res: Response) => void> = []
+const mockRouteHandlers: Array<{
+  path: string
+  handler: (req: Request, res: Response) => void
+}> = []
 const mockMiddleware: unknown[][] = []
 const mockSocketHandlers: Record<string, (socket: unknown) => void> = {}
 const mockHelmetOpts: unknown[] = []
@@ -20,6 +23,7 @@ const mockCorsOrigins: Array<
 
 const mockHttpServer = { __mockServer: true }
 const mockGetSession = jest.fn()
+const mockGetHealth = jest.fn()
 const mockStorageRead = jest.fn()
 const mockSocketSetServer = jest.fn()
 const mockRedisConfigureSocketIo = jest.fn().mockResolvedValue(false)
@@ -28,9 +32,7 @@ const mockMedicalDocumentFindFirst = jest.fn()
 const mockExpress = {
   set: jest.fn() as unknown as Express["set"],
   get: ((path: string, handler: (req: Request, res: Response) => void) => {
-    if (path === "/") {
-      mockRouteHandlers.push(handler)
-    }
+    mockRouteHandlers.push({ path, handler })
     return mockExpress
   }) as unknown as Express["get"],
   use: jest.fn() as unknown as Express["use"],
@@ -66,6 +68,9 @@ const mockApp = {
     if (name === "StorageService") return { read: mockStorageRead }
     if (name === "PrismaService") {
       return { medicalDocument: { findFirst: mockMedicalDocumentFindFirst } }
+    }
+    if (name === "AppService") {
+      return { getHealth: mockGetHealth }
     }
     return undefined
   }),
@@ -217,6 +222,10 @@ describe("main bootstrap", () => {
     mockMedicalDocumentFindFirst.mockResolvedValue({
       appointment: { patientId: "u1", doctor: { userId: "doc-1" } },
     })
+    mockGetHealth.mockResolvedValue({
+      status: "ok",
+      database: { status: "healthy", latencyMs: 3 },
+    })
     await bootAndFlush()
   })
 
@@ -229,10 +238,36 @@ describe("main bootstrap", () => {
 
   it("registers the health route at / for ALB checks", () => {
     const res = makeRes()
-    mockRouteHandlers[0]({} as Request, res as unknown as Response)
+    const route = mockRouteHandlers.find((r) => r.path === "/")
+    route?.handler({} as Request, res as unknown as Response)
     expect(res.json).toHaveBeenCalledWith(
       expect.objectContaining({ status: "ok" }),
     )
+  })
+
+  it("registers a readiness route at /health that reports database health", async () => {
+    const res = makeRes()
+    const route = mockRouteHandlers.find((r) => r.path === "/health")
+    expect(route).toBeDefined()
+    await route?.handler({} as Request, res as unknown as Response)
+    expect(res.status).toHaveBeenCalledWith(200)
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "ok",
+        database: expect.objectContaining({ status: "healthy" }),
+      }),
+    )
+  })
+
+  it("answers 503 on /health when the database is unreachable", async () => {
+    mockGetHealth.mockResolvedValue({
+      status: "ok",
+      database: { status: "unhealthy", latencyMs: null },
+    })
+    const res = makeRes()
+    const route = mockRouteHandlers.find((r) => r.path === "/health")
+    await route?.handler({} as Request, res as unknown as Response)
+    expect(res.status).toHaveBeenCalledWith(503)
   })
 
   it("registers global prefix, shutdown hooks, filters, interceptors and pipes", () => {

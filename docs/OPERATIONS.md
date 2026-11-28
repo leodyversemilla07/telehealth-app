@@ -1,0 +1,212 @@
+# Operations Runbook — Telehealth App
+
+How to deploy, operate, verify and recover the Telehealth MVP.
+
+- **Stack:** Next.js 16 web (port 3000) → NestJS 12 API (port 3001) → PostgreSQL 16 + Redis 8
+- **Artifacts:** two production images (`telehealth-web`, `telehealth-api`) built from the repository root
+- **Source of truth for configuration:** the repository-root `.env` (shared by the apps and by compose)
+
+---
+
+## 1. Configuration
+
+Copy the template and fill it in — the apps and compose read the same file:
+
+```bash
+cp .env.docker.example .env
+```
+
+| Variable                                                 | Required         | Notes                                                                                                       |
+| -------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`                                     | ✅               | ≥ 32 chars. Rotating it invalidates every session. Generate: `openssl rand -base64 48`                      |
+| `RESEND_API_KEY`                                         | ✅ in production | The API refuses to boot without it. Emails (verification, password reset) fail with a placeholder key       |
+| `DATABASE_URL`                                           | ✅               | Compose builds it from `POSTGRES_*`; set it explicitly when running outside compose                         |
+| `REDIS_URL`                                              | optional         | Unset → in-process rate limits, cache and Socket.IO adapter (single instance only)                          |
+| `CORS_ORIGIN`                                            | ✅               | Comma-separated browser origins. Must contain the public web URL                                            |
+| `COOKIE_DOMAIN`                                          | optional         | Set for cross-subdomain deployments (e.g. `.tele-health.app`)                                               |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | optional         | Unset → video endpoints return `403 Video consultation is not configured`                                   |
+| `NIM_API_KEY`                                            | optional         | Unset → AI recommendations return `503`                                                                     |
+| `AWS_*` / `S3_BUCKET`                                    | optional         | Unset → medical documents are written to the API container's local disk (**not** acceptable for production) |
+| `VAPID_*`                                                | optional         | Unset → web push disabled                                                                                   |
+| `THROTTLE_LIMIT`, `CANCELLATION_WINDOW_HOURS`            | optional         | Defaults: 30 requests / 60 s, 24 h cancellation window                                                      |
+
+**Never** bake secrets into an image. The Dockerfiles take configuration from the runtime environment only; `NEXT_PUBLIC_*` values are build-time because the browser inlines them.
+
+---
+
+## 2. Build the images
+
+```bash
+docker compose build            # both images
+docker compose build api        # single service
+```
+
+Equivalent raw commands (build context is always the repository root):
+
+```bash
+docker build -f apps/api/Dockerfile -t telehealth-api .
+docker build -f apps/web/Dockerfile -t telehealth-web .
+```
+
+Both images are multi-stage: the final API image contains only the production
+dependency closure (`pnpm deploy --prod`), the web image only the Next.js
+standalone server. Both run as the unprivileged `node` user.
+
+---
+
+## 3. Deploy (single host / docker compose)
+
+```bash
+docker compose up -d --build    # build + start (migrations run first)
+docker compose run --rm seed    # optional: demo accounts
+docker compose ps               # health status
+docker compose logs -f api
+```
+
+Compose applies the schema through the dedicated `migrate` job **before** the
+API starts; the API never migrates on boot, so two versions can never race the
+schema during a rolling deploy.
+
+### Deploy order on an existing host
+
+```bash
+git pull
+docker compose build
+docker compose up -d            # migrate → api → web
+```
+
+To deploy without downtime, run the migration first, then replace the API and
+web containers one at a time (`docker compose up -d api` → `docker compose up -d web`).
+
+### Seeded demo accounts
+
+`docker compose run --rm seed` creates `admin@example.com` / `doctor@example.com` /
+`alice@example.com` (+ `bob@example.com`) with the passwords documented in
+`packages/db/prisma/seed.ts`. **Never seed a production database.**
+
+---
+
+## 4. Health checks & monitoring
+
+| Endpoint            | Tier      | Meaning                                                                        |
+| ------------------- | --------- | ------------------------------------------------------------------------------ |
+| `GET /` (API)       | liveness  | Process is up. Never touches the database                                      |
+| `GET /health` (API) | readiness | `200` when PostgreSQL answers `SELECT 1`, `503` otherwise. Includes DB latency |
+| `GET /api` (API)    | readiness | Same payload as `/health` (Nest route)                                         |
+| `GET /health` (web) | liveness  | Next.js process is up                                                          |
+
+```bash
+curl -fsS http://localhost:3001/health   # {"status":"ok",...,"database":{"status":"healthy","latencyMs":3}}
+curl -fsS http://localhost:3000/health
+```
+
+Both images declare a `HEALTHCHECK`, so `docker compose ps` shows `healthy`
+once the container is serving. The web tier depends on the API's readiness, so
+traffic is only routed to a web container whose API can reach the database.
+
+Log format: the API emits structured JSON (pino) with a per-request `x-request-id`
+header — use that id to trace a request across the web and API tiers.
+
+---
+
+## 5. Database operations
+
+```bash
+# Apply pending migrations (idempotent)
+docker compose run --rm migrate
+
+# Create a backup
+docker compose exec -T postgres pg_dump -U telehealth -d telehealth | gzip > backup-$(date +%F).sql.gz
+
+# Restore a backup
+gunzip -c backup-2026-11-28.sql.gz | docker compose exec -T postgres psql -U telehealth -d telehealth
+
+# Inspect the schema state
+docker compose exec postgres psql -U telehealth -d telehealth -c '\dt'
+```
+
+The Prisma schema lives in `packages/db/prisma/schema.prisma`; migrations are
+plain SQL in `packages/db/prisma/migrations/<timestamp>_<name>/migration.sql`.
+
+**Adding a migration**
+
+```bash
+pnpm --filter @telehealth/db exec prisma migrate dev --name add_something
+```
+
+Commit the generated SQL — the deployment applies migrations from the committed
+files, never from the schema file.
+
+---
+
+## 6. Routine operations
+
+| Task                        | Command                                                                                                              |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Restart the API             | `docker compose restart api`                                                                                         |
+| View logs                   | `docker compose logs -f api` / `docker compose logs -f web`                                                          |
+| Scale the web tier          | `docker compose up -d --scale web=2` (requires a load balancer; Socket.IO needs the Redis adapter, which is enabled) |
+| Update the stack            | `git pull && docker compose up -d --build`                                                                           |
+| Stop (keep data)            | `docker compose down`                                                                                                |
+| Stop and wipe data          | `docker compose down -v` ⚠️ destroys the database                                                                    |
+| Rotate `BETTER_AUTH_SECRET` | update `.env`, `docker compose up -d api` — **all users are signed out**                                             |
+| Inspect the database        | `docker compose exec postgres psql -U telehealth -d telehealth`                                                      |
+
+---
+
+## 7. Incident triage
+
+| Symptom                    | First checks                                                          | Likely fix                                                                            |
+| -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| API container restarts     | `docker compose logs api`                                             | Missing/invalid env var — the API fails fast on bad configuration                     |
+| API healthy, web 502       | `docker compose logs web`                                             | `API_URL` build arg points at the wrong address; the rewrites are baked at build time |
+| `503` on `/health`         | `docker compose exec postgres pg_isready -U telehealth -d telehealth` | Database unreachable — check the postgres container and its volume                    |
+| Login fails                | `docker compose logs api \| grep -i auth`                             | `BETTER_AUTH_URL`/`CORS_ORIGIN`/`COOKIE_DOMAIN` mismatch with the public URL          |
+| Emails never arrive        | `docker compose logs api \| grep -i resend`                           | Invalid `RESEND_API_KEY` or unverified `EMAIL_FROM`                                   |
+| Video join returns 403     | `docker compose logs api \| grep -i livekit`                          | `LIVEKIT_*` not configured                                                            |
+| Rate limits too aggressive | `docker compose logs api \| grep -i throttle`                         | Lower `THROTTLE_LIMIT`; ensure Redis is configured for multi-instance deployments     |
+| Disk filling up            | `docker system df`                                                    | Uploads are stored locally when S3 is unconfigured — configure S3 or prune `uploads/` |
+
+**Rollback**
+
+```bash
+git log --oneline -5
+git checkout <previous-good-sha>
+docker compose up -d --build
+```
+
+Database migrations are forward-only. If a migration must be reverted, write a
+new migration that undoes it — never edit an already-applied migration file.
+
+---
+
+## 8. Security checklist before a production launch
+
+- [ ] `BETTER_AUTH_SECRET` is random, ≥ 32 chars, stored in a secret manager (not in git)
+- [ ] `RESEND_API_KEY` is a live key and `EMAIL_FROM` is verified
+- [ ] `CORS_ORIGIN` contains only the public web origin
+- [ ] `COOKIE_DOMAIN` matches the deployment domain (or is empty for a single domain)
+- [ ] The API port is **not** publicly exposed — only the web tier/reverse proxy is
+- [ ] TLS terminates at the reverse proxy (the app sets HSTS and a strict CSP)
+- [ ] `AWS_*`/`S3_BUCKET` are configured — otherwise medical documents land on local disk
+- [ ] `REDIS_URL` is set for more than one API instance (rate limits, cache, Socket.IO)
+- [ ] Postgres has automated backups and the restore path has been tested
+- [ ] `docker compose ps` shows every service `healthy`
+- [ ] The seeded demo accounts do not exist in the production database
+
+---
+
+## 9. Continuous validation
+
+| Workflow | What it proves                                                                                                                                           |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci`     | Format, lint, typecheck, unit tests, coverage gates, HTTP e2e, real-Postgres e2e, tRPC contract drift, production build                                  |
+| `e2e`    | Playwright flows (sign-up, booking, consultation) against locally built servers                                                                          |
+| `deploy` | The Docker images build, the compose stack boots, migrations apply, the seeded database works and the containerized app passes the read-only smoke suite |
+
+Run the deployment bundle locally before pushing:
+
+```bash
+docker compose up -d --build && docker compose ps
+curl -fsS http://localhost:3001/health
+```
