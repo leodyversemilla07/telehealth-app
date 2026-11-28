@@ -2,15 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { getTrpcCalls, setTrpcHandlers } from "./helpers/trpc-mock"
 
-const mockGet = vi.fn()
-const mockPatch = vi.fn()
-vi.mock("@/lib/api-client", () => ({
-  apiClient: {
-    get: (...args: unknown[]) => mockGet(...args),
-    patch: (...args: unknown[]) => mockPatch(...args),
-  },
-}))
+vi.mock("@/lib/trpc/client", async () => {
+  const mod = await import("./helpers/trpc-mock")
+  return { useTRPC: () => mod.useTRPC() }
+})
 
 vi.mock("@workspace/ui/components/toast", () => ({
   toast: { add: vi.fn() },
@@ -90,12 +87,19 @@ async function renderAdminDoctors({ fail = false } = {}) {
     defaultOptions: { queries: { retry: false } },
   })
 
-  if (fail) {
-    mockGet.mockRejectedValue(new Error("network down"))
-  } else {
-    mockGet.mockResolvedValue(MOCK_DOCTORS)
-  }
-  mockPatch.mockResolvedValue({ id: "d1" })
+  setTrpcHandlers({
+    admin: {
+      listAllDoctors: {
+        query: fail
+          ? () => Promise.reject(new Error("network down"))
+          : () => MOCK_DOCTORS,
+      },
+      approveDoctor: { mutation: () => ({ id: "d1" }) },
+      rejectDoctor: { mutation: () => ({ id: "d1" }) },
+      verifyDoctor: { mutation: () => ({ id: "d1" }) },
+      unverifyDoctor: { mutation: () => ({ id: "d1" }) },
+    },
+  })
 
   const result = render(
     <QueryClientProvider client={queryClient}>
@@ -116,8 +120,7 @@ function first(label: string): HTMLElement {
 
 describe("AdminDoctorsPage", () => {
   beforeEach(() => {
-    mockGet.mockReset()
-    mockPatch.mockReset()
+    setTrpcHandlers({})
   })
 
   it("renders the page title and description", async () => {
@@ -183,7 +186,11 @@ describe("AdminDoctorsPage", () => {
     await userEvent.setup().click(screen.getByText("Approve"))
 
     await waitFor(() =>
-      expect(mockPatch).toHaveBeenCalledWith("/admin/doctors/d2/approve"),
+      expect(getTrpcCalls()).toContainEqual({
+        path: "admin.approveDoctor",
+        type: "mutation",
+        input: { id: "d2" },
+      }),
     )
   })
 
@@ -194,7 +201,11 @@ describe("AdminDoctorsPage", () => {
     await userEvent.setup().click(first("Verify"))
 
     await waitFor(() =>
-      expect(mockPatch).toHaveBeenCalledWith("/admin/doctors/d1/verify"),
+      expect(getTrpcCalls()).toContainEqual({
+        path: "admin.verifyDoctor",
+        type: "mutation",
+        input: { id: "d1" },
+      }),
     )
   })
 
@@ -213,8 +224,10 @@ describe("AdminDoctorsPage", () => {
     await user.click(screen.getByText("Confirm rejection"))
 
     await waitFor(() =>
-      expect(mockPatch).toHaveBeenCalledWith("/admin/doctors/d1/reject", {
-        reason: "PRC license could not be validated",
+      expect(getTrpcCalls()).toContainEqual({
+        path: "admin.rejectDoctor",
+        type: "mutation",
+        input: { id: "d1", reason: "PRC license could not be validated" },
       }),
     )
   })
@@ -231,7 +244,9 @@ describe("AdminDoctorsPage", () => {
     await waitFor(() =>
       expect(screen.queryByText("Revoke doctor approval")).toBeNull(),
     )
-    expect(mockPatch).not.toHaveBeenCalled()
+    expect(
+      getTrpcCalls().filter((call) => call.type === "mutation"),
+    ).toHaveLength(0)
   })
 
   it("filters to pending doctors only", async () => {

@@ -684,11 +684,12 @@ The complete schema is maintained at `packages/db/prisma/schema.prisma` (the `@t
 
 ### Appendix B: API Route Map
 
-> **Note:** domain modules are migrating from REST onto typed **tRPC**
-> procedures at `/api/trpc` (appointments, availability, doctors, documents,
-> notifications, patients, records, reviews). The REST paths below remain for
-> the auth-adjacent and streaming/third-party modules. Where both exist, the
-> tRPC procedure is authoritative for the web client.
+> **Note:** the domain modules have migrated from REST onto typed **tRPC**
+> procedures at `/api/trpc` (admin, appointments, auditLogs, availability,
+> doctors, documents, notifications, patients, records, reviews). The REST
+> paths below remain for the auth-adjacent (Better Auth), multipart/binary
+> (document and avatar upload) and streaming/third-party (LiveKit) modules,
+> which cannot use a JSON procedure contract.
 
 ```
 # Authentication (Better Auth)
@@ -774,16 +775,11 @@ PATCH /api/users/me                    # Update profile
 POST /api/consent                      # Record consent action
 GET /api/consent                       # Get consent history
 
-# Admin Routes
-GET /api/admin/users                   # List all users
-PATCH /api/admin/users/:id/ban         # Ban user
-PATCH /api/admin/users/:id/role        # Change user role
-PATCH /api/admin/doctors/:id/approve   # Approve doctor (verify PRC)
-PATCH /api/admin/doctors/:id/reject    # Reject doctor
-GET /api/admin/appointments            # All appointments
-GET /api/admin/audit-logs              # Audit trail
-GET /api/admin/security-alerts         # Security alerts
-GET /api/admin/reports                 # Platform analytics/reports
+# Admin + Audit (tRPC — /api/trpc)
+# admin.dashboard, admin.reports, admin.listUsers, admin.getUser,
+# admin.updateUser, admin.banUser, admin.unbanUser, admin.setRole,
+# admin.listAllDoctors, admin.approveDoctor, admin.rejectDoctor,
+# admin.verifyDoctor, admin.unverifyDoctor, auditLogs.list
 
 # Security Alerts (User-facing)
 GET /api/security-alerts               # My security alerts

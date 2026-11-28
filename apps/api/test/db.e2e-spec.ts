@@ -152,26 +152,32 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
 
   it("rejects unauthenticated admin requests (401)", async () => {
     mockGetSession.mockResolvedValueOnce(null)
-    await request(app.getHttpServer()).get("/admin/users").expect(401)
+    await request(app.getHttpServer())
+      .get("/api/trpc/admin.listUsers?input=%7B%7D")
+      .expect(401)
   })
 
   it("forbids non-admin roles on the admin area (403)", async () => {
     mockGetSession.mockResolvedValueOnce({
       user: { id: "patient-1", role: "PATIENT" },
     })
-    await request(app.getHttpServer()).get("/admin/users").expect(403)
+    await request(app.getHttpServer())
+      .get("/api/trpc/admin.listUsers?input=%7B%7D")
+      .expect(403)
   })
 
   it("serves the real user rows to an admin (200)", async () => {
     mockGetSession.mockResolvedValueOnce({
-      user: { id: "admin-1", role: "ADMIN" },
+      // ADMIN-only procedures also require 2FA on the session.
+      user: { id: "admin-1", role: "ADMIN", twoFactorEnabled: true },
     })
     const res = await request(app.getHttpServer())
-      .get("/admin/users?limit=50")
+      .get("/api/trpc/admin.listUsers?input=" + encodeURIComponent('{"limit":50}'))
       .expect(200)
 
-    expect(res.body.total).toBe(3)
-    const emails = res.body.items.map((u: { email: string }) => u.email)
+    const payload = res.body.result.data
+    expect(payload.total).toBe(3)
+    const emails = payload.items.map((u: { email: string }) => u.email)
     expect(emails).toContain("admin@e2e.ph")
     expect(emails).toContain("patient@e2e.ph")
     expect(emails).toContain("doctor@e2e.ph")

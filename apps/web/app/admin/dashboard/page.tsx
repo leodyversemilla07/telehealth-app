@@ -1,6 +1,5 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
 import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -31,31 +30,11 @@ import {
   UserX,
 } from "lucide-react"
 import Link from "next/link"
-import { apiClient } from "@/lib/api-client"
+import { useAdminDashboard } from "@/hooks/use-admin"
 import { toDate } from "@/lib/dates"
 
-interface DashboardStats {
-  totalUsers: number
-  totalDoctors: number
-  totalPatients: number
-  totalAppointments: number
-  pendingDoctors: number
-  approvedDoctors: number
-  bannedUsers: number
-  recentAppointments: Array<{
-    id: string
-    status: string
-    startTime: string
-    patient: { name: string | null }
-    doctor: { user: { name: string | null } }
-  }>
-}
-
 export default function AdminDashboardPage() {
-  const { data: stats, isPending } = useQuery<DashboardStats>({
-    queryKey: ["admin-stats"],
-    queryFn: () => apiClient.get("/admin/dashboard"),
-  })
+  const { data: stats, isPending } = useAdminDashboard()
 
   if (isPending) {
     return (

@@ -1,6 +1,5 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { UserDto } from "@workspace/shared"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -45,14 +44,18 @@ import {
   UserTableSkeleton,
 } from "@/components/admin/users/user-table"
 import { ErrorAlert } from "@/components/error-alert"
-import { apiClient } from "@/lib/api-client"
+import {
+  useAdminUsers,
+  useBanUser,
+  useSetUserRole,
+  useUnbanUser,
+} from "@/hooks/use-admin"
 import { getPageItems } from "@/lib/page-items"
 
 const ROLES = ["ALL", "PATIENT", "DOCTOR", "ADMIN"] as const
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
 
 export default function AdminUsersPage() {
-  const queryClient = useQueryClient()
   const [searchQuery, setSearchQuery] = useState("")
   const [roleFilter, setRoleFilter] = useState<string>("ALL")
   const [page, setPage] = useState(0)
@@ -67,12 +70,8 @@ export default function AdminUsersPage() {
   } | null>(null)
 
   // 1. Fetch Users Query
-  const { data, isPending, error } = useQuery({
-    queryKey: ["users"],
-    queryFn: () =>
-      apiClient.get<{ items: UserDto[]; total: number }>("/admin/users"),
-  })
-  const users = data?.items ?? []
+  const { data, isPending, error } = useAdminUsers()
+  const users: UserDto[] = data?.items ?? []
 
   // Client-side filtering by search + role
   const filteredUsers = useMemo(() => {
@@ -110,70 +109,30 @@ export default function AdminUsersPage() {
   }
 
   // 2. Mutations
-  const roleMutation = useMutation({
-    mutationFn: ({
-      id,
-      role,
-    }: {
-      id: string
-      role: "PATIENT" | "DOCTOR" | "ADMIN"
-    }) =>
-      apiClient.patch<{
-        id: string
-        email: string
-        role: "PATIENT" | "DOCTOR" | "ADMIN"
-      }>(`/admin/users/${id}/role`, { role }),
-    onSuccess: (updatedUser) => {
-      toast.add({
-        title: `Role updated to ${updatedUser.role} for ${updatedUser.email}`,
-        type: "success",
-      })
-      queryClient.invalidateQueries({ queryKey: ["users"] })
-      setSelectedUserForRole(null)
-    },
-    onError: (err: Error) => {
-      toast.add({
-        title: err.message || "Failed to update user role",
-        type: "error",
-      })
-    },
-  })
+  const roleMutation = useSetUserRole()
+  const banMutation = useBanUser()
+  const unbanMutation = useUnbanUser()
 
-  const banMutation = useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
-      apiClient.post<{
-        id: string
-        email: string
-        banned: boolean
-        banReason?: string | null
-      }>(`/admin/users/${id}/ban`, { reason }),
-    onSuccess: (res) => {
-      toast.add({ title: `User ${res.email} has been banned`, type: "success" })
-      queryClient.invalidateQueries({ queryKey: ["users"] })
-      setSelectedUserForBan(null)
-      setBanReason("")
-    },
-    onError: (err: Error) => {
-      toast.add({ title: err.message || "Failed to ban user", type: "error" })
-    },
-  })
+  const handleRoleSuccess = (updatedUser: { role: string; email: string }) => {
+    toast.add({
+      title: `Role updated to ${updatedUser.role} for ${updatedUser.email}`,
+      type: "success",
+    })
+    setSelectedUserForRole(null)
+  }
 
-  const unbanMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiClient.delete<{ id: string; email: string; banned: boolean }>(
-        `/admin/users/${id}/ban`,
-      ),
-    onSuccess: (res) => {
-      toast.add({
-        title: `User ${res.email} has been unbanned`,
-        type: "success",
-      })
-      queryClient.invalidateQueries({ queryKey: ["users"] })
-    },
-    onError: (err: Error) => {
-      toast.add({ title: err.message || "Failed to unban user", type: "error" })
-    },
-  })
+  const handleBanSuccess = (res: { email: string }) => {
+    toast.add({ title: `User ${res.email} has been banned`, type: "success" })
+    setSelectedUserForBan(null)
+    setBanReason("")
+  }
+
+  const handleUnbanSuccess = (res: { email: string }) => {
+    toast.add({
+      title: `User ${res.email} has been unbanned`,
+      type: "success",
+    })
+  }
 
   // Role filter counts
   const roleCounts = useMemo(() => {
@@ -199,18 +158,40 @@ export default function AdminUsersPage() {
   function handleConfirmBan(e: React.FormEvent) {
     e.preventDefault()
     if (!selectedUserForBan) return
-    banMutation.mutate({
-      id: selectedUserForBan.id,
-      reason: banReason.trim() || undefined,
-    })
+    banMutation.mutate(
+      {
+        id: selectedUserForBan.id,
+        reason: banReason.trim() || undefined,
+      },
+      {
+        onSuccess: handleBanSuccess,
+        onError: (err: { message?: string }) => {
+          toast.add({
+            title: err.message || "Failed to ban user",
+            type: "error",
+          })
+        },
+      },
+    )
   }
 
   function handleConfirmRoleChange() {
     if (selectedUserForRole) {
-      roleMutation.mutate({
-        id: selectedUserForRole.user.id,
-        role: selectedUserForRole.role,
-      })
+      roleMutation.mutate(
+        {
+          id: selectedUserForRole.user.id,
+          role: selectedUserForRole.role,
+        },
+        {
+          onSuccess: handleRoleSuccess,
+          onError: (err: { message?: string }) => {
+            toast.add({
+              title: err.message || "Failed to update user role",
+              type: "error",
+            })
+          },
+        },
+      )
     }
   }
 
@@ -312,7 +293,20 @@ export default function AdminUsersPage() {
             users={paginatedUsers}
             onOpenRoleModal={handleOpenRoleModal}
             onOpenBanModal={handleOpenBanModal}
-            onUnban={(id) => unbanMutation.mutate(id)}
+            onUnban={(id) =>
+              unbanMutation.mutate(
+                { id },
+                {
+                  onSuccess: handleUnbanSuccess,
+                  onError: (err: { message?: string }) => {
+                    toast.add({
+                      title: err.message || "Failed to unban user",
+                      type: "error",
+                    })
+                  },
+                },
+              )
+            }
             isRolePending={roleMutation.isPending}
             isBanPending={banMutation.isPending}
             isUnbanPending={unbanMutation.isPending}

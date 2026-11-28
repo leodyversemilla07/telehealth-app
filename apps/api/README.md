@@ -53,10 +53,10 @@ flowchart TB
 
 ### Why both tRPC and REST?
 
-| Surface | Best for                                                                                | Examples                                                    |
-| ------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| tRPC    | Typed domain queries and mutations consumed by `apps/web`                               | Appointments, availability, doctors, records, notifications |
-| REST    | Auth, file streaming, multipart uploads, third-party integrations, and admin operations | Better Auth, documents, video, chat, admin, push            |
+| Surface | Best for                                                                                | Examples                                                                                                                |
+| ------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| tRPC    | Typed domain queries and mutations consumed by `apps/web`                               | Admin, appointments, audit logs, availability, chat, consent, doctors, patients, records, recommendations, users, video |
+| REST    | Auth, file streaming, multipart uploads, third-party integrations, and admin operations | Better Auth, documents, video, chat, admin, push                                                                        |
 
 Both surfaces enforce the same authorization rules. tRPC procedures declare `meta.roles` and run `AuthMiddleware` plus `RolesMiddleware`; REST controllers use Better Auth's `@Roles` decorator and the global `Require2FaInterceptor`. Privileged roles (`DOCTOR`, `ADMIN`) must have 2FA enabled before reaching protected endpoints on either surface.
 
@@ -169,8 +169,8 @@ CI fails when the generated contract drifts from the routers.
 | Consent         | `POST /api/consent`, `GET /api/consent`                                                                                                                                             |
 | Push            | `GET /api/push/vapid-public-key`, `POST/DELETE /api/push/subscribe`                                                                                                                 |
 | Security alerts | `GET /api/users/me/security-alerts`, `POST /api/users/me/security-alerts/read`                                                                                                      |
-| Audit logs      | `GET /api/audit-logs`                                                                                                                                                               |
-| Admin           | `GET /api/admin/dashboard`, `GET /api/admin/reports`, `GET /api/admin/users`, `PATCH /api/admin/users/:id`, ban/unban, role changes, doctor approval, rejection, verification       |
+| Audit logs      | tRPC `auditLogs.list`                                                                                                                                                               |
+| Admin           | tRPC `admin.*` — dashboard, reports, user list/edit, ban/unban, role changes, doctor approval, rejection, verification                                                              |
 | Health          | `GET /` and `GET /api` — uptime, version, and database latency                                                                                                                      |
 
 Deleting an account deactivates the user and removes direct identifiers from

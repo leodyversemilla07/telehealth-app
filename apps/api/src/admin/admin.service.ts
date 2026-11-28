@@ -5,6 +5,11 @@ import { CacheService } from "../common/cache/cache.service"
 import { DoctorsService } from "../doctors/doctors.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { UsersService } from "../users/users.service"
+import type {
+  AdminDashboardStats,
+  AdminReports,
+  AdminUserList,
+} from "./admin.types"
 
 /**
  * AdminService — centralizes admin-only operations.
@@ -23,7 +28,7 @@ export class AdminService {
 
   // ─── User management (delegated) ───────────────────────────────────────
 
-  async listUsers(limit?: number, offset?: number) {
+  async listUsers(limit?: number, offset?: number): Promise<AdminUserList> {
     return this.usersService.findAll(limit, offset)
   }
 
@@ -92,8 +97,8 @@ export class AdminService {
 
   // ─── Dashboard stats ───────────────────────────────────────────────────
 
-  async getDashboardStats() {
-    const cached = await this.cache.get("admin:dashboard")
+  async getDashboardStats(): Promise<AdminDashboardStats> {
+    const cached = await this.cache.get<AdminDashboardStats>("admin:dashboard")
     if (cached) return cached
 
     const [
@@ -142,8 +147,8 @@ export class AdminService {
 
   // ─── Reports ──────────────────────────────────────────────────────────
 
-  async getReports() {
-    const cached = await this.cache.get("admin:reports")
+  async getReports(): Promise<AdminReports> {
+    const cached = await this.cache.get<AdminReports>("admin:reports")
     if (cached) return cached
 
     const [
@@ -182,7 +187,7 @@ export class AdminService {
       this.prisma.appointment.count({ where: { status: "CANCELLED" } }),
     ])
 
-    const reports = {
+    const reports: AdminReports = {
       appointmentsByStatus: appointmentsByStatus.map((s) => ({
         status: s.status,
         count: s._count.id,

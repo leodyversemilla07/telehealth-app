@@ -1,6 +1,5 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -48,18 +47,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { ErrorAlert } from "@/components/error-alert"
-import { apiClient } from "@/lib/api-client"
-
-interface AuditLog {
-  id: string
-  action: string
-  actorId: string
-  actorEmail: string
-  targetId: string | null
-  targetEmail: string | null
-  reason: string | null
-  timestamp: string
-}
+import { useAuditLogs } from "@/hooks/use-admin"
 
 const ACTION_CONFIG: Record<
   string,
@@ -162,15 +150,7 @@ export default function AdminAuditLogsPage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [dateRange, setDateRange] = useState<{ from?: string; to?: string }>({})
 
-  const {
-    data: logsData,
-    isPending,
-    error,
-  } = useQuery<{ items: AuditLog[]; total: number }>({
-    queryKey: ["audit-logs"],
-    queryFn: () =>
-      apiClient.get<{ items: AuditLog[]; total: number }>("/audit-logs"),
-  })
+  const { data: logsData, isPending, error } = useAuditLogs()
 
   const logs = logsData?.items ?? []
   const total = logsData?.total ?? 0

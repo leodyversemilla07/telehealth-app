@@ -1,6 +1,5 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -35,26 +34,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { ErrorAlert } from "@/components/error-alert"
-import { apiClient } from "@/lib/api-client"
-
-interface ReportsData {
-  appointmentsByStatus: Array<{ status: string; count: number }>
-  appointmentsByType: Array<{ type: string; count: number }>
-  usersByRole: Array<{ role: string; count: number }>
-  auditLogsByAction: Array<{ action: string; count: number }>
-  recentAuditLogs: Array<{
-    id: string
-    action: string
-    actorEmail: string
-    reason: string | null
-    timestamp: string
-  }>
-  totalAppointments: number
-  completedAppointments: number
-  cancelledAppointments: number
-  completionRate: number
-  cancellationRate: number
-}
+import { useAdminReports } from "@/hooks/use-admin"
 
 const STATUS_COLORS: Record<string, string> = {
   CONFIRMED: "text-success bg-success/10 border-success/30",
@@ -73,14 +53,7 @@ const STATUS_ICONS: Record<string, typeof CheckCircle> = {
 export default function AdminReportsPage() {
   const [dateRange, setDateRange] = useState<{ from?: string; to?: string }>({})
 
-  const {
-    data: reports,
-    isPending,
-    error,
-  } = useQuery<ReportsData>({
-    queryKey: ["admin-reports"],
-    queryFn: () => apiClient.get<ReportsData>("/admin/reports"),
-  })
+  const { data: reports, isPending, error } = useAdminReports()
 
   if (isPending) {
     return (

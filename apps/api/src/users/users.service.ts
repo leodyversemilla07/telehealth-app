@@ -31,9 +31,13 @@ export class UsersService {
         select: {
           id: true,
           name: true,
+          firstName: true,
+          middleName: true,
+          lastName: true,
           email: true,
           emailVerified: true,
           mobile: true,
+          mobileVerified: true,
           preferredLang: true,
           image: true,
           role: true,
@@ -62,9 +66,13 @@ export class UsersService {
       select: {
         id: true,
         name: true,
+        firstName: true,
+        middleName: true,
+        lastName: true,
         email: true,
         emailVerified: true,
         mobile: true,
+        mobileVerified: true,
         preferredLang: true,
         image: true,
         role: true,
@@ -95,6 +103,8 @@ export class UsersService {
       firstName?: string
       middleName?: string
       lastName?: string
+      /** Direct display-name edit (admin path). Overrides the computed name. */
+      name?: string
       image?: string
       role?: Role
     },
@@ -122,7 +132,7 @@ export class UsersService {
         ]
           .filter((n): n is string => !!n)
           .join(" ")
-      : undefined
+      : data.name?.trim() || undefined
 
     const updated = await this.prisma.user.update({
       where: { id },

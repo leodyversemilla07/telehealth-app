@@ -2,19 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { getTrpcCalls, setTrpcHandlers } from "./helpers/trpc-mock"
 
-const mockGet = vi.fn()
-const mockPost = vi.fn()
-const mockPatch = vi.fn()
-const mockDelete = vi.fn()
-vi.mock("@/lib/api-client", () => ({
-  apiClient: {
-    get: (...args: unknown[]) => mockGet(...args),
-    post: (...args: unknown[]) => mockPost(...args),
-    patch: (...args: unknown[]) => mockPatch(...args),
-    delete: (...args: unknown[]) => mockDelete(...args),
-  },
-}))
+vi.mock("@/lib/trpc/client", async () => {
+  const mod = await import("./helpers/trpc-mock")
+  return { useTRPC: () => mod.useTRPC() }
+})
 
 vi.mock("@workspace/ui/components/toast", () => ({
   toast: { add: vi.fn() },
@@ -70,11 +63,24 @@ async function renderAdminUsers({ fail = false } = {}) {
     defaultOptions: { queries: { retry: false } },
   })
 
-  if (fail) {
-    mockGet.mockRejectedValue(new Error("network down"))
-  } else {
-    mockGet.mockResolvedValue(MOCK_USERS)
-  }
+  setTrpcHandlers({
+    admin: {
+      listUsers: {
+        query: fail
+          ? () => Promise.reject(new Error("network down"))
+          : () => MOCK_USERS,
+      },
+      setRole: {
+        mutation: () => ({ id: "1", email: "admin@test.com", role: "DOCTOR" }),
+      },
+      banUser: {
+        mutation: () => ({ id: "1", email: "admin@test.com", banned: true }),
+      },
+      unbanUser: {
+        mutation: () => ({ id: "4", email: "banned@test.com", banned: false }),
+      },
+    },
+  })
 
   const result = render(
     <QueryClientProvider client={queryClient}>
@@ -95,10 +101,7 @@ function first(label: string): HTMLElement {
 
 describe("AdminUsersPage", () => {
   beforeEach(() => {
-    mockGet.mockReset()
-    mockPost.mockReset()
-    mockPatch.mockReset()
-    mockDelete.mockReset()
+    setTrpcHandlers({})
   })
 
   it("renders the page title", async () => {
@@ -163,11 +166,6 @@ describe("AdminUsersPage", () => {
   })
 
   it("bans a user through the dialog with a reason", async () => {
-    mockPost.mockResolvedValue({
-      id: "1",
-      email: "admin@test.com",
-      banned: true,
-    })
     await renderAdminUsers()
     await screen.findByText("Rows per page:")
 
@@ -182,25 +180,26 @@ describe("AdminUsersPage", () => {
     await user.click(screen.getByText("Confirm Ban"))
 
     await waitFor(() =>
-      expect(mockPost).toHaveBeenCalledWith("/admin/users/1/ban", {
-        reason: "Abusive messages",
+      expect(getTrpcCalls()).toContainEqual({
+        path: "admin.banUser",
+        type: "mutation",
+        input: { id: "1", reason: "Abusive messages" },
       }),
     )
   })
 
   it("unbans a banned user", async () => {
-    mockDelete.mockResolvedValue({
-      id: "4",
-      email: "banned@test.com",
-      banned: false,
-    })
     await renderAdminUsers()
     await screen.findByText("Rows per page:")
 
     await userEvent.setup().click(screen.getByText("Unban"))
 
     await waitFor(() =>
-      expect(mockDelete).toHaveBeenCalledWith("/admin/users/4/ban"),
+      expect(getTrpcCalls()).toContainEqual({
+        path: "admin.unbanUser",
+        type: "mutation",
+        input: { id: "4" },
+      }),
     )
   })
 

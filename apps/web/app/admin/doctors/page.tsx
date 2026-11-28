@@ -1,6 +1,5 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -69,18 +68,29 @@ import {
 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { ErrorAlert } from "@/components/error-alert"
-import { apiClient } from "@/lib/api-client"
+import {
+  useAdminDoctors,
+  useApproveDoctor,
+  useRejectDoctor,
+  useSetDoctorVerification,
+  useUnverifyDoctor,
+} from "@/hooks/use-admin"
 import { getPageItems } from "@/lib/page-items"
 
 const STATUS_FILTERS = ["ALL", "PENDING", "APPROVED", "REJECTED"] as const
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
 
+/**
+ * Admin doctor row. The tRPC transformer keeps `Date` values as `Date` on
+ * the client (the REST transport flattened them to ISO strings), so the
+ * license expiry and creation date are real dates here.
+ */
 interface DoctorProfile {
   id: string
   userId: string
   specialty: string
   prcLicenseNumber: string
-  prcLicenseExpiry: string
+  prcLicenseExpiry: Date
   philhealthAccreditation: string | null
   bio: string | null
   clinicAddress: string | null
@@ -88,7 +98,7 @@ interface DoctorProfile {
   isApproved: boolean
   isVerified: boolean
   rejectionReason: string | null
-  createdAt: string
+  createdAt: Date
   user: {
     id: string
     name: string | null
@@ -98,82 +108,23 @@ interface DoctorProfile {
 }
 
 export default function AdminDoctorsPage() {
-  const queryClient = useQueryClient()
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("ALL")
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState<number>(10)
 
-  const { data, isPending, error } = useQuery({
-    queryKey: ["admin-doctors"],
-    queryFn: () =>
-      apiClient.get<{ items: DoctorProfile[]; total: number }>(
-        "/admin/doctors",
-      ),
-  })
-  const doctors = data?.items ?? []
+  const { data, isPending, error } = useAdminDoctors()
+  const doctors: DoctorProfile[] = data?.items ?? []
 
-  const approveMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiClient.patch<DoctorProfile>(`/admin/doctors/${id}/approve`),
-    onSuccess: (_doc, id) => {
-      const doc = doctors.find((d) => d.id === id)
-      toast.add({
-        title: `${doc?.user.name || doc?.user.email || "Doctor"} approved`,
-        type: "success",
-      })
-      queryClient.invalidateQueries({ queryKey: ["admin-doctors"] })
-    },
-    onError: (err: Error) => {
-      toast.add({
-        title: err.message || "Failed to approve doctor",
-        type: "error",
-      })
-    },
-  })
+  const approveMutation = useApproveDoctor()
+  const rejectMutation = useRejectDoctor()
+  const verifyMutation = useSetDoctorVerification()
+  const unverifyMutation = useUnverifyDoctor()
 
-  const rejectMutation = useMutation({
-    mutationFn: (args: { id: string; reason?: string }) =>
-      apiClient.patch<DoctorProfile>(`/admin/doctors/${args.id}/reject`, {
-        reason: args.reason?.trim() ? args.reason.trim() : undefined,
-      }),
-    onSuccess: (_doc, { id }) => {
-      const doc = doctors.find((d) => d.id === id)
-      toast.add({
-        title: `${doc?.user.name || doc?.user.email || "Doctor"} rejected`,
-        type: "success",
-      })
-      queryClient.invalidateQueries({ queryKey: ["admin-doctors"] })
-    },
-    onError: (err: Error) => {
-      toast.add({
-        title: err.message || "Failed to reject doctor",
-        type: "error",
-      })
-    },
-  })
-
-  const verifyMutation = useMutation({
-    mutationFn: (args: { id: string; verify: boolean }) =>
-      apiClient.patch<DoctorProfile>(
-        `/admin/doctors/${args.id}/${args.verify ? "verify" : "unverify"}`,
-      ),
-    onSuccess: (_doc, { verify }) => {
-      toast.add({
-        title: verify
-          ? "Credentials marked as verified"
-          : "Verification badge removed",
-        type: "success",
-      })
-      queryClient.invalidateQueries({ queryKey: ["admin-doctors"] })
-    },
-    onError: (err: Error) => {
-      toast.add({
-        title: err.message || "Failed to update verification status",
-        type: "error",
-      })
-    },
-  })
+  const doctorLabel = (id: string) => {
+    const doc = doctors.find((d) => d.id === id)
+    return doc?.user.name || doc?.user.email || "Doctor"
+  }
 
   // Reject-reason dialog state
   const [rejectTarget, setRejectTarget] = useState<DoctorProfile | null>(null)
@@ -184,10 +135,26 @@ export default function AdminDoctorsPage() {
     if (!rejectTarget) return
     setRejecting(true)
     try {
-      await rejectMutation.mutateAsync({
-        id: rejectTarget.id,
-        reason: rejectReason.trim() || undefined,
-      })
+      await rejectMutation.mutateAsync(
+        {
+          id: rejectTarget.id,
+          reason: rejectReason.trim() || undefined,
+        },
+        {
+          onSuccess: () => {
+            toast.add({
+              title: `${doctorLabel(rejectTarget.id)} rejected`,
+              type: "success",
+            })
+          },
+          onError: (err: { message?: string }) => {
+            toast.add({
+              title: err.message || "Failed to reject doctor",
+              type: "error",
+            })
+          },
+        },
+      )
       setRejectTarget(null)
       setRejectReason("")
     } catch {
@@ -502,12 +469,33 @@ export default function AdminDoctorsPage() {
                                   verifyMutation.isPending ||
                                   rejectMutation.isPending
                                 }
-                                onClick={() =>
-                                  verifyMutation.mutate({
-                                    id: doc.id,
-                                    verify: !doc.isVerified,
-                                  })
-                                }
+                                onClick={() => {
+                                  const verify = !doc.isVerified
+                                  const mutation = verify
+                                    ? verifyMutation
+                                    : unverifyMutation
+                                  mutation.mutate(
+                                    { id: doc.id },
+                                    {
+                                      onSuccess: () => {
+                                        toast.add({
+                                          title: verify
+                                            ? "Credentials marked as verified"
+                                            : "Verification badge removed",
+                                          type: "success",
+                                        })
+                                      },
+                                      onError: (err: { message?: string }) => {
+                                        toast.add({
+                                          title:
+                                            err.message ||
+                                            "Failed to update verification status",
+                                          type: "error",
+                                        })
+                                      },
+                                    },
+                                  )
+                                }}
                               >
                                 {doc.isVerified ? (
                                   <ShieldOff className="h-4 w-4" />
@@ -554,7 +542,27 @@ export default function AdminDoctorsPage() {
                                 size="sm"
                                 className="text-xs gap-1 h-7 font-medium px-2.5"
                                 disabled={approveMutation.isPending}
-                                onClick={() => approveMutation.mutate(doc.id)}
+                                onClick={() =>
+                                  approveMutation.mutate(
+                                    { id: doc.id },
+                                    {
+                                      onSuccess: () => {
+                                        toast.add({
+                                          title: `${doctorLabel(doc.id)} approved`,
+                                          type: "success",
+                                        })
+                                      },
+                                      onError: (err: { message?: string }) => {
+                                        toast.add({
+                                          title:
+                                            err.message ||
+                                            "Failed to approve doctor",
+                                          type: "error",
+                                        })
+                                      },
+                                    },
+                                  )
+                                }
                               >
                                 {approveMutation.isPending ? (
                                   <Spinner className="mr-1 h-3.5 w-3.5" />

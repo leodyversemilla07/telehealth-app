@@ -16,8 +16,10 @@ import { z } from "zod";
 // runtime TRPCModule configuration so clients deserialize Date values.
 const t = initTRPC.create({ transformer: dateTransformer });
 const publicProcedure = t.procedure;
-import { createAppointmentInput, appointmentIdInput, updateAppointmentStatusInput, rescheduleAppointmentInput } from "../../appointments/appointments.contracts";
 import { paginationInput } from "../../records/../trpc/contracts.util";
+import { adminTargetIdInput, adminUpdateUserInput, adminBanUserInput, adminSetRoleInput, adminRejectDoctorInput } from "../../admin/admin.contracts";
+import { createAppointmentInput, appointmentIdInput, updateAppointmentStatusInput, rescheduleAppointmentInput } from "../../appointments/appointments.contracts";
+import { auditLogListInput } from "../../audit-logs/audit-logs.contracts";
 import { setAvailabilityInput, createTimeOffInput, timeOffIdInput, availableSlotsInput } from "../../availability/availability.contracts";
 import { doctorIdInput, searchDoctorsInput, registerDoctorInput, updateDoctorProfileInput } from "../../doctors/doctors.contracts";
 import { documentsByAppointmentInput } from "../../documents/documents.contracts";
@@ -25,7 +27,9 @@ import { notificationListInput, notificationPreferencesInput, notificationIdInpu
 import { updatePatientProfileInput } from "../../patients/patients.contracts";
 import { createConsultationInput, byAppointmentInput, patientIdInput } from "../../records/records.contracts";
 import { createReviewInput, reviewsByDoctorInput, reviewCheckInput } from "../../reviews/reviews.contracts";
+import type { AdminRouter } from "../../admin/admin.router";
 import type { AppointmentsRouter } from "../../appointments/appointments.router";
+import type { AuditLogsRouter } from "../../audit-logs/audit-logs.router";
 import type { AvailabilityRouter } from "../../availability/availability.router";
 import type { DoctorsRouter } from "../../doctors/doctors.router";
 import type { DocumentsRouter } from "../../documents/documents.router";
@@ -35,6 +39,45 @@ import type { RecordsRouter } from "../../records/records.router";
 import type { ReviewsRouter } from "../../reviews/reviews.router";
 
 const appRouter = t.router({
+  admin: t.router({
+    dashboard: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["dashboard"]>>),
+    reports: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["reports"]>>),
+    listUsers: publicProcedure
+      .input(paginationInput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["listUsers"]>>),
+    getUser: publicProcedure
+      .input(adminTargetIdInput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["getUser"]>>),
+    updateUser: publicProcedure
+      .input(adminUpdateUserInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["updateUser"]>>),
+    banUser: publicProcedure
+      .input(adminBanUserInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["banUser"]>>),
+    unbanUser: publicProcedure
+      .input(adminTargetIdInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["unbanUser"]>>),
+    setRole: publicProcedure
+      .input(adminSetRoleInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["setRole"]>>),
+    listAllDoctors: publicProcedure
+      .input(paginationInput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["listAllDoctors"]>>),
+    approveDoctor: publicProcedure
+      .input(adminTargetIdInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["approveDoctor"]>>),
+    rejectDoctor: publicProcedure
+      .input(adminRejectDoctorInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["rejectDoctor"]>>),
+    verifyDoctor: publicProcedure
+      .input(adminTargetIdInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["verifyDoctor"]>>),
+    unverifyDoctor: publicProcedure
+      .input(adminTargetIdInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AdminRouter["unverifyDoctor"]>>)
+    }),
   appointments: t.router({
     create: publicProcedure
       .input(createAppointmentInput)
@@ -62,6 +105,11 @@ const appRouter = t.router({
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AppointmentsRouter["reschedule"]>>),
     sendReminders: publicProcedure
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AppointmentsRouter["sendReminders"]>>)
+    }),
+  auditLogs: t.router({
+    list: publicProcedure
+      .input(auditLogListInput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AuditLogsRouter["list"]>>)
     }),
   availability: t.router({
     setAvailability: publicProcedure

@@ -66,19 +66,22 @@ describe("API (e2e) — full AppModule", () => {
 
     it("rejects an unauthenticated request to a guarded route (401)", async () => {
       mockGetSession.mockResolvedValueOnce(null)
-      await request(app.getHttpServer()).get("/admin/users").expect(401)
+      await request(app.getHttpServer()).get("/api/trpc/admin.listUsers?input=%7B%7D").expect(401)
     })
 
     it("forbids a non-admin role on the admin area (403)", async () => {
       mockGetSession.mockResolvedValueOnce({
         user: { id: "patient-1", role: "PATIENT" },
       })
-      await request(app.getHttpServer()).get("/admin/users").expect(403)
+      await request(app.getHttpServer()).get("/api/trpc/admin.listUsers?input=%7B%7D").expect(403)
     })
 
     it("lets an admin through and returns the paginated list", async () => {
       mockGetSession.mockResolvedValueOnce({
-        user: { id: "admin-1", role: "ADMIN" },
+        // The tRPC admin procedures are ADMIN-only, so the privileged-role
+        // rule also requires 2FA on the session (same rule as the retired
+        // REST interceptor).
+        user: { id: "admin-1", role: "ADMIN", twoFactorEnabled: true },
       })
       ;(prisma.user.findMany as jest.Mock).mockResolvedValue([
         { id: "u1", name: "Ada", email: "ada@example.com" },
@@ -86,11 +89,11 @@ describe("API (e2e) — full AppModule", () => {
       ;(prisma.user.count as jest.Mock).mockResolvedValue(1)
 
       const res = await request(app.getHttpServer())
-        .get("/admin/users")
+        .get("/api/trpc/admin.listUsers?input=%7B%7D")
         .expect(200)
 
-      expect(res.body.items).toHaveLength(1)
-      expect(res.body.total).toBe(1)
+      expect(res.body.result.data.items).toHaveLength(1)
+      expect(res.body.result.data.total).toBe(1)
     })
   })
 
