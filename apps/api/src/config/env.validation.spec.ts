@@ -33,6 +33,55 @@ describe("env.validation", () => {
     }
   })
 
+  it("treats every blank optional variable as unconfigured (container envs)", () => {
+    // Docker/Kubernetes pass unset optional integrations as empty strings.
+    // None of them may fail validation or change the behaviour of the app.
+    const ok = envSchema.safeParse({
+      ...baseDev,
+      LIVEKIT_API_KEY: "",
+      LIVEKIT_API_SECRET: "",
+      NIM_API_KEY: "",
+      AWS_REGION: "",
+      AWS_ACCESS_KEY_ID: "",
+      AWS_SECRET_ACCESS_KEY: "",
+      S3_BUCKET: "",
+      VAPID_PUBLIC_KEY: "",
+      VAPID_PRIVATE_KEY: "",
+      VAPID_SUBJECT: "",
+      EMAIL_FROM: "",
+      COOKIE_DOMAIN: "",
+      GOOGLE_CLIENT_ID: "",
+      GOOGLE_CLIENT_SECRET: "",
+      GOOGLE_REDIRECT_URI: "",
+      APPLE_CLIENT_ID: "",
+      APPLE_CLIENT_SECRET: "",
+      APPLE_REDIRECT_URI: "",
+      THROTTLE_LIMIT: "",
+      CANCELLATION_WINDOW_HOURS: "",
+    })
+
+    expect(ok.success).toBe(true)
+    if (ok.success) {
+      expect(ok.data.LIVEKIT_API_KEY).toBeUndefined()
+      expect(ok.data.LIVEKIT_API_SECRET).toBeUndefined()
+      expect(ok.data.NIM_API_KEY).toBeUndefined()
+      expect(ok.data.S3_BUCKET).toBeUndefined()
+      expect(ok.data.VAPID_SUBJECT).toBe("mailto:admin@telehealth.app")
+      expect(ok.data.THROTTLE_LIMIT).toBeUndefined()
+      expect(ok.data.CANCELLATION_WINDOW_HOURS).toBeUndefined()
+    }
+  })
+
+  it("still rejects a blank production-required key", () => {
+    expect(() =>
+      validate({
+        ...baseDev,
+        NODE_ENV: "production",
+        RESEND_API_KEY: "",
+      }),
+    ).toThrow(/Missing required environment variables in production/)
+  })
+
   it("accepts Redis URLs and normalizes a blank URL", () => {
     const blank = envSchema.safeParse({ ...baseDev, REDIS_URL: "" })
     expect(blank.success).toBe(true)

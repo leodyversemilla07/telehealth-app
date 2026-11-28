@@ -3,6 +3,31 @@ import { z } from "zod"
 
 const logger = new Logger("Config")
 
+/**
+ * Container runtimes (Docker, Kubernetes, systemd) commonly pass optional
+ * integrations as empty strings instead of omitting them. Treat an empty
+ * (or whitespace-only) string as "not configured" so the schema behaves the
+ * same for unset and empty values — otherwise a blank `LIVEKIT_API_KEY`
+ * fails validation and the API refuses to boot.
+ */
+const emptyToUndefined = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? undefined : value
+
+/** Optional string that treats a blank value as unset. */
+const optionalString = (message?: string) =>
+  z.preprocess(
+    emptyToUndefined,
+    message ? z.string().min(1, message).optional() : z.string().optional(),
+  )
+
+/** Optional URL that treats a blank value as unset. */
+const optionalUrl = (message: string) =>
+  z.preprocess(emptyToUndefined, z.string().url(message).optional())
+
+/** Optional positive integer that treats a blank value as unset. */
+const optionalPositiveInt = () =>
+  z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional())
+
 export const envSchema = z.object({
   // ── Database ──────────────────────────────────────────────────────────────
   DATABASE_URL: z
@@ -19,12 +44,9 @@ export const envSchema = z.object({
 
   // ── Raw overrides (read directly via process.env, validated here for
   //    fail-fast on bad values; the consumers apply their own defaults) ──────
-  THROTTLE_LIMIT: z.coerce
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .describe("optional override; throttler.config.ts defaults to 30"),
+  THROTTLE_LIMIT: optionalPositiveInt().describe(
+    "optional override; throttler.config.ts defaults to 30",
+  ),
   REDIS_URL: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z
@@ -37,12 +59,9 @@ export const envSchema = z.object({
       )
       .optional(),
   ),
-  CANCELLATION_WINDOW_HOURS: z.coerce
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .describe("optional override; appointments.service.ts defaults to 24"),
+  CANCELLATION_WINDOW_HOURS: optionalPositiveInt().describe(
+    "optional override; appointments.service.ts defaults to 24",
+  ),
 
   // ── Better Auth ───────────────────────────────────────────────────────────
   BETTER_AUTH_SECRET: z
@@ -53,19 +72,18 @@ export const envSchema = z.object({
   BETTER_AUTH_URL: z.string().optional().default("http://localhost:3001"),
 
   // ── Session cookie domain (production, cross-subdomain) ───────────────────
-  COOKIE_DOMAIN: z
-    .string()
-    .optional()
-    .describe("session cookie domain in production (e.g. .tele-health.app)"),
+  COOKIE_DOMAIN: optionalString().describe(
+    "session cookie domain in production (e.g. .tele-health.app)",
+  ),
 
   // ── Social / OAuth login (optional; each provider only enabled when both
   //    credentials are present — see coherence check in validate()) ──────────
-  GOOGLE_CLIENT_ID: z.string().optional(),
-  GOOGLE_CLIENT_SECRET: z.string().optional(),
-  GOOGLE_REDIRECT_URI: z.string().url().optional(),
-  APPLE_CLIENT_ID: z.string().optional(),
-  APPLE_CLIENT_SECRET: z.string().optional(),
-  APPLE_REDIRECT_URI: z.string().url().optional(),
+  GOOGLE_CLIENT_ID: optionalString(),
+  GOOGLE_CLIENT_SECRET: optionalString(),
+  GOOGLE_REDIRECT_URI: optionalUrl("GOOGLE_REDIRECT_URI must be a valid URL"),
+  APPLE_CLIENT_ID: optionalString(),
+  APPLE_CLIENT_SECRET: optionalString(),
+  APPLE_REDIRECT_URI: optionalUrl("APPLE_REDIRECT_URI must be a valid URL"),
 
   // ── CORS ──────────────────────────────────────────────────────────────────
   CORS_ORIGIN: z
@@ -74,14 +92,14 @@ export const envSchema = z.object({
     .default("http://localhost:3000,http://localhost:3001"),
 
   // ── Object Storage (S3-compatible, optional) ───────────────────────────────
-  AWS_REGION: z.string().optional(),
-  AWS_ACCESS_KEY_ID: z.string().optional(),
-  AWS_SECRET_ACCESS_KEY: z.string().optional(),
-  S3_BUCKET: z.string().optional(),
+  AWS_REGION: optionalString(),
+  AWS_ACCESS_KEY_ID: optionalString(),
+  AWS_SECRET_ACCESS_KEY: optionalString(),
+  S3_BUCKET: optionalString(),
 
   // ── Email (Resend SDK — required in production) ──────────────────────────
   RESEND_API_KEY: z.preprocess(
-    (value) => (value === "" ? undefined : value),
+    emptyToUndefined,
     z
       .string()
       .min(
@@ -90,34 +108,35 @@ export const envSchema = z.object({
       )
       .optional(),
   ),
-  EMAIL_FROM: z.string().optional(),
+  EMAIL_FROM: optionalString(),
 
   // ── LiveKit (optional; video endpoints return 403 when absent) ─────────────
   LIVEKIT_URL: z.preprocess(
-    (value) => (value === "" ? undefined : value),
+    emptyToUndefined,
     z
       .string()
       .url("LIVEKIT_URL must be a valid URL")
       .optional()
       .default("wss://localhost:7881"),
   ),
-  LIVEKIT_API_KEY: z
-    .string()
-    .min(1, "LIVEKIT_API_KEY is required for video consultations")
-    .optional(),
-  LIVEKIT_API_SECRET: z
-    .string()
-    .min(1, "LIVEKIT_API_SECRET is required for video consultations")
-    .optional(),
+  LIVEKIT_API_KEY: optionalString(
+    "LIVEKIT_API_KEY is required for video consultations",
+  ),
+  LIVEKIT_API_SECRET: optionalString(
+    "LIVEKIT_API_SECRET is required for video consultations",
+  ),
 
   // ── AI Recommendations (optional; endpoint returns 503 when absent) ───────
-  NIM_API_KEY: z.string().optional(),
+  NIM_API_KEY: optionalString(),
 
   // ── Web Push (VAPID) ─────────────────────────────────────────────────────
   // Generate once: node -e "const wp=require('web-push');const k=wp.generateVAPIDKeys();console.log(JSON.stringify(k))"
-  VAPID_PUBLIC_KEY: z.string().optional(),
-  VAPID_PRIVATE_KEY: z.string().optional(),
-  VAPID_SUBJECT: z.string().optional().default("mailto:admin@telehealth.app"),
+  VAPID_PUBLIC_KEY: optionalString(),
+  VAPID_PRIVATE_KEY: optionalString(),
+  VAPID_SUBJECT: z.preprocess(
+    emptyToUndefined,
+    z.string().optional().default("mailto:admin@telehealth.app"),
+  ),
 
   // ── Session ──────────────────────────────────────────────────────────────
   SESSION_EXPIRY_SECONDS: z.coerce
