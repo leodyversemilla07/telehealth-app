@@ -6,6 +6,13 @@ generator client {
   // `import { prisma } from "@telehealth/db"` — never the generated path.
   output = "../generated/prisma"
   moduleFormat = "cjs"
+  // Pin the extension used for imports inside the generated client. Without
+  // this, Prisma infers it from the nearest tsconfig: with the repo tsconfig
+  // it emits ".js" (compiled to CommonJS requires), but in a build layer
+  // without that tsconfig it falls back to ".ts" — which `tsc` does not
+  // rewrite, so the compiled client would require() a ".ts" file that only
+  // exists in the source tree and crash at runtime.
+  importFileExtension = "js"
 }
 
 datasource db {

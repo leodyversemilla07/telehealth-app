@@ -52,6 +52,7 @@ COPY packages/env/src packages/env/src
 COPY packages/env/tsconfig.json packages/env/tsconfig.json
 COPY packages/db/prisma packages/db/prisma
 COPY packages/db/prisma.config.ts packages/db/prisma.config.ts
+COPY packages/db/tsconfig.json packages/db/tsconfig.json
 
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile
