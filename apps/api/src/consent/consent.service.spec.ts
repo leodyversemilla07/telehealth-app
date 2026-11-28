@@ -152,6 +152,7 @@ describe("ConsentService", () => {
       prisma.consentLog.findMany.mockResolvedValue([])
       prisma.user.findUnique.mockResolvedValue({
         privacyPolicyAcceptedAt: acceptedAt,
+        privacyPolicyVersion: "1.0",
       })
 
       const result = await service.getUserConsents("u1")
@@ -162,6 +163,8 @@ describe("ConsentService", () => {
           userId: "u1",
           consentType: "privacy_policy",
           granted: true,
+          appointmentId: null,
+          policyVersion: "1.0",
           ipAddress: null,
           createdAt: acceptedAt,
         },

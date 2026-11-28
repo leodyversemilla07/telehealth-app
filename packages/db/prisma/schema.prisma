@@ -261,6 +261,7 @@ model Appointment {
   chatMessages ChatMessage[]
   reviews      Review[]
   documents    MedicalDocument[] @relation("AppointmentDocuments")
+  consentLogs  ConsentLog[]
 
   @@index([patientId])
   @@index([doctorId])
@@ -377,15 +378,20 @@ model PushSubscription {
 }
 
 model ConsentLog {
-  id         String   @id @default(uuid())
-  userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  consentType String // privacy_policy, data_sharing, recording, marketing
-  granted     Boolean
-  ipAddress   String?
-  createdAt   DateTime @default(now())
+  id           String      @id @default(uuid())
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consentType  String // privacy_policy, data_sharing, recording, marketing, consultation_data_sharing
+  granted      Boolean
+  ipAddress    String?
+  appointmentId String?
+  appointment  Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  policyVersion String?
+  createdAt    DateTime    @default(now())
 
   @@index([userId])
+  @@index([consentType])
+  @@index([appointmentId])
   @@map("consent_logs")
 }
 

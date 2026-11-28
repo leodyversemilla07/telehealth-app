@@ -87,6 +87,7 @@ The application is designed as a **minimal viable product (MVP)** with two prima
 | Doctor Reviews             | Rate and review doctors after consultations                                                                   | ✅ Implemented                                  |
 | Admin Dashboard            | Manage users, approve doctors, view audit logs                                                                | ✅ Implemented                                  |
 | Privacy Consent at Sign-up | Explicit consent checkbox + ConsentLog on registration (F-AUTH-07)                                            | ✅ Implemented                                  |
+| Consultation Consent       | Versioned, appointment-scoped data-sharing consent enforced server-side at booking (F-APPT-10)                | ✅ Implemented                                  |
 | Account Deletion           | DELETE /api/users/me + UI; deactivates user, removes direct identifiers, retains anonymized clinical records. | ✅ Implemented                                  |
 | Server-side Route Guard    | Next.js 16 proxy.ts session check on protected areas                                                          | ✅ Implemented                                  |
 | Standardized Error Codes   | SRS Appendix C codes in every error response (NFR-REL-03)                                                     | ✅ Implemented                                  |
@@ -325,17 +326,18 @@ The system supports the following high-level functions:
 
 #### Functional Requirements
 
-| ID        | Requirement                                                                                                               | Verification                                                |
-| --------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| F-APPT-01 | The system shall allow Doctors to set recurring weekly availability with configurable time slots (15, 30, or 60 minutes). | Test: Availability saved, slots generated                   |
-| F-APPT-02 | The system shall allow Doctors to block specific dates/times for personal time or admin work.                             | Test: Blocked slots not visible to patients                 |
-| F-APPT-03 | The system shall allow Patients to book an appointment by selecting a Doctor, slot, and providing reason for visit.       | Test: Appointment created, confirmation displayed           |
-| F-APPT-04 | The system shall prevent double-booking by locking the slot during the booking transaction.                               | Test: Concurrent booking attempts — one succeeds, one fails |
-| F-APPT-05 | The system shall allow Patients to cancel an appointment.                                                                 | Test: Cancelled appointment status updated                  |
-| F-APPT-06 | The system shall allow Patients to reschedule an appointment to another available slot.                                   | Test: Original slot freed, new slot booked                  |
-| F-APPT-07 | The system shall allow Doctors to mark an appointment as: booked, confirmed, in_progress, completed, or cancelled.        | Test: Status transitions follow valid state machine         |
-| F-APPT-08 | The system shall display an appointment history timeline for both Patient and Doctor.                                     | Test: History page shows past and future appointments       |
-| F-APPT-09 | The system shall operate entirely in Philippine Time (PHT, UTC+8).                                                        | Test: All times displayed in PHT                            |
+| ID        | Requirement                                                                                                                                                                                                                                                        | Verification                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F-APPT-01 | The system shall allow Doctors to set recurring weekly availability with configurable time slots (15, 30, or 60 minutes).                                                                                                                                          | Test: Availability saved, slots generated                                                                                                                               |
+| F-APPT-02 | The system shall allow Doctors to block specific dates/times for personal time or admin work.                                                                                                                                                                      | Test: Blocked slots not visible to patients                                                                                                                             |
+| F-APPT-03 | The system shall allow Patients to book an appointment by selecting a Doctor, slot, and providing reason for visit.                                                                                                                                                | Test: Appointment created, confirmation displayed                                                                                                                       |
+| F-APPT-04 | The system shall prevent double-booking by locking the slot during the booking transaction.                                                                                                                                                                        | Test: Concurrent booking attempts — one succeeds, one fails                                                                                                             |
+| F-APPT-05 | The system shall allow Patients to cancel an appointment.                                                                                                                                                                                                          | Test: Cancelled appointment status updated                                                                                                                              |
+| F-APPT-06 | The system shall allow Patients to reschedule an appointment to another available slot.                                                                                                                                                                            | Test: Original slot freed, new slot booked                                                                                                                              |
+| F-APPT-07 | The system shall allow Doctors to mark an appointment as: booked, confirmed, in_progress, completed, or cancelled.                                                                                                                                                 | Test: Status transitions follow valid state machine                                                                                                                     |
+| F-APPT-08 | The system shall display an appointment history timeline for both Patient and Doctor.                                                                                                                                                                              | Test: History page shows past and future appointments                                                                                                                   |
+| F-APPT-09 | The system shall operate entirely in Philippine Time (PHT, UTC+8).                                                                                                                                                                                                 | Test: All times displayed in PHT                                                                                                                                        |
+| F-APPT-10 | The system shall require explicit, appointment-scoped consent to share the Patient's health data with the selected Doctor before a consultation is booked. The consent shall reference the notice version shown to the Patient and be stored with the appointment. | Test: Booking without a current consent grant returns `PRIVACY_CONSENT_REQUIRED` (403) and creates no appointment; granted consent is persisted against the appointment |
 
 #### State Machine
 
@@ -676,6 +678,8 @@ The complete schema is maintained at `packages/db/prisma/schema.prisma` (the `@t
 
 ```
 - id, userId, consentType, granted, ipAddress?
+- appointmentId?   // set for appointment-scoped consent (consultation_data_sharing)
+- policyVersion?   // notice version the patient accepted
 ```
 
 ### Appendix B: API Route Map
@@ -790,19 +794,19 @@ POST /api/storage/upload               # Upload file (profile photo, etc.)
 
 ### Appendix C: Error Codes
 
-| Code                       | HTTP Status | Description                                |
-| -------------------------- | ----------- | ------------------------------------------ |
-| `UNAUTHORIZED`             | 401         | Missing or invalid authentication token    |
-| `FORBIDDEN`                | 403         | Authenticated but insufficient permissions |
-| `NOT_FOUND`                | 404         | Resource does not exist                    |
-| `VALIDATION_ERROR`         | 422         | Request body failed validation             |
-| `CONFLICT`                 | 409         | Resource conflict (e.g., double-booking)   |
-| `RATE_LIMITED`             | 429         | Too many requests                          |
-| `SLOT_UNAVAILABLE`         | 409         | Requested time slot is no longer available |
-| `CANCELLATION_WINDOW`      | 422         | Cannot cancel outside allowed window       |
-| `LICENSE_EXPIRED`          | 403         | Doctor's PRC license is expired            |
-| `PRIVACY_CONSENT_REQUIRED` | 403         | User has not accepted privacy policy       |
-| `INTERNAL_ERROR`           | 500         | Unexpected server error                    |
+| Code                       | HTTP Status | Description                                       |
+| -------------------------- | ----------- | ------------------------------------------------- |
+| `UNAUTHORIZED`             | 401         | Missing or invalid authentication token           |
+| `FORBIDDEN`                | 403         | Authenticated but insufficient permissions        |
+| `NOT_FOUND`                | 404         | Resource does not exist                           |
+| `VALIDATION_ERROR`         | 422         | Request body failed validation                    |
+| `CONFLICT`                 | 409         | Resource conflict (e.g., double-booking)          |
+| `RATE_LIMITED`             | 429         | Too many requests                                 |
+| `SLOT_UNAVAILABLE`         | 409         | Requested time slot is no longer available        |
+| `CANCELLATION_WINDOW`      | 422         | Cannot cancel outside allowed window              |
+| `LICENSE_EXPIRED`          | 403         | Doctor's PRC license is expired                   |
+| `PRIVACY_CONSENT_REQUIRED` | 403         | Required privacy/consultation consent not granted |
+| `INTERNAL_ERROR`           | 500         | Unexpected server error                           |
 
 ### Appendix D: Production Readiness
 
@@ -850,6 +854,7 @@ Formal privacy, regulatory, certification, and data-residency review remains out
 | 1.2     | 2026-05-29 | System | Added Doctor Reviews/Ratings schema and JSON structures in Appendix A.                                                                                                                                                            |
 | 1.3     | 2026-05-30 | System | Updated schema to uuid(); added lockout, 2FA, chat, review, security models. Added bonus features. Final deliverable checklist.                                                                                                   |
 | 1.4     | 2026-07-20 | System | Added notification preferences, PRC auto-reverification cron, waiting room overlay, post-visit redirect, and bundle analyzer.                                                                                                     |
+| 1.5     | 2026-11-28 | System | Added F-APPT-10 (appointment-scoped, versioned consultation data-sharing consent enforced server-side at booking) and extended the ConsentLog model with `appointmentId`/`policyVersion`.                                         |
 
 ---
 

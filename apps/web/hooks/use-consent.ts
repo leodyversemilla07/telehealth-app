@@ -1,6 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { CONSULTATION_DATA_SHARING_CONSENT_TYPE } from "@workspace/shared"
 import { apiClient } from "@/lib/api-client"
 import { toDate } from "@/lib/dates"
 
@@ -9,6 +10,8 @@ export interface ConsentLog {
   userId: string
   consentType: string
   granted: boolean
+  appointmentId: string | null
+  policyVersion: string | null
   ipAddress: string | null
   createdAt: string
 }
@@ -45,6 +48,18 @@ const CONSENT_TYPES = [
 ] as const
 
 export type ConsentType = (typeof CONSENT_TYPES)[number]["id"]
+
+/**
+ * Labels for consent records shown in history. Appointment-scoped consent is
+ * intentionally not a toggleable account-wide preference.
+ */
+export const CONSENT_HISTORY_LABELS: Record<string, string> = {
+  privacy_policy: "Privacy Policy",
+  data_sharing: "Data Sharing",
+  recording: "Consultation Recording",
+  marketing: "Marketing Communications",
+  [CONSULTATION_DATA_SHARING_CONSENT_TYPE]: "Consultation Data Sharing",
+}
 
 export function useConsentLogs() {
   return useQuery({

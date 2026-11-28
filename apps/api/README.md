@@ -267,6 +267,15 @@ and symptom analysis is informational only, not a diagnosis. Public doctor
 profiles use an explicit field allowlist and never expose license credentials.
 Chat messages are sanitized with `isomorphic-dompurify` before storage.
 
+Booking a consultation requires a separate, appointment-scoped
+`consultation_data_sharing` consent: the client must send
+`consultationDataSharingConsent: { granted: true, version }` with the current
+notice version. The API rejects bookings without it
+(`403 PRIVACY_CONSENT_REQUIRED`) and stores the grant in `consent_logs` with
+`appointmentId` and `policyVersion` inside the same transaction as the
+appointment. The account-wide `data_sharing` preference is never reused for
+this purpose.
+
 ## Environment variables
 
 The API loads the workspace-root `.env` and `.env.local` through `@telehealth/env/load` as its first import. There are no per-app environment files. The full Zod schema is in `src/config/env.validation.ts`; invalid values fail the boot.

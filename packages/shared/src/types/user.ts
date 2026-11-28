@@ -49,6 +49,10 @@ export interface ConsentLogDto {
   userId: string
   consentType: string
   granted: boolean
+  /** Set when the consent applies to one consultation only. */
+  appointmentId: string | null
+  /** Version of the patient-facing notice that was accepted. */
+  policyVersion: string | null
   ipAddress: string | null
   createdAt: string
 }

@@ -33,6 +33,7 @@ The monorepo is organized around a typed tRPC/REST API, a Next.js application, a
 - Discover doctors by name, specialty, and availability
 - Describe symptoms and get AI-assisted doctor recommendations
 - Book, reschedule, and cancel appointments in Philippine Time (PHT)
+- Give explicit, appointment-scoped consent to share health data with the selected doctor (versioned notice, recorded in the audit trail)
 - Join LiveKit video consultations from the appointment
 - Chat with doctors in real time
 - View consultation history, medical records, and prescriptions
@@ -313,7 +314,8 @@ There are 21 models across five areas:
 - Seven-day sessions with 24-hour rotation, HTTP-only cookies, `SameSite=Lax`, and secure cookies in production
 - Rate limiting on API and authentication routes
 - Role-based access control plus Next.js server-side route guards
-- Audit logs for sensitive actions, consent logs at registration, and security alert emails
+- Audit logs for sensitive actions, consent logs at registration and per consultation, and security alert emails
+- Appointment-scoped consultation consent enforced server-side: booking is rejected unless the patient accepts the current data-sharing notice, and the grant is stored with the appointment
 - PRC license verification with a daily re-verification job
 - Scheduled retention purges for notifications, security alerts, and audit logs
 - Upload validation by magic bytes, allowed types, and a 10 MB size limit

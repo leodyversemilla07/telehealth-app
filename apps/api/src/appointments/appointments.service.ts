@@ -9,7 +9,11 @@ import {
 } from "@nestjs/common"
 import { Cron, CronExpression } from "@nestjs/schedule"
 import type { AppointmentStatus } from "@telehealth/db"
-import { formatPHTFull } from "@workspace/shared"
+import {
+  CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+  CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+  formatPHTFull,
+} from "@workspace/shared"
 import type { z } from "zod"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { ERROR_CODES } from "../common/errors/error-codes"
@@ -90,6 +94,30 @@ export class AppointmentsService {
     private readonly email: EmailService,
     private readonly redis: RedisService,
   ) {}
+
+  /**
+   * Require the patient to accept the current consultation data-sharing
+   * notice. This is deliberately separate from the account-wide data_sharing
+   * preference: consent for one doctor must not silently authorize AI
+   * processing or sharing with another provider.
+   */
+  private requireConsultationDataSharingConsent(dto: CreateAppointmentDto) {
+    const consent = dto.consultationDataSharingConsent
+    if (
+      !consent?.granted ||
+      consent.version !== CONSULTATION_DATA_SHARING_NOTICE_VERSION
+    ) {
+      throw new ForbiddenException({
+        code: ERROR_CODES.PRIVACY_CONSENT_REQUIRED,
+        message:
+          "Explicit consent is required before a consultation can be booked",
+        details: {
+          requiredVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+        },
+      })
+    }
+    return consent
+  }
 
   /**
    * Translate the PostgreSQL active-slot exclusion constraint (and its legacy
@@ -244,7 +272,15 @@ export class AppointmentsService {
   /**
    * Book a new appointment.
    */
-  async create(userId: string, dto: CreateAppointmentDto) {
+  async create(
+    userId: string,
+    dto: CreateAppointmentDto,
+    clientIp?: string | null,
+  ) {
+    // Validate consent before any database work. The accepted notice and its
+    // version are persisted in the same transaction as the appointment.
+    const consent = this.requireConsultationDataSharingConsent(dto)
+
     const profile = await this.prisma.patientProfile.findUnique({
       where: { userId },
     })
@@ -333,7 +369,7 @@ export class AppointmentsService {
           })
         }
 
-        return tx.appointment.create({
+        const appointment = await tx.appointment.create({
           data: {
             patientId: userId,
             doctorId: dto.doctorId,
@@ -349,10 +385,26 @@ export class AppointmentsService {
             doctor: DOCTOR_INCLUDE,
           },
         })
+
+        // The appointment and its proof of consent must commit together. If
+        // this insert fails, the transaction rolls the appointment back too.
+        await tx.consentLog.create({
+          data: {
+            userId,
+            consentType: CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+            granted: true,
+            appointmentId: appointment.id,
+            policyVersion: consent.version,
+            ipAddress: clientIp ?? null,
+          },
+        })
+
+        return appointment
       }),
     )
 
-    // Audit log (best-effort, don't fail the mutation)
+    // Audit logs (best-effort, don't fail the completed booking). The consent
+    // event identifies both the patient actor and the scoped appointment.
     try {
       await this.auditLogs.createLog(
         userId,
@@ -361,7 +413,18 @@ export class AppointmentsService {
         `Type: ${appointment.type}`,
       )
     } catch (err) {
-      this.logger.error("Failed to create audit log:", err)
+      this.logger.error("Failed to create appointment audit log:", err)
+    }
+
+    try {
+      await this.auditLogs.createLog(
+        userId,
+        "Granted consultation data sharing consent",
+        appointment.id,
+        `Notice version: ${consent.version}; Doctor profile: ${appointment.doctorId}`,
+      )
+    } catch (err) {
+      this.logger.error("Failed to create consent audit log:", err)
     }
 
     // Trigger push notifications

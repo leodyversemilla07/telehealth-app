@@ -56,7 +56,10 @@ export class ConsentService {
       }),
       this.prisma.user.findUnique({
         where: { id: userId },
-        select: { privacyPolicyAcceptedAt: true },
+        select: {
+          privacyPolicyAcceptedAt: true,
+          privacyPolicyVersion: true,
+        },
       }),
     ])
 
@@ -70,6 +73,8 @@ export class ConsentService {
           userId,
           consentType: "privacy_policy",
           granted: true,
+          appointmentId: null,
+          policyVersion: user.privacyPolicyVersion,
           ipAddress: null,
           createdAt: user.privacyPolicyAcceptedAt,
         },

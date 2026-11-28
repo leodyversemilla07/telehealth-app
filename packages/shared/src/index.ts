@@ -1,5 +1,6 @@
 // Schemas (Zod)
 export * from "./schemas/appointment.schema.js"
+export * from "./schemas/consent.schema.js"
 export * from "./schemas/recommendation.schema.js"
 export * from "./schemas/record.schema.js"
 export * from "./schemas/user.schema.js"

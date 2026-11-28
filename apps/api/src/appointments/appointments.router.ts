@@ -104,7 +104,9 @@ export class AppointmentsRouter {
     @Ctx() ctx: AuthedTrpcContext,
     @Input() input: CreateAppointmentInput,
   ) {
-    return toAppointmentDto(await this.appointments.create(ctx.user.id, input))
+    return toAppointmentDto(
+      await this.appointments.create(ctx.user.id, input, ctx.req?.ip),
+    )
   }
 
   // ─── Listing (Patient or Doctor) ────────────────────────────────────

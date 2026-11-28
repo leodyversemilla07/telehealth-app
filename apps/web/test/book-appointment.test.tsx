@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { CONSULTATION_DATA_SHARING_NOTICE_VERSION } from "@workspace/shared"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 import BookAppointmentPage from "@/app/patient/appointments/book/page"
@@ -10,6 +11,7 @@ const slotsHolder = vi.hoisted(() => ({
   slots: [] as Array<Record<string, unknown>>,
 }))
 const navHolder = vi.hoisted(() => ({ push: vi.fn() }))
+const bookingHolder = vi.hoisted(() => ({ create: vi.fn() }))
 vi.mock("@/lib/api-client", () => ({
   apiClient: {
     get: (...args: unknown[]) => mockGet(...args),
@@ -53,7 +55,10 @@ vi.mock("@/lib/trpc/client", () => ({
     appointments: {
       create: {
         mutationOptions: () => ({
-          mutationFn: async () => ({ id: "appt-1" }),
+          mutationFn: async (input: unknown) => {
+            bookingHolder.create(input)
+            return { id: "appt-1" }
+          },
         }),
       },
     },
@@ -245,5 +250,15 @@ describe("BookAppointmentPage - booking flow", () => {
       }),
     )
     expect(navHolder.push).toHaveBeenCalledWith("/patient/appointments")
+    expect(bookingHolder.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        doctorId: "d1",
+        scheduleId: "sch-1",
+        consultationDataSharingConsent: {
+          granted: true,
+          version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+        },
+      }),
+    )
   })
 })

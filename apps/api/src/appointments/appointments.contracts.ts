@@ -1,4 +1,5 @@
 import { AppointmentStatus, VisitType } from "@telehealth/db"
+import { consultationDataSharingConsentSchema } from "@workspace/shared"
 import { z } from "zod"
 import { isIsoDate, paginationInput } from "./../trpc/contracts.util"
 
@@ -26,6 +27,11 @@ export const createAppointmentInput = z.object({
   reason: z.string().max(2000).optional(),
   symptoms: z.string().max(5000).optional(),
   type: z.nativeEnum(VisitType).optional(),
+  // Kept optional at the wire boundary so the service can return the stable
+  // PRIVACY_CONSENT_REQUIRED domain error when consent is absent, denied, or
+  // was accepted against an outdated patient-facing notice.
+  consultationDataSharingConsent:
+    consultationDataSharingConsentSchema.optional(),
 })
 
 export const updateAppointmentStatusInput = z.object({

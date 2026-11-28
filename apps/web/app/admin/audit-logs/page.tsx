@@ -100,6 +100,11 @@ const ACTION_CONFIG: Record<
     color: "text-info",
     bg: "bg-info/10 border-info/20",
   },
+  "Granted consultation data sharing consent": {
+    icon: ShieldCheck,
+    color: "text-success",
+    bg: "bg-success/10 border-success/20",
+  },
   "Appointment status": {
     icon: CheckCircle2,
     color: "text-success",

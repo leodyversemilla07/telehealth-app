@@ -6,6 +6,10 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common"
 import { Test, TestingModule } from "@nestjs/testing"
+import {
+  CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+  CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+} from "@workspace/shared"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { EmailService } from "../common/services/email.service"
 import { NotificationsService } from "../notifications/notifications.service"
@@ -44,6 +48,9 @@ type MockModel = {
   }
   timeOff: {
     findFirst: jest.Mock
+  }
+  consentLog: {
+    create: jest.Mock
   }
   user: {
     findUnique: jest.Mock
@@ -93,6 +100,9 @@ describe("AppointmentsService", () => {
       },
       timeOff: {
         findFirst: jest.fn(),
+      },
+      consentLog: {
+        create: jest.fn(),
       },
       user: {
         findUnique: jest.fn(),
@@ -167,7 +177,54 @@ describe("AppointmentsService", () => {
       endTime: "2099-05-30T01:30:00.000Z",
       type: "VIDEO" as const,
       reason: "Headache",
+      consultationDataSharingConsent: {
+        granted: true,
+        version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+      },
     }
+
+    it("rejects booking without explicit consultation data-sharing consent", async () => {
+      await expect(
+        service.create(userId, {
+          ...dto,
+          consultationDataSharingConsent: undefined,
+        }),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: "PRIVACY_CONSENT_REQUIRED" },
+      })
+      expect(prisma.patientProfile.findUnique).not.toHaveBeenCalled()
+    })
+
+    it("rejects denied consultation data-sharing consent", async () => {
+      await expect(
+        service.create(userId, {
+          ...dto,
+          consultationDataSharingConsent: {
+            granted: false,
+            version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+          },
+        }),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: "PRIVACY_CONSENT_REQUIRED" },
+      })
+    })
+
+    it("rejects consent accepted against an outdated notice version", async () => {
+      await expect(
+        service.create(userId, {
+          ...dto,
+          consultationDataSharingConsent: {
+            granted: true,
+            version: "0.9",
+          },
+        }),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: "PRIVACY_CONSENT_REQUIRED" },
+      })
+    })
 
     it("should throw NotFoundException if patient profile not found", async () => {
       prisma.patientProfile.findUnique.mockResolvedValue(null)
@@ -366,10 +423,68 @@ describe("AppointmentsService", () => {
       prisma.timeOff.findFirst.mockResolvedValue(null)
       prisma.appointment.findFirst.mockResolvedValue(null)
       prisma.appointment.create.mockResolvedValue(createdApt)
+      prisma.consentLog.create.mockResolvedValue({ id: "consent-1" })
 
-      const result = await service.create(userId, dto)
+      const result = await service.create(userId, dto, "203.0.113.10")
       expect(result).toEqual(createdApt)
       expect(prisma.appointment.create).toHaveBeenCalled()
+      expect(prisma.consentLog.create).toHaveBeenCalledWith({
+        data: {
+          userId,
+          consentType: CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+          granted: true,
+          appointmentId: createdApt.id,
+          policyVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+          ipAddress: "203.0.113.10",
+        },
+      })
+      expect(auditLogs.createLog).toHaveBeenCalledWith(
+        userId,
+        "Granted consultation data sharing consent",
+        createdApt.id,
+        expect.stringContaining(CONSULTATION_DATA_SHARING_NOTICE_VERSION),
+      )
+    })
+
+    it("does not complete the booking when the consent record cannot be persisted", async () => {
+      prisma.patientProfile.findUnique.mockResolvedValue({
+        id: "pat-1",
+        userId,
+      })
+      prisma.doctorProfile.findUnique.mockResolvedValue({
+        id: dto.doctorId,
+        isApproved: true,
+        prcLicenseExpiry: new Date("2100-01-01T00:00:00.000Z"),
+        user: { role: "DOCTOR", banned: false, banExpires: null },
+      })
+      prisma.availabilitySchedule.findUnique.mockResolvedValue({
+        id: dto.scheduleId,
+        doctorId: dto.doctorId,
+        slotDuration: 30,
+        saturday: '["09:00-17:00"]',
+      })
+      prisma.timeOff.findFirst.mockResolvedValue(null)
+      prisma.appointment.findFirst.mockResolvedValue(null)
+      prisma.appointment.create.mockResolvedValue({
+        id: "apt-new",
+        doctorId: dto.doctorId,
+        patientId: userId,
+        status: "BOOKED",
+        type: "VIDEO",
+        startTime: new Date(dto.startTime),
+        patient: { id: userId, name: "Patient" },
+        doctor: {
+          id: dto.doctorId,
+          user: { id: "doctor-user-1", name: "Doctor" },
+        },
+      })
+      prisma.consentLog.create.mockRejectedValue(
+        new Error("consent storage unavailable"),
+      )
+
+      await expect(service.create(userId, dto)).rejects.toThrow(
+        "consent storage unavailable",
+      )
     })
   })
 

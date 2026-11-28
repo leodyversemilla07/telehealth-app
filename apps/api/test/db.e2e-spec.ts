@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "@jest/globals"
 import { type INestApplication, ValidationPipe } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
 import type { PrismaClient } from "@telehealth/db"
+import { CONSULTATION_DATA_SHARING_NOTICE_VERSION } from "@workspace/shared"
 import { AppRouterHost } from "nestjs-trpc"
 import request from "supertest"
 import type { App } from "supertest/types"
@@ -241,6 +242,12 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
 
   describe("appointment booking (real DB)", () => {
     const HOUR = 3_600_000
+    const consultationConsent = {
+      consultationDataSharingConsent: {
+        granted: true,
+        version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+      },
+    }
 
     let routerHost: {
       appRouter: {
@@ -251,6 +258,11 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
             updateStatus: (input: {
               id: string
               status: string
+            }) => Promise<unknown>
+            reschedule: (input: {
+              id: string
+              startTime: string
+              endTime: string
             }) => Promise<unknown>
           }
           availability: {
@@ -336,6 +348,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         doctorId: doctorProfileId,
         scheduleId,
         ...slot(2),
+        ...consultationConsent,
         reason: "Annual checkup",
         type: "VIDEO",
       })
@@ -346,6 +359,43 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       })
       expect(row.patientId).toBe(patientUserId)
       expect(row.doctorId).toBe(doctorProfileId)
+
+      const consent = await prisma.consentLog.findFirstOrThrow({
+        where: { appointmentId: appt.id },
+      })
+      expect(consent).toMatchObject({
+        userId: patientUserId,
+        consentType: "consultation_data_sharing",
+        granted: true,
+        appointmentId: appt.id,
+        policyVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+      })
+    })
+
+    it("rejects booking without consent and does not create an appointment", async () => {
+      const caller = routerHost.appRouter.createCaller(patientCtx())
+      const times = slot(9)
+
+      await expect(
+        caller.appointments.create({
+          doctorId: doctorProfileId,
+          scheduleId,
+          ...times,
+        }),
+      ).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        message: expect.stringContaining("consent is required"),
+      })
+
+      await expect(
+        prisma.appointment.count({
+          where: {
+            patientId: patientUserId,
+            doctorId: doctorProfileId,
+            startTime: new Date(times.startTime),
+          },
+        }),
+      ).resolves.toBe(0)
     })
 
     it("rejects double-booking of the same slot (CONFLICT)", async () => {
@@ -355,6 +405,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         doctorId: doctorProfileId,
         scheduleId,
         ...times,
+        ...consultationConsent,
       })
 
       await expect(
@@ -362,6 +413,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
           doctorId: doctorProfileId,
           scheduleId,
           ...times,
+          ...consultationConsent,
         }),
       ).rejects.toMatchObject({ code: "CONFLICT" })
     })
@@ -406,6 +458,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
           doctorId: doctorProfileId,
           scheduleId,
           ...slot(4, 13), // 13 minutes past the hour -> not 60-min aligned
+          ...consultationConsent,
         }),
       ).rejects.toMatchObject({ code: "BAD_REQUEST" })
     })
@@ -417,6 +470,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
           doctorId: doctorProfileId,
           scheduleId,
           ...slot(5),
+          ...consultationConsent,
         }),
       ).rejects.toMatchObject({ code: "FORBIDDEN" })
     })
@@ -428,6 +482,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
           doctorId: doctorProfileId,
           scheduleId,
           ...slot(6),
+          ...consultationConsent,
         }),
       ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
     })
@@ -438,6 +493,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         doctorId: doctorProfileId,
         scheduleId,
         ...slot(7), // 7 days out -> well outside the cancellation window
+        ...consultationConsent,
       })
 
       const cancelled = await caller.appointments.cancel({ id: appt.id })
@@ -446,6 +502,35 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         where: { id: appt.id },
       })
       expect(row.status).toBe("CANCELLED")
+    })
+
+    it("preserves appointment-scoped consent when the appointment is rescheduled", async () => {
+      const caller = routerHost.appRouter.createCaller(patientCtx())
+      const appt = await caller.appointments.create({
+        doctorId: doctorProfileId,
+        scheduleId,
+        ...slot(10),
+        ...consultationConsent,
+      })
+      const consentBefore = await prisma.consentLog.findFirstOrThrow({
+        where: { appointmentId: appt.id },
+      })
+
+      await caller.appointments.reschedule({
+        id: appt.id,
+        ...slot(11),
+      })
+
+      const consentAfter = await prisma.consentLog.findFirstOrThrow({
+        where: { appointmentId: appt.id },
+      })
+      expect(consentAfter.id).toBe(consentBefore.id)
+      expect(consentAfter.policyVersion).toBe(
+        CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+      )
+      await expect(
+        prisma.consentLog.count({ where: { appointmentId: appt.id } }),
+      ).resolves.toBe(1)
     })
 
     it("blocks patient cancellation inside the 24h window", async () => {
@@ -457,6 +542,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         scheduleId,
         startTime: new Date(start).toISOString(),
         endTime: new Date(start + 60 * 60_000).toISOString(),
+        ...consultationConsent,
       })
 
       await expect(
@@ -473,6 +559,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         doctorId: doctorProfileId,
         scheduleId,
         ...slotMidnight(3), // PHT 23:00-24:00
+        ...consultationConsent,
       })
 
       expect(appt.status).toBe("BOOKED")
@@ -520,6 +607,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         doctorId: doctorProfileId,
         scheduleId,
         ...slot(8),
+        ...consultationConsent,
       })
 
       const doctorCaller = routerHost.appRouter.createCaller(doctorCtx())

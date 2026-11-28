@@ -1,7 +1,11 @@
 "use client"
 
 import { useMutation } from "@tanstack/react-query"
-import type { AvailableSlotDto, DoctorProfileDto } from "@workspace/shared"
+import {
+  type AvailableSlotDto,
+  CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+  type DoctorProfileDto,
+} from "@workspace/shared"
 
 /**
  * The subset of a doctor record the booking modal needs. The tRPC doctor list
@@ -230,6 +234,10 @@ export default function BookAppointmentPage() {
         // The app's only consultation mechanism is the secure video room;
         // phone/in-person types can be re-added once those flows exist.
         type: "VIDEO",
+        consultationDataSharingConsent: {
+          granted: dpaConsent,
+          version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+        },
       },
       {
         onSuccess: () => {
@@ -712,9 +720,17 @@ export default function BookAppointmentPage() {
               </h4>
               <p className="text-xs text-muted-foreground leading-normal">
                 By toggling the consent switch below, you explicitly agree to
-                share your medical profile, weight, height, allergies, and
-                symptoms with the selected healthcare provider strictly for
-                evaluation, diagnosis, and treatment purposes.
+                share your patient profile, weight, height, allergies, medical
+                history, reason for this visit, and symptoms with{" "}
+                <strong className="text-foreground">
+                  {selectedDoctor?.user.name ?? "the selected doctor"}
+                </strong>{" "}
+                strictly for evaluation, diagnosis, treatment, and care
+                coordination for this consultation.
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Data sharing notice version{" "}
+                {CONSULTATION_DATA_SHARING_NOTICE_VERSION}
               </p>
               <div className="flex items-center gap-3 pt-1">
                 <Switch

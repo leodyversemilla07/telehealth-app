@@ -41,6 +41,7 @@ import { useState } from "react"
 import { SettingsLayout } from "@/components/settings-layout"
 import type { ConsentType } from "@/hooks/use-consent"
 import {
+  CONSENT_HISTORY_LABELS,
   CONSENT_TYPES,
   useConsentLogs,
   useConsentStatus,
@@ -218,8 +219,10 @@ export default function PrivacyConsentPage() {
             <div className="space-y-2">
               {logs.slice(0, 20).map((log) => {
                 const consentLabel =
-                  CONSENT_TYPES.find((c) => c.id === log.consentType)?.label ??
-                  log.consentType
+                  CONSENT_HISTORY_LABELS[log.consentType] ?? log.consentType
+                const scopeLabel = log.appointmentId
+                  ? "Appointment-specific"
+                  : "Account-wide"
 
                 return (
                   <div
@@ -242,8 +245,13 @@ export default function PrivacyConsentPage() {
                         </p>
                         <p className="text-muted-foreground">
                           {log.granted ? "Granted" : "Revoked"} &middot;{" "}
-                          {formatDate(log.createdAt)}
+                          {scopeLabel} &middot; {formatDate(log.createdAt)}
                         </p>
+                        {log.policyVersion ? (
+                          <p className="text-muted-foreground">
+                            Notice version {log.policyVersion}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                     <span
