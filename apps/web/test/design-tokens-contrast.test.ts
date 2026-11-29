@@ -112,6 +112,40 @@ const PAIRS: Pair[] = [
       ),
     bg: (t) => parseOklch(token(t, "background")),
   },
+  ...(["success", "info", "warning", "destructive"] as const).flatMap(
+    (name): Pair[] => [
+      {
+        label: `${name} text on the page background`,
+        fg: (t) => parseOklch(token(t, name)),
+        bg: (t) => parseOklch(token(t, "background")),
+      },
+      {
+        label: `${name} text on the ${name}/10 tint`,
+        fg: (t) => parseOklch(token(t, name)),
+        bg: (t) =>
+          composite(
+            parseOklch(token(t, name)),
+            parseOklch(token(t, "background")),
+            0.1,
+          ),
+      },
+      {
+        label: `${name} text on the ${name}/20 tint`,
+        fg: (t) => parseOklch(token(t, name)),
+        bg: (t) =>
+          composite(
+            parseOklch(token(t, name)),
+            parseOklch(token(t, "background")),
+            0.2,
+          ),
+      },
+      {
+        label: `${name}-foreground text on the solid ${name} background`,
+        fg: (t) => parseOklch(token(t, `${name}-foreground`)),
+        bg: (t) => parseOklch(token(t, name)),
+      },
+    ],
+  ),
   {
     label: "foreground text on the page background",
     fg: (t) => parseOklch(token(t, "foreground")),

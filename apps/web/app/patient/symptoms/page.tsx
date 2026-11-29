@@ -385,7 +385,7 @@ export default function SymptomCheckerPage() {
           )}
 
           {/* Disclaimer */}
-          <div className="bg-warning/10 border border-warning/30 rounded-xl p-4 text-xs text-warning-foreground">
+          <div className="bg-warning/10 border border-warning/30 rounded-xl p-4 text-xs text-warning">
             <p className="font-semibold mb-1">Medical Disclaimer</p>
             <p>
               This AI symptom checker is for informational purposes only and

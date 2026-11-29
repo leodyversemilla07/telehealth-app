@@ -55,11 +55,7 @@ export function NavUser({
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <SidebarMenuButton
-                size="lg"
-                className="aria-expanded:bg-muted"
-                aria-label={`User menu for ${user.name}`}
-              />
+              <SidebarMenuButton size="lg" className="aria-expanded:bg-muted" />
             }
           >
             <Avatar aria-hidden="true">
@@ -70,6 +66,9 @@ export function NavUser({
               <span className="truncate font-medium">{user.name}</span>
               <span className="truncate text-xs">{user.email}</span>
             </div>
+            {/* The visible name/email stay in the accessible name; the
+                visually hidden text states what the control does. */}
+            <span className="sr-only">Open user menu</span>
             <ChevronsUpDownIcon className="ml-auto size-4" aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent

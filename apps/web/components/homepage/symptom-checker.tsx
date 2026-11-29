@@ -136,7 +136,7 @@ const URGENCY_TONE: Record<string, string> = {
   "See a doctor today":
     "bg-destructive/10 text-destructive border-destructive/20",
   "Book within 24h": "bg-warning/15 text-warning border-warning/30",
-  "Book within 48h": "bg-warning/10 text-warning-foreground border-warning/20",
+  "Book within 48h": "bg-warning/10 text-warning border-warning/20",
   "Book within 1 week": "bg-muted text-muted-foreground border-border",
   Anytime: "bg-muted text-muted-foreground border-border",
 }
