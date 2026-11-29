@@ -773,7 +773,9 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       session: { id: "deletion-session-token" },
     })
     await request(app.getHttpServer())
-      .delete("/api/trpc/users.deleteAccount")
+      .post("/api/trpc/users.deleteAccount")
+      .set("content-type", "application/json")
+      .send("{}")
       .expect(200)
 
     const anonymizedEmail = `deleted-${patientUserId}@invalid.telehealth`
