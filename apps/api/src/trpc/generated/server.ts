@@ -186,7 +186,9 @@ const appRouter = t.router({
   documents: t.router({
     byAppointment: publicProcedure
       .input(documentsByAppointmentInput)
-      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<DocumentsRouter["byAppointment"]>>)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<DocumentsRouter["byAppointment"]>>),
+    mine: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<DocumentsRouter["mine"]>>)
     }),
   notifications: t.router({
     list: publicProcedure
