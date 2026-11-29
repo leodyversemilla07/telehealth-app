@@ -12,6 +12,7 @@ const slotsHolder = vi.hoisted(() => ({
 }))
 const navHolder = vi.hoisted(() => ({ push: vi.fn() }))
 const bookingHolder = vi.hoisted(() => ({ create: vi.fn() }))
+const recommendationHolder = vi.hoisted(() => ({ recommend: vi.fn() }))
 vi.mock("@/lib/api-client", () => ({
   apiClient: {
     get: (...args: unknown[]) => mockGet(...args),
@@ -58,6 +59,16 @@ vi.mock("@/lib/trpc/client", () => ({
           mutationFn: async (input: unknown) => {
             bookingHolder.create(input)
             return { id: "appt-1" }
+          },
+        }),
+      },
+    },
+    recommendations: {
+      recommend: {
+        mutationOptions: () => ({
+          mutationFn: async (input: unknown) => {
+            recommendationHolder.recommend(input)
+            return { specialties: [], doctors: [] }
           },
         }),
       },

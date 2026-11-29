@@ -20,6 +20,7 @@ import { toast } from "@workspace/ui/components/toast"
 import { Camera, Save } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useFormDirty, useUnsavedChanges } from "@/hooks/use-unsaved-changes"
+import { useUpdateMyProfile } from "@/hooks/use-users"
 import { apiClient } from "@/lib/api-client"
 import { authClient } from "@/lib/auth-client"
 import { toDate } from "@/lib/dates"
@@ -161,27 +162,19 @@ export function ProfileContent() {
     }
   }, [previewUrl])
 
-  const profileMutation = useMutation({
-    mutationFn: (data: {
-      firstName: string
-      middleName: string
-      lastName: string
-      image?: string
-    }) => apiClient.patch("/users/me", data),
-    onSuccess: () => {
-      toast.add({ title: "Profile updated!", type: "success" })
-      setInitialValues((prev) => ({
-        ...prev,
-        firstName,
-        middleName,
-        lastName,
-        imageUrl,
-      }))
-      refetch()
-    },
-    onError: (err: { message?: string }) =>
-      toast.add({ title: err.message || "Failed", type: "error" }),
-  })
+  const profileMutation = useUpdateMyProfile()
+
+  const handleProfileSaved = () => {
+    toast.add({ title: "Profile updated!", type: "success" })
+    setInitialValues((prev) => ({
+      ...prev,
+      firstName,
+      middleName,
+      lastName,
+      imageUrl,
+    }))
+    refetch()
+  }
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -303,12 +296,15 @@ export function ProfileContent() {
               size="icon"
               onClick={() => {
                 setImageUrl(preset.url)
-                profileMutation.mutate({
-                  firstName,
-                  middleName,
-                  lastName,
-                  image: preset.url,
-                })
+                profileMutation.mutate(
+                  {
+                    firstName,
+                    middleName,
+                    lastName,
+                    image: preset.url,
+                  },
+                  { onSuccess: handleProfileSaved },
+                )
               }}
               className={`h-10 w-10 rounded-full border-2 overflow-hidden hover:scale-110 transition-transform ${
                 imageUrl === preset.url
@@ -359,12 +355,15 @@ export function ProfileContent() {
 
         <Button
           onClick={() =>
-            profileMutation.mutate({
-              firstName,
-              middleName,
-              lastName,
-              image: imageUrl || undefined,
-            })
+            profileMutation.mutate(
+              {
+                firstName,
+                middleName,
+                lastName,
+                image: imageUrl || undefined,
+              },
+              { onSuccess: handleProfileSaved },
+            )
           }
           disabled={profileMutation.isPending}
         >

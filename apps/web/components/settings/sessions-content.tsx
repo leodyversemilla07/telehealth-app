@@ -1,37 +1,15 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { toast } from "@workspace/ui/components/toast"
-import { apiClient } from "@/lib/api-client"
+import { useMySessions, useRevokeSession } from "@/hooks/use-users"
 import { toDate } from "@/lib/dates"
 
 export function SessionsContent() {
-  const queryClient = useQueryClient()
-
-  const { data: sessions = [], isPending } = useQuery({
-    queryKey: ["sessions"],
-    queryFn: () =>
-      apiClient.get<
-        Array<{
-          id: string
-          ipAddress: string | null
-          userAgent: string | null
-          createdAt: string
-          isCurrent?: boolean
-        }>
-      >("/users/me/sessions"),
-  })
-
-  const revokeMutation = useMutation({
-    mutationFn: (id: string) => apiClient.delete(`/users/me/sessions/${id}`),
-    onSuccess: () => {
-      toast.add({ title: "Session revoked", type: "success" })
-      queryClient.invalidateQueries({ queryKey: ["sessions"] })
-    },
-  })
+  const { data: sessions = [], isPending } = useMySessions()
+  const revokeMutation = useRevokeSession()
 
   return (
     <div className="space-y-6">
@@ -74,7 +52,19 @@ export function SessionsContent() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => revokeMutation.mutate(s.id)}
+                  onClick={() =>
+                    revokeMutation.mutate(
+                      { id: s.id },
+                      {
+                        onSuccess: () => {
+                          toast.add({
+                            title: "Session revoked",
+                            type: "success",
+                          })
+                        },
+                      },
+                    )
+                  }
                   disabled={revokeMutation.isPending}
                 >
                   Revoke

@@ -80,6 +80,7 @@ import { useEffect, useState } from "react"
 import { TimeSlotPicker } from "@/components/time-slot-picker"
 import { useAvailableSlots, useBookAppointment } from "@/hooks/use-appointments"
 import { useDoctors } from "@/hooks/use-doctors"
+import { useRecommendDoctors } from "@/hooks/use-recommendations"
 import { apiClient } from "@/lib/api-client"
 
 const SPECIALTIES = [
@@ -154,42 +155,40 @@ export default function BookAppointmentPage() {
   const [symptomText, setSymptomText] = useState("")
 
   // AI Recommendation Mutation
-  const recommendMutation = useMutation({
-    mutationFn: (symptoms: string) =>
-      apiClient.post<{ specialties: string[]; doctors: DoctorProfileDto[] }>(
-        "/recommendations",
-        { symptoms },
-      ),
-    onSuccess: (data) => {
-      if (data.specialties.length > 0) {
-        setSpecialty(data.specialties[0] ?? "all")
-        toast.add({
-          title: `AI suggests consulting a ${data.specialties.join(" or ")} specialist`,
-          type: "success",
-        })
-      } else {
-        toast.add({
-          title: "No specific specialty identified. Showing all doctors.",
-          type: "info",
-        })
-      }
-      setShowSymptomDialog(false)
-      setSymptomText("")
-    },
-    onError: (err) => {
-      toast.add({
-        title: err.message || "Failed to analyze symptoms",
-        type: "error",
-      })
-    },
-  })
+  const recommendMutation = useRecommendDoctors()
 
   const handleSymptomSearch = () => {
     if (!symptomText.trim()) {
       toast.add({ title: "Please describe your symptoms", type: "error" })
       return
     }
-    recommendMutation.mutate(symptomText.trim())
+    recommendMutation.mutate(
+      { symptoms: symptomText.trim() },
+      {
+        onSuccess: (data) => {
+          if (data.specialties.length > 0) {
+            setSpecialty(data.specialties[0] ?? "all")
+            toast.add({
+              title: `AI suggests consulting a ${data.specialties.join(" or ")} specialist`,
+              type: "success",
+            })
+          } else {
+            toast.add({
+              title: "No specific specialty identified. Showing all doctors.",
+              type: "info",
+            })
+          }
+          setShowSymptomDialog(false)
+          setSymptomText("")
+        },
+        onError: (err: { message?: string }) => {
+          toast.add({
+            title: err.message || "Failed to analyze symptoms",
+            type: "error",
+          })
+        },
+      },
+    )
   }
 
   // 3. Create Appointment Mutation

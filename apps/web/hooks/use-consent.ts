@@ -2,24 +2,15 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CONSULTATION_DATA_SHARING_CONSENT_TYPE } from "@workspace/shared"
-import { apiClient } from "@/lib/api-client"
 import { toDate } from "@/lib/dates"
+import { useTRPC } from "@/lib/trpc/client"
+import type { RouterOutputs } from "@/lib/trpc/types"
 
-export interface ConsentLog {
-  id: string
-  userId: string
-  consentType: string
-  granted: boolean
-  appointmentId: string | null
-  policyVersion: string | null
-  ipAddress: string | null
-  createdAt: string
-}
-
-export const consentKeys = {
-  all: ["consent"] as const,
-  logs: () => [...consentKeys.all, "logs"] as const,
-}
+/**
+ * A consent record as returned by the API. The tRPC transformer keeps
+ * `createdAt` as a Date on the client.
+ */
+export type ConsentLog = RouterOutputs["consent"]["list"][number]
 
 const CONSENT_TYPES = [
   {
@@ -62,20 +53,22 @@ export const CONSENT_HISTORY_LABELS: Record<string, string> = {
 }
 
 export function useConsentLogs() {
+  const trpc = useTRPC()
   return useQuery({
-    queryKey: consentKeys.logs(),
-    queryFn: () => apiClient.get<ConsentLog[]>("/consent"),
+    ...trpc.consent.list.queryOptions(),
   })
 }
 
 export function useRecordConsent() {
+  const trpc = useTRPC()
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (data: { consentType: ConsentType; granted: boolean }) =>
-      apiClient.post<ConsentLog, typeof data>("/consent", data),
+    ...trpc.consent.record.mutationOptions(),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: consentKeys.logs() })
+      queryClient.invalidateQueries({
+        queryKey: trpc.consent.list.queryKey(),
+      })
     },
   })
 }

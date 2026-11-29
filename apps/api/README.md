@@ -135,16 +135,23 @@ Domain modules keep their tRPC router, Zod contracts, service, and REST controll
 
 Routers live beside their domain as `*.router.ts`. Zod contracts in `*.contracts.ts` are the single source of truth for inputs. Global middleware runs in this order: throttle → logging → domain error. Auth and role middleware are applied per procedure.
 
-| Router          | Procedures                                                                                                                      |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `appointments`  | `create`, `findMine`, `findUpcoming`, `findHistory`, `findOne`, `updateStatus`, `cancel`, `reschedule`, `sendReminders` (admin) |
-| `availability`  | `setAvailability`, `getMyAvailability`, `addTimeOff`, `getTimeOff`, `deleteTimeOff`, `getAvailableSlots`, `getSchedule`         |
-| `doctors`       | `list`, `byId`, `register`, `myProfile`, `updateMyProfile`                                                                      |
-| `documents`     | `byAppointment`                                                                                                                 |
-| `notifications` | `list`, `unreadCount`, `preferences`, `updatePreferences`, `markAllRead`, `markAsRead`                                          |
-| `patients`      | `me`, `updateMe`                                                                                                                |
-| `records`       | `create`, `byAppointment`, `myRecords`, `myPrescriptions`, `doctorPatients`, `doctorPatientRecords`                             |
-| `reviews`       | `create`, `byDoctor`, `myReviews`, `hasReviewed`                                                                                |
+| Router            | Procedures                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `admin`           | `dashboard`, `reports`, `listUsers`, `getUser`, `updateUser`, `banUser`, `unbanUser`, `setRole`, `listAllDoctors`, `approveDoctor`, `rejectDoctor`, `verifyDoctor`, `unverifyDoctor` |
+| `appointments`    | `create`, `findMine`, `findUpcoming`, `findHistory`, `findOne`, `updateStatus`, `cancel`, `reschedule`, `sendReminders` (admin)                                                      |
+| `auditLogs`       | `list`                                                                                                                                                                               |
+| `availability`    | `setAvailability`, `getMyAvailability`, `addTimeOff`, `getTimeOff`, `deleteTimeOff`, `getAvailableSlots`, `getSchedule`                                                              |
+| `consent`         | `list`, `record`                                                                                                                                                                     |
+| `doctors`         | `list`, `byId`, `register`, `myProfile`, `updateMyProfile`                                                                                                                           |
+| `documents`       | `byAppointment`                                                                                                                                                                      |
+| `notifications`   | `list`, `unreadCount`, `preferences`, `updatePreferences`, `markAllRead`, `markAsRead`                                                                                               |
+| `patients`        | `me`, `updateMe`                                                                                                                                                                     |
+| `push`            | `vapidPublicKey`, `subscribe`, `unsubscribe`                                                                                                                                         |
+| `records`         | `create`, `byAppointment`, `myRecords`, `myPrescriptions`, `doctorPatients`, `doctorPatientRecords`                                                                                  |
+| `recommendations` | `recommend`, `checkSymptoms`                                                                                                                                                         |
+| `reviews`         | `create`, `byDoctor`, `myReviews`, `hasReviewed`                                                                                                                                     |
+| `securityAlerts`  | `list`, `markAllRead`                                                                                                                                                                |
+| `users`           | `me`, `updateMe`, `sessions`, `revokeSession`, `revokeOtherSessions`, `deleteAccount`                                                                                                |
 
 Public procedures include doctor search and detail, available slots, weekly schedules, and reviews by doctor. Everything else requires a session.
 
@@ -161,14 +168,14 @@ CI fails when the generated contract drifts from the routers.
 | Module          | Endpoints                                                                                                                                                                           |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Auth            | `/api/auth/*` — Better Auth sign-up, sign-in, verification, password reset, 2FA, session, OAuth                                                                                     |
-| Users           | `GET/PATCH /api/users/me`, `POST /api/users/me/avatar`, `GET/DELETE /api/users/me/sessions`, `DELETE /api/users/me`, `GET /api/users/public`                                        |
+| Users           | `POST /api/users/me/avatar` (multipart upload), `GET /api/users/public`                                                                                                             |
 | Video           | `POST /api/video/join`, `POST /api/video/end`                                                                                                                                       |
 | Chat            | `POST /api/chat/send`, `GET /api/chat/conversations`, `GET /api/chat/conversation/:userId`, `POST /api/chat/read/:senderId`, `GET /api/chat/unread-count`, `GET /api/chat/contacts` |
 | Documents       | `POST /api/documents`, `GET /api/documents/appointment/:appointmentId`, `GET /api/documents/patient/me`, `GET /api/documents/:id/file`                                              |
-| Recommendations | `POST /api/recommendations`, `POST /api/recommendations/symptoms`                                                                                                                   |
-| Consent         | `POST /api/consent`, `GET /api/consent`                                                                                                                                             |
-| Push            | `GET /api/push/vapid-public-key`, `POST/DELETE /api/push/subscribe`                                                                                                                 |
-| Security alerts | `GET /api/users/me/security-alerts`, `POST /api/users/me/security-alerts/read`                                                                                                      |
+| Recommendations | tRPC `recommendations.*`                                                                                                                                                            |
+| Consent         | tRPC `consent.*`                                                                                                                                                                    |
+| Push            | tRPC `push.*`                                                                                                                                                                       |
+| Security alerts | tRPC `securityAlerts.*`                                                                                                                                                             |
 | Audit logs      | tRPC `auditLogs.list`                                                                                                                                                               |
 | Admin           | tRPC `admin.*` — dashboard, reports, user list/edit, ban/unban, role changes, doctor approval, rejection, verification                                                              |
 | Health          | `GET /` and `GET /api` — uptime, version, and database latency                                                                                                                      |

@@ -66,17 +66,18 @@ function buildProxy() {
       const entry: Record<string, unknown> = {}
 
       if (procedure.query) {
-        const queryFn = async (input?: unknown) => {
-          state.calls.push({
-            path: `${routerName}.${procedureName}`,
-            type: "query",
-            input,
-          })
-          return procedure.query?.(input)
-        }
+        // The input is captured when `queryOptions` is called — React Query
+        // invokes the query function with its own context object.
         entry.queryOptions = (input?: unknown) => ({
           queryKey: [[routerName, procedureName], { input }],
-          queryFn,
+          queryFn: async () => {
+            state.calls.push({
+              path: `${routerName}.${procedureName}`,
+              type: "query",
+              input,
+            })
+            return procedure.query?.(input)
+          },
         })
         entry.queryKey = (input?: unknown) => [
           [routerName, procedureName],

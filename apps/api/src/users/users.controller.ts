@@ -1,12 +1,8 @@
 /// <reference types="multer" />
 import {
   BadRequestException,
-  Body,
   Controller,
-  Delete,
   Get,
-  Param,
-  Patch,
   Post,
   UploadedFile,
   UseInterceptors,
@@ -17,21 +13,25 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiConsumes,
-  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
-  ApiParam,
   ApiTags,
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger"
 import { Throttle } from "@nestjs/throttler"
 import type { UserSession } from "@thallesp/nestjs-better-auth"
 import { AllowAnonymous, Session } from "@thallesp/nestjs-better-auth"
-import type { PublicUserDto } from "@workspace/shared/types/user"
 import { StorageService } from "../storage/storage.service"
-import { UpdateProfileDto } from "./dto/update-profile.dto"
 import { UsersService } from "./users.service"
 
+/**
+ * REST surface of the users module.
+ *
+ * Every JSON self-service route moved to the tRPC `users` router (profile,
+ * sessions, account deletion). Only the two routes that cannot be expressed
+ * as a JSON procedure stay here: the multipart avatar upload and the
+ * public probe.
+ */
 @ApiTags("Users")
 @ApiBearerAuth("session-token")
 @Controller("users")
@@ -41,34 +41,7 @@ export class UsersController {
     private readonly storage: StorageService,
   ) {}
 
-  // ─── Current user ─────────────────────────────────────────────────────────
-
-  @Get("me")
-  @ApiOperation({ summary: "Get current user profile and session" })
-  @ApiOkResponse({ description: "User profile and session" })
-  @ApiUnauthorizedResponse({ description: "Not authenticated" })
-  async getProfile(
-    @Session() session: UserSession,
-  ): Promise<{ user: PublicUserDto; session: object }> {
-    return session as unknown as { user: PublicUserDto; session: object }
-  }
-
-  @Patch("me")
-  @ApiOperation({ summary: "Update current user's name / image" })
-  @ApiOkResponse({ description: "Updated user profile" })
-  @ApiBadRequestResponse({ description: "Invalid input" })
-  @ApiUnauthorizedResponse({ description: "Not authenticated" })
-  async updateMyProfile(
-    @Session() session: UserSession,
-    @Body() dto: UpdateProfileDto,
-  ) {
-    return this.usersService.updateProfile(
-      session.user.id,
-      session.user.id,
-      session.user.role as "PATIENT" | "DOCTOR" | "ADMIN",
-      dto,
-    )
-  }
+  // ─── Avatar upload (multipart) ───────────────────────────────────────────
 
   @Post("me/avatar")
   @Throttle({ default: { limit: 5, ttl: 3600000 } })
@@ -122,54 +95,6 @@ export class UsersController {
       session.user.role as "PATIENT" | "DOCTOR" | "ADMIN",
       { image: avatarUrl },
     )
-  }
-
-  @Get("me/sessions")
-  @ApiOperation({ summary: "List all active sessions for current user" })
-  @ApiOkResponse({ description: "List of active sessions" })
-  @ApiUnauthorizedResponse({ description: "Not authenticated" })
-  async getMySessions(@Session() session: UserSession) {
-    return this.usersService.getActiveSessions(
-      session.user.id,
-      (session.session as { id: string }).id,
-    )
-  }
-
-  @Delete("me/sessions/:id")
-  @ApiOperation({ summary: "Revoke a specific session" })
-  @ApiParam({ name: "id", description: "Session ID to revoke" })
-  @ApiOkResponse({ description: "Session revoked" })
-  @ApiNotFoundResponse({ description: "Session not found" })
-  @ApiUnauthorizedResponse({ description: "Not authenticated" })
-  async revokeMySession(
-    @Session() session: UserSession,
-    @Param("id") id: string,
-  ) {
-    return this.usersService.revokeSession(session.user.id, id)
-  }
-
-  @Delete("me/sessions")
-  @ApiOperation({ summary: "Revoke all other sessions" })
-  @ApiOkResponse({ description: "Other sessions revoked" })
-  @ApiUnauthorizedResponse({ description: "Not authenticated" })
-  async revokeMyOtherSessions(@Session() session: UserSession) {
-    return this.usersService.revokeOtherSessions(
-      session.user.id,
-      (session.session as { id: string }).id,
-    )
-  }
-
-  @Delete("me")
-  @ApiOperation({
-    summary: "Delete current user's account",
-  })
-  @ApiOkResponse({
-    description:
-      "Account anonymized and deactivated; clinical records are retained",
-  })
-  @ApiUnauthorizedResponse({ description: "Not authenticated" })
-  async deleteMyAccount(@Session() session: UserSession) {
-    return this.usersService.deleteAccount(session.user.id)
   }
 
   // ─── Public ───────────────────────────────────────────────────────────────

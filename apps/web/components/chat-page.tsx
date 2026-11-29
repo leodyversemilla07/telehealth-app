@@ -35,15 +35,9 @@ import {
   useSendMessage,
 } from "@/hooks/use-chat"
 import { useChatSocket } from "@/hooks/use-chat-socket"
+import { useCurrentUser } from "@/hooks/use-users"
 import { apiClient } from "@/lib/api-client"
 import { toDate } from "@/lib/dates"
-
-interface UserProfile {
-  id: string
-  name: string | null
-  email: string
-  role: string
-}
 
 interface ChatPageProps {
   userRole: "PATIENT" | "DOCTOR"
@@ -104,10 +98,7 @@ export function ChatPage({
   contactSearchPlaceholder,
   emptyContactsMessage,
 }: ChatPageProps) {
-  const { data: userData } = useQuery<{ user: UserProfile }>({
-    queryKey: ["user-profile"],
-    queryFn: () => apiClient.get("/users/me"),
-  })
+  const { data: userData } = useCurrentUser()
 
   const currentUserId = userData?.user?.id || ""
 

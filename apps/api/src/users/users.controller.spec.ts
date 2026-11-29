@@ -3,6 +3,10 @@ import { StorageService } from "../storage/storage.service"
 import { UsersController } from "./users.controller"
 import { UsersService } from "./users.service"
 
+/**
+ * The JSON self-service routes moved to the tRPC users router; the REST
+ * controller keeps only the multipart avatar upload and the public probe.
+ */
 describe("UsersController", () => {
   let controller: UsersController
   let usersService: {
@@ -45,23 +49,6 @@ describe("UsersController", () => {
     controller = new UsersController(
       usersService as unknown as UsersService,
       storage as unknown as StorageService,
-    )
-  })
-
-  it("getProfile returns the session as-is", async () => {
-    await expect(controller.getProfile(session as never)).resolves.toBe(session)
-  })
-
-  it("updateMyProfile delegates with session identity", async () => {
-    await controller.updateMyProfile(
-      session as never,
-      { name: "New Name" } as never,
-    )
-    expect(usersService.updateProfile).toHaveBeenCalledWith(
-      "user-1",
-      "user-1",
-      "PATIENT",
-      { name: "New Name" },
     )
   })
 
@@ -116,34 +103,6 @@ describe("UsersController", () => {
       { image: "https://cdn/uploads/avatar-1.jpg" },
     )
     expect(result).toEqual({ id: "user-1" })
-  })
-
-  it("getMySessions delegates with the current session id", async () => {
-    await controller.getMySessions(session as never)
-    expect(usersService.getActiveSessions).toHaveBeenCalledWith(
-      "user-1",
-      "sess-1",
-    )
-  })
-
-  it("revokeMySession delegates", async () => {
-    await controller.revokeMySession(session as never, "sess-2")
-    expect(usersService.revokeSession).toHaveBeenCalledWith("user-1", "sess-2")
-  })
-
-  it("revokeMyOtherSessions delegates with the current session id", async () => {
-    await expect(
-      controller.revokeMyOtherSessions(session as never),
-    ).resolves.toEqual({ count: 2 })
-    expect(usersService.revokeOtherSessions).toHaveBeenCalledWith(
-      "user-1",
-      "sess-1",
-    )
-  })
-
-  it("deleteMyAccount passes only the authenticated user id", async () => {
-    await controller.deleteMyAccount(session as never)
-    expect(usersService.deleteAccount).toHaveBeenCalledWith("user-1")
   })
 
   it("publicRoute returns a public message", async () => {

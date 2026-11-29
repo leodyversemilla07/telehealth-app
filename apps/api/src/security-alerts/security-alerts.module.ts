@@ -1,10 +1,11 @@
 import { Module } from "@nestjs/common"
-import { SecurityAlertsController } from "./security-alerts.controller"
+import { TrpcModule } from "../trpc/trpc.module"
+import { SecurityAlertsRouter } from "./security-alerts.router"
 import { SecurityAlertsService } from "./security-alerts.service"
 
 @Module({
-  controllers: [SecurityAlertsController],
-  providers: [SecurityAlertsService],
+  imports: [TrpcModule],
+  providers: [SecurityAlertsService, SecurityAlertsRouter],
   exports: [SecurityAlertsService],
 })
 export class SecurityAlertsModule {}

@@ -1,7 +1,6 @@
 "use client"
 
 import { useMutation } from "@tanstack/react-query"
-import type { DoctorProfileDto } from "@workspace/shared"
 import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -38,15 +37,15 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { useRef, useState } from "react"
-import { apiClient } from "@/lib/api-client"
+import { useTRPCClient } from "@/lib/trpc/client"
+import type { RouterOutputs } from "@/lib/trpc/types"
 
-interface SymptomResult {
-  possibleConditions: Array<{ name: string; likelihood: string }>
-  severity: string
-  recommendedAction: string
-  specialties: string[]
-  doctors: DoctorProfileDto[]
-}
+/**
+ * The symptom-check result comes straight from the API contract, so the
+ * page renders exactly what the server returns (no hand-written duplicate
+ * of the doctor shape).
+ */
+type SymptomResult = RouterOutputs["recommendations"]["checkSymptoms"]
 
 const SEVERITY_CONFIG: Record<
   string,
@@ -85,6 +84,7 @@ function formatPrice(price: number): string {
 const analysisCache = new Map<string, SymptomResult>()
 
 export default function SymptomCheckerPage() {
+  const trpcClient = useTRPCClient()
   const [symptoms, setSymptoms] = useState("")
   const [result, setResult] = useState<SymptomResult | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
@@ -102,9 +102,8 @@ export default function SymptomCheckerPage() {
       abortControllerRef.current = new AbortController()
       const signal = abortControllerRef.current.signal
 
-      return apiClient.post<SymptomResult>("/recommendations/symptoms", data, {
+      return trpcClient.recommendations.checkSymptoms.mutate(data, {
         signal,
-        timeout: 30_000,
       })
     },
     onSuccess: (data) => {

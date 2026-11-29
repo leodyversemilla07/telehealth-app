@@ -1,25 +1,11 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
 import { Skeleton } from "@workspace/ui/components/skeleton"
-import { apiClient } from "@/lib/api-client"
+import { useSecurityAlerts } from "@/hooks/use-users"
 import { toDate } from "@/lib/dates"
 
 export function AlertsContent() {
-  const { data: alerts = [], isPending } = useQuery({
-    queryKey: ["security-alerts"],
-    queryFn: () =>
-      apiClient.get<
-        Array<{
-          id: string
-          title: string
-          message: string
-          ipAddress: string | null
-          createdAt: string
-          read: boolean
-        }>
-      >("/users/me/security-alerts"),
-  })
+  const { data: alerts = [], isPending } = useSecurityAlerts()
 
   return (
     <div className="space-y-6">

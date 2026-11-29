@@ -767,13 +767,19 @@ POST /api/doctors/register             # Register as doctor
 GET /api/reviews/doctors/:doctorId     # Get doctor reviews
 POST /api/reviews                      # Submit review (Patient)
 
-# User Management (Self)
-GET /api/users/me                      # Current user profile
-PATCH /api/users/me                    # Update profile
+# User Management (Self) — tRPC: users.me, users.updateMe, users.sessions,
+# users.revokeSession, users.revokeOtherSessions, users.deleteAccount
+# The avatar upload stays REST (multipart): POST /api/users/me/avatar
 
-# Consent
-POST /api/consent                      # Record consent action
-GET /api/consent                       # Get consent history
+# Security Alerts — tRPC: securityAlerts.list, securityAlerts.markAllRead
+
+# Consent — tRPC: consent.list, consent.record
+
+# AI Recommendations — tRPC: recommendations.recommend,
+# recommendations.checkSymptoms
+
+# Push Notifications — tRPC: push.vapidPublicKey, push.subscribe,
+# push.unsubscribe
 
 # Admin + Audit (tRPC — /api/trpc)
 # admin.dashboard, admin.reports, admin.listUsers, admin.getUser,

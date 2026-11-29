@@ -3,8 +3,16 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("@/lib/api-client", () => ({
-  apiClient: { post: vi.fn() },
+const checkSymptoms = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/trpc/client", () => ({
+  useTRPCClient: () => ({
+    recommendations: {
+      checkSymptoms: {
+        mutate: (input: unknown, opts?: { signal?: AbortSignal }) =>
+          checkSymptoms(input, opts),
+      },
+    },
+  }),
 }))
 
 vi.mock("@workspace/ui/components/toast", () => ({

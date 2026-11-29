@@ -172,7 +172,9 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       user: { id: "admin-1", role: "ADMIN", twoFactorEnabled: true },
     })
     const res = await request(app.getHttpServer())
-      .get("/api/trpc/admin.listUsers?input=" + encodeURIComponent('{"limit":50}'))
+      .get(
+        "/api/trpc/admin.listUsers?input=" + encodeURIComponent('{"limit":50}'),
+      )
       .expect(200)
 
     const payload = res.body.result.data
@@ -770,7 +772,9 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       user: { id: patientUserId, role: "PATIENT", email: originalEmail },
       session: { id: "deletion-session-token" },
     })
-    await request(app.getHttpServer()).delete("/users/me").expect(200)
+    await request(app.getHttpServer())
+      .delete("/api/trpc/users.deleteAccount")
+      .expect(200)
 
     const anonymizedEmail = `deleted-${patientUserId}@invalid.telehealth`
     const user = await prisma.user.findUniqueOrThrow({

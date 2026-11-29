@@ -47,7 +47,7 @@ import {
   useConsentStatus,
   useRecordConsent,
 } from "@/hooks/use-consent"
-import { apiClient } from "@/lib/api-client"
+import { useDeleteAccount } from "@/hooks/use-users"
 import { authClient } from "@/lib/auth-client"
 
 export default function PrivacyConsentPage() {
@@ -57,6 +57,7 @@ export default function PrivacyConsentPage() {
   const [pendingChanges, setPendingChanges] = useState<Set<string>>(new Set())
 
   const router = useRouter()
+  const deleteAccount = useDeleteAccount()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteConfirmed, setDeleteConfirmed] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -65,7 +66,7 @@ export default function PrivacyConsentPage() {
     if (!deleteConfirmed) return
     setIsDeleting(true)
     try {
-      await apiClient.delete("/users/me")
+      await deleteAccount.mutateAsync()
       toast.add({
         title: "Your account has been deactivated and anonymized.",
         type: "success",
@@ -102,7 +103,7 @@ export default function PrivacyConsentPage() {
             type: "success",
           })
         },
-        onError: (err: Error) => {
+        onError: (err: { message?: string }) => {
           toast.add({
             title: err.message || "Failed to update consent preference",
             type: "error",
@@ -119,8 +120,8 @@ export default function PrivacyConsentPage() {
     )
   }
 
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString("en-PH", {
+  const formatDate = (date: Date | string) => {
+    return new Date(date).toLocaleDateString("en-PH", {
       year: "numeric",
       month: "short",
       day: "numeric",

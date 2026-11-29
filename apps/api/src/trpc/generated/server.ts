@@ -22,21 +22,30 @@ import { createAppointmentInput, appointmentIdInput, updateAppointmentStatusInpu
 import { auditLogListInput } from "../../audit-logs/audit-logs.contracts";
 import { setAvailabilityInput, createTimeOffInput, timeOffIdInput, availableSlotsInput } from "../../availability/availability.contracts";
 import { doctorIdInput, searchDoctorsInput, registerDoctorInput, updateDoctorProfileInput } from "../../doctors/doctors.contracts";
+import { recordConsentInput } from "../../consent/consent.contracts";
 import { documentsByAppointmentInput } from "../../documents/documents.contracts";
 import { notificationListInput, notificationPreferencesInput, notificationIdInput } from "../../notifications/notifications.contracts";
 import { updatePatientProfileInput } from "../../patients/patients.contracts";
+import { pushSubscriptionInput, pushUnsubscribeInput } from "../../push/push.contracts";
+import { symptomDescriptionInput } from "../../recommendations/recommendations.contracts";
 import { createConsultationInput, byAppointmentInput, patientIdInput } from "../../records/records.contracts";
 import { createReviewInput, reviewsByDoctorInput, reviewCheckInput } from "../../reviews/reviews.contracts";
+import { updateMyProfileInput, revokeSessionInput } from "../../users/users.contracts";
 import type { AdminRouter } from "../../admin/admin.router";
 import type { AppointmentsRouter } from "../../appointments/appointments.router";
 import type { AuditLogsRouter } from "../../audit-logs/audit-logs.router";
 import type { AvailabilityRouter } from "../../availability/availability.router";
+import type { ConsentRouter } from "../../consent/consent.router";
 import type { DoctorsRouter } from "../../doctors/doctors.router";
 import type { DocumentsRouter } from "../../documents/documents.router";
 import type { NotificationsRouter } from "../../notifications/notifications.router";
 import type { PatientsRouter } from "../../patients/patients.router";
+import type { PushRouter } from "../../push/push.router";
+import type { RecommendationsRouter } from "../../recommendations/recommendations.router";
 import type { RecordsRouter } from "../../records/records.router";
 import type { ReviewsRouter } from "../../reviews/reviews.router";
+import type { SecurityAlertsRouter } from "../../security-alerts/security-alerts.router";
+import type { UsersRouter } from "../../users/users.router";
 
 const appRouter = t.router({
   admin: t.router({
@@ -132,6 +141,13 @@ const appRouter = t.router({
       .input(doctorIdInput)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AvailabilityRouter["getSchedule"]>>)
     }),
+  consent: t.router({
+    list: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ConsentRouter["list"]>>),
+    record: publicProcedure
+      .input(recordConsentInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ConsentRouter["record"]>>)
+    }),
   doctors: t.router({
     list: publicProcedure
       .input(searchDoctorsInput)
@@ -177,6 +193,24 @@ const appRouter = t.router({
       .input(updatePatientProfileInput)
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PatientsRouter["updateMe"]>>)
     }),
+  push: t.router({
+    vapidPublicKey: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PushRouter["vapidPublicKey"]>>),
+    subscribe: publicProcedure
+      .input(pushSubscriptionInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PushRouter["subscribe"]>>),
+    unsubscribe: publicProcedure
+      .input(pushUnsubscribeInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PushRouter["unsubscribe"]>>)
+    }),
+  recommendations: t.router({
+    recommend: publicProcedure
+      .input(symptomDescriptionInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<RecommendationsRouter["recommend"]>>),
+    checkSymptoms: publicProcedure
+      .input(symptomDescriptionInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<RecommendationsRouter["checkSymptoms"]>>)
+    }),
   records: t.router({
     create: publicProcedure
       .input(createConsultationInput)
@@ -209,6 +243,28 @@ const appRouter = t.router({
     hasReviewed: publicProcedure
       .input(reviewCheckInput)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ReviewsRouter["hasReviewed"]>>)
+    }),
+  securityAlerts: t.router({
+    list: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<SecurityAlertsRouter["list"]>>),
+    markAllRead: publicProcedure
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<SecurityAlertsRouter["markAllRead"]>>)
+    }),
+  users: t.router({
+    me: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<UsersRouter["me"]>>),
+    updateMe: publicProcedure
+      .input(updateMyProfileInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<UsersRouter["updateMe"]>>),
+    sessions: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<UsersRouter["sessions"]>>),
+    revokeSession: publicProcedure
+      .input(revokeSessionInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<UsersRouter["revokeSession"]>>),
+    revokeOtherSessions: publicProcedure
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<UsersRouter["revokeOtherSessions"]>>),
+    deleteAccount: publicProcedure
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<UsersRouter["deleteAccount"]>>)
     })
 });
 

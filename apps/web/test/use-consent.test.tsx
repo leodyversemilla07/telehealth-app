@@ -3,10 +3,10 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const m = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
-vi.mock("@/lib/api-client", () => ({
-  apiClient: { get: m.get, post: m.post },
-}))
+vi.mock("@/lib/trpc/client", async () => {
+  const mod = await import("./helpers/trpc-mock")
+  return { useTRPC: () => mod.useTRPC() }
+})
 
 import {
   CONSENT_TYPES,
@@ -14,6 +14,7 @@ import {
   useConsentStatus,
   useRecordConsent,
 } from "@/hooks/use-consent"
+import { getTrpcCalls, setTrpcHandlers } from "./helpers/trpc-mock"
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({
@@ -23,8 +24,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 beforeEach(() => {
-  m.get.mockReset()
-  m.post.mockReset()
+  setTrpcHandlers({})
 })
 
 describe("CONSENT_TYPES", () => {
@@ -53,16 +53,21 @@ describe("CONSENT_TYPES", () => {
 
 describe("useConsentLogs", () => {
   it("fetches consent logs from the API", async () => {
-    m.get.mockResolvedValue([{ id: "log1" }])
+    setTrpcHandlers({
+      consent: { list: { query: () => [{ id: "log1" }] } },
+    })
     const { result } = renderHook(() => useConsentLogs(), { wrapper })
     await waitFor(() => expect(result.current.data).toEqual([{ id: "log1" }]))
-    expect(m.get).toHaveBeenCalledWith("/consent")
+    expect(getTrpcCalls()).toContainEqual({
+      path: "consent.list",
+      type: "query",
+    })
   })
 })
 
 describe("useConsentStatus", () => {
   it("defaults every consent type to false with no logs", async () => {
-    m.get.mockResolvedValue([])
+    setTrpcHandlers({ consent: { list: { query: () => [] } } })
     const { result } = renderHook(() => useConsentStatus(), { wrapper })
     await waitFor(() =>
       expect(Object.keys(result.current).length).toBeGreaterThan(0),
@@ -74,32 +79,38 @@ describe("useConsentStatus", () => {
   })
 
   it("takes the latest log per consent type by createdAt", async () => {
-    m.get.mockResolvedValue([
-      {
-        id: "l-old",
-        userId: "u1",
-        consentType: "data_sharing",
-        granted: true,
-        ipAddress: null,
-        createdAt: "2026-01-01T00:00:00.000Z",
+    setTrpcHandlers({
+      consent: {
+        list: {
+          query: () => [
+            {
+              id: "l-old",
+              userId: "u1",
+              consentType: "data_sharing",
+              granted: true,
+              ipAddress: null,
+              createdAt: "2026-01-01T00:00:00.000Z",
+            },
+            {
+              id: "l-new",
+              userId: "u1",
+              consentType: "data_sharing",
+              granted: false,
+              ipAddress: "1.2.3.4",
+              createdAt: "2026-06-01T00:00:00.000Z",
+            },
+            {
+              id: "l-rec",
+              userId: "u1",
+              consentType: "recording",
+              granted: true,
+              ipAddress: null,
+              createdAt: "2026-02-01T00:00:00.000Z",
+            },
+          ],
+        },
       },
-      {
-        id: "l-new",
-        userId: "u1",
-        consentType: "data_sharing",
-        granted: false,
-        ipAddress: "1.2.3.4",
-        createdAt: "2026-06-01T00:00:00.000Z",
-      },
-      {
-        id: "l-rec",
-        userId: "u1",
-        consentType: "recording",
-        granted: true,
-        ipAddress: null,
-        createdAt: "2026-02-01T00:00:00.000Z",
-      },
-    ])
+    })
     const { result } = renderHook(() => useConsentStatus(), { wrapper })
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50))
@@ -114,14 +125,22 @@ describe("useConsentStatus", () => {
 
 describe("useRecordConsent", () => {
   it("posts the record and invalidates the live log query", async () => {
-    m.get.mockResolvedValue([])
-    m.post.mockResolvedValue({
-      id: "l1",
-      userId: "u1",
-      consentType: "privacy_policy",
-      granted: true,
-      ipAddress: null,
-      createdAt: "2026-06-01T00:00:00.000Z",
+    setTrpcHandlers({
+      consent: {
+        list: { query: () => [] },
+        record: {
+          mutation: () => ({
+            id: "l1",
+            userId: "u1",
+            consentType: "privacy_policy",
+            granted: true,
+            ipAddress: null,
+            appointmentId: null,
+            policyVersion: null,
+            createdAt: new Date("2026-06-01T00:00:00.000Z"),
+          }),
+        },
+      },
     })
     // Keep a consent-log query mounted so invalidation has a live observer.
     const { result } = renderHook(
@@ -131,21 +150,30 @@ describe("useRecordConsent", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50))
     })
-    expect(m.get).toHaveBeenCalledTimes(1)
+    expect(
+      getTrpcCalls().filter((call) => call.path === "consent.list"),
+    ).toHaveLength(1)
     act(() => {
       result.current.record.mutate({
         consentType: "privacy_policy",
         granted: true,
       })
     })
-    await waitFor(() => expect(m.post).toHaveBeenCalledTimes(1))
-    expect(m.post).toHaveBeenCalledWith("/consent", {
-      consentType: "privacy_policy",
-      granted: true,
+    await waitFor(() =>
+      expect(
+        getTrpcCalls().filter((call) => call.path === "consent.record"),
+      ).toHaveLength(1),
+    )
+    expect(getTrpcCalls()).toContainEqual({
+      path: "consent.record",
+      type: "mutation",
+      input: { consentType: "privacy_policy", granted: true },
     })
     // onSuccess invalidates → the mounted log query refetches
     await waitFor(() =>
-      expect(m.get.mock.calls.length).toBeGreaterThanOrEqual(2),
+      expect(
+        getTrpcCalls().filter((call) => call.path === "consent.list").length,
+      ).toBeGreaterThanOrEqual(2),
     )
   })
 })

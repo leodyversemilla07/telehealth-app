@@ -1,12 +1,12 @@
 import { Module } from "@nestjs/common"
 import { PrismaModule } from "../prisma/prisma.module"
-import { ConsentController } from "./consent.controller"
+import { TrpcModule } from "../trpc/trpc.module"
+import { ConsentRouter } from "./consent.router"
 import { ConsentService } from "./consent.service"
 
 @Module({
-  imports: [PrismaModule],
-  controllers: [ConsentController],
-  providers: [ConsentService],
+  imports: [TrpcModule, PrismaModule],
+  providers: [ConsentService, ConsentRouter],
   exports: [ConsentService],
 })
 export class ConsentModule {}

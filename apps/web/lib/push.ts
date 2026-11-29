@@ -1,8 +1,8 @@
 "use client"
 
-import { apiClient } from "@/lib/api-client"
 import { env } from "@/lib/env"
 import { createLogger } from "@/lib/logger"
+import { getTrpcClient } from "@/lib/trpc/vanilla-client"
 
 const log = createLogger("Push")
 
@@ -82,7 +82,7 @@ export async function subscribeToPush(): Promise<PushSubscription | null> {
     keys: { p256dh: string; auth: string }
   }
 
-  await apiClient.post("/push/subscribe", {
+  await getTrpcClient().push.subscribe.mutate({
     endpoint: sub.endpoint,
     keys: sub.keys,
     userAgent: navigator.userAgent,
@@ -98,8 +98,8 @@ export async function unsubscribeFromPush(): Promise<boolean> {
   if (!sub) return false
 
   try {
-    await apiClient.delete("/push/subscribe", {
-      body: JSON.stringify({ endpoint: sub.endpoint }),
+    await getTrpcClient().push.unsubscribe.mutate({
+      endpoint: sub.endpoint,
     })
   } catch {
     // Best-effort API call; always unsubscribe locally even if server call fails
