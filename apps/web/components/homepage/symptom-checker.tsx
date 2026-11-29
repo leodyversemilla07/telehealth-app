@@ -236,6 +236,7 @@ export function SymptomChecker() {
                 </div>
                 <Progress
                   value={currentStepProgress}
+                  aria-label="Triage assessment progress"
                   className="h-1.5 rounded-full"
                 />
               </div>

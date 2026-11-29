@@ -240,23 +240,28 @@ export function ProfileContent() {
       <div className="space-y-4">
         {/* Avatar */}
         <div className="flex items-center gap-4">
+          {/* The file input is a sibling of the button, not a child: nesting a
+              form control inside a button makes the control unreachable by
+              keyboard and is an axe "nested-interactive" violation. */}
+          <input
+            type="file"
+            ref={fileInputRef}
+            className="hidden"
+            aria-label="Choose a profile photo"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) handleUpload(f)
+            }}
+            accept="image/jpeg,image/png,image/webp"
+          />
           <Button
             variant="outline"
             size="icon"
             type="button"
+            aria-label="Upload profile photo"
             onClick={() => fileInputRef.current?.click()}
             className="relative h-16 w-16 overflow-hidden rounded-full border-2 border-border p-0 hover:border-primary/50"
           >
-            <input
-              type="file"
-              ref={fileInputRef}
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) handleUpload(f)
-              }}
-              accept="image/jpeg,image/png,image/webp"
-            />
             {previewUrl || imageUrl ? (
               // biome-ignore lint/performance/noImgElement: Avatar previews can be blob URLs, which next/image does not optimize.
               <img

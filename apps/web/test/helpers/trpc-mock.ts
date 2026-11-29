@@ -10,7 +10,10 @@ import { vi } from "vitest"
  * Usage:
  *   vi.mock("@/lib/trpc/client", async () => {
  *     const mod = await import("./helpers/trpc-mock")
- *     return { useTRPC: () => mod.useTRPC() }
+ *     return {
+ *       useTRPC: () => mod.useTRPC(),
+ *       useTRPCClient: () => mod.useTRPCClient(),
+ *     }
  *   })
  *
  *   setTrpcHandlers({ admin: { listUsers: { query: () => MOCK_USERS } } })
@@ -110,6 +113,56 @@ function buildProxy() {
 /** The mocked `useTRPC()` implementation. */
 export function useTRPC() {
   return buildProxy() as never
+}
+
+/**
+ * The mocked `useTRPCClient()` implementation — the vanilla (non-React
+ * Query) client used by code paths that call procedures imperatively
+ * (`trpcClient.doctors.myProfile.query()`).
+ */
+function buildVanillaProxy() {
+  const proxy: Record<string, Record<string, unknown>> = {}
+
+  for (const [routerName, procedures] of Object.entries(state.handlers)) {
+    const routerProxy: Record<string, unknown> = {}
+
+    for (const [procedureName, procedure] of Object.entries(procedures)) {
+      const entry: Record<string, unknown> = {}
+
+      if (procedure.query) {
+        entry.query = async (input?: unknown) => {
+          state.calls.push({
+            path: `${routerName}.${procedureName}`,
+            type: "query",
+            input,
+          })
+          return procedure.query?.(input)
+        }
+      }
+
+      if (procedure.mutation) {
+        entry.mutate = async (input?: unknown) => {
+          state.calls.push({
+            path: `${routerName}.${procedureName}`,
+            type: "mutation",
+            input,
+          })
+          return procedure.mutation?.(input)
+        }
+      }
+
+      routerProxy[procedureName] = entry
+    }
+
+    proxy[routerName] = routerProxy
+  }
+
+  return proxy
+}
+
+/** The mocked `useTRPCClient()` implementation. */
+export function useTRPCClient() {
+  return buildVanillaProxy() as never
 }
 
 /** Vitest helper: mock a module that rejects with the given error. */
