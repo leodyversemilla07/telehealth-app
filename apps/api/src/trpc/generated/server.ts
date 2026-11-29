@@ -22,6 +22,7 @@ import { createAppointmentInput, appointmentIdInput, updateAppointmentStatusInpu
 import { auditLogListInput } from "../../audit-logs/audit-logs.contracts";
 import { setAvailabilityInput, createTimeOffInput, timeOffIdInput, availableSlotsInput } from "../../availability/availability.contracts";
 import { doctorIdInput, searchDoctorsInput, registerDoctorInput, updateDoctorProfileInput } from "../../doctors/doctors.contracts";
+import { conversationInput, sendMessageInput, markAsReadInput } from "../../chat/chat.contracts";
 import { recordConsentInput } from "../../consent/consent.contracts";
 import { documentsByAppointmentInput } from "../../documents/documents.contracts";
 import { notificationListInput, notificationPreferencesInput, notificationIdInput } from "../../notifications/notifications.contracts";
@@ -35,6 +36,7 @@ import type { AdminRouter } from "../../admin/admin.router";
 import type { AppointmentsRouter } from "../../appointments/appointments.router";
 import type { AuditLogsRouter } from "../../audit-logs/audit-logs.router";
 import type { AvailabilityRouter } from "../../availability/availability.router";
+import type { ChatRouter } from "../../chat/chat.router";
 import type { ConsentRouter } from "../../consent/consent.router";
 import type { DoctorsRouter } from "../../doctors/doctors.router";
 import type { DocumentsRouter } from "../../documents/documents.router";
@@ -140,6 +142,23 @@ const appRouter = t.router({
     getSchedule: publicProcedure
       .input(doctorIdInput)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<AvailabilityRouter["getSchedule"]>>)
+    }),
+  chat: t.router({
+    conversations: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ChatRouter["conversations"]>>),
+    conversation: publicProcedure
+      .input(conversationInput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ChatRouter["conversation"]>>),
+    contacts: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ChatRouter["contacts"]>>),
+    unreadCount: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ChatRouter["unreadCount"]>>),
+    send: publicProcedure
+      .input(sendMessageInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ChatRouter["send"]>>),
+    markAsRead: publicProcedure
+      .input(markAsReadInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ChatRouter["markAsRead"]>>)
     }),
   consent: t.router({
     list: publicProcedure

@@ -10,10 +10,18 @@ jest.mock("@telehealth/auth", () => ({
   createAuth: jest.fn(() => ({ api: { getSession: jest.fn() } })),
 }))
 
+import { AdminRouter } from "../admin/admin.router"
+import { AdminService } from "../admin/admin.service"
 import { AppointmentsRouter } from "../appointments/appointments.router"
 import { AppointmentsService } from "../appointments/appointments.service"
+import { AuditLogsRouter } from "../audit-logs/audit-logs.router"
+import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { AvailabilityRouter } from "../availability/availability.router"
 import { AvailabilityService } from "../availability/availability.service"
+import { ChatRouter } from "../chat/chat.router"
+import { ChatService } from "../chat/chat.service"
+import { ConsentRouter } from "../consent/consent.router"
+import { ConsentService } from "../consent/consent.service"
 import { DoctorsRouter } from "../doctors/doctors.router"
 import { DoctorsService } from "../doctors/doctors.service"
 import { DocumentsRouter } from "../documents/documents.router"
@@ -22,10 +30,18 @@ import { NotificationsRouter } from "../notifications/notifications.router"
 import { NotificationsService } from "../notifications/notifications.service"
 import { PatientsRouter } from "../patients/patients.router"
 import { PatientsService } from "../patients/patients.service"
+import { PushRouter } from "../push/push.router"
+import { PushService } from "../push/push.service"
+import { RecommendationsRouter } from "../recommendations/recommendations.router"
+import { RecommendationsService } from "../recommendations/recommendations.service"
 import { RecordsRouter } from "../records/records.router"
 import { RecordsService } from "../records/records.service"
 import { ReviewsRouter } from "../reviews/reviews.router"
 import { ReviewsService } from "../reviews/reviews.service"
+import { SecurityAlertsRouter } from "../security-alerts/security-alerts.router"
+import { SecurityAlertsService } from "../security-alerts/security-alerts.service"
+import { UsersRouter } from "../users/users.router"
+import { UsersService } from "../users/users.service"
 import type { BaseTrpcContext } from "./context.types"
 import { TrpcModule } from "./trpc.module"
 
@@ -89,6 +105,14 @@ describe("tRPC AppRouter wiring", () => {
         NotificationsRouter,
         PatientsRouter,
         ReviewsRouter,
+        AdminRouter,
+        AuditLogsRouter,
+        ChatRouter,
+        ConsentRouter,
+        PushRouter,
+        RecommendationsRouter,
+        SecurityAlertsRouter,
+        UsersRouter,
         {
           provide: DoctorsService,
           useValue: {
@@ -127,6 +151,14 @@ describe("tRPC AppRouter wiring", () => {
             updateProfile: jest.fn(),
           },
         },
+        { provide: AdminService, useValue: {} },
+        { provide: AuditLogsService, useValue: {} },
+        { provide: ChatService, useValue: {} },
+        { provide: ConsentService, useValue: {} },
+        { provide: PushService, useValue: {} },
+        { provide: RecommendationsService, useValue: {} },
+        { provide: SecurityAlertsService, useValue: {} },
+        { provide: UsersService, useValue: {} },
       ],
     }).compile()
 
@@ -153,22 +185,30 @@ describe("tRPC AppRouter wiring", () => {
     return Object.keys(record[routerName]).sort()
   }
 
-  it("registers all eight feature routers", () => {
+  it("registers every feature router", () => {
     expect(routerNames()).toEqual(
       [
+        "admin",
         "appointments",
+        "auditLogs",
         "availability",
+        "chat",
+        "consent",
         "doctors",
         "documents",
         "notifications",
         "patients",
+        "push",
         "records",
+        "recommendations",
         "reviews",
+        "securityAlerts",
+        "users",
       ].sort(),
     )
   })
 
-  it("registers the full procedure set per router (40 total)", () => {
+  it("registers the full procedure set per router", () => {
     expect(procedureNames("doctors")).toEqual(
       ["byId", "list", "myProfile", "register", "updateMyProfile"].sort(),
     )
@@ -206,7 +246,57 @@ describe("tRPC AppRouter wiring", () => {
         "myRecords",
       ].sort(),
     )
-    expect(procedureNames("documents")).toEqual(["byAppointment"])
+    expect(procedureNames("documents")).toEqual(
+      ["byAppointment", "mine"].sort(),
+    )
+    expect(procedureNames("admin")).toEqual(
+      [
+        "approveDoctor",
+        "banUser",
+        "dashboard",
+        "getUser",
+        "listAllDoctors",
+        "listUsers",
+        "rejectDoctor",
+        "reports",
+        "setRole",
+        "unbanUser",
+        "unverifyDoctor",
+        "updateUser",
+        "verifyDoctor",
+      ].sort(),
+    )
+    expect(procedureNames("auditLogs")).toEqual(["list"])
+    expect(procedureNames("chat")).toEqual(
+      [
+        "conversations",
+        "conversation",
+        "contacts",
+        "markAsRead",
+        "send",
+        "unreadCount",
+      ].sort(),
+    )
+    expect(procedureNames("consent")).toEqual(["list", "record"].sort())
+    expect(procedureNames("push")).toEqual(
+      ["subscribe", "unsubscribe", "vapidPublicKey"].sort(),
+    )
+    expect(procedureNames("recommendations")).toEqual(
+      ["checkSymptoms", "recommend"].sort(),
+    )
+    expect(procedureNames("securityAlerts")).toEqual(
+      ["list", "markAllRead"].sort(),
+    )
+    expect(procedureNames("users")).toEqual(
+      [
+        "deleteAccount",
+        "me",
+        "revokeOtherSessions",
+        "revokeSession",
+        "sessions",
+        "updateMe",
+      ].sort(),
+    )
     expect(procedureNames("patients")).toEqual(["me", "updateMe"].sort())
     expect(procedureNames("notifications")).toEqual(
       [

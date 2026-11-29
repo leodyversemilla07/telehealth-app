@@ -731,6 +731,10 @@ PATCH /api/appointments/:id/reschedule # Reschedule appointment (Patient)
 GET /api/appointments/upcoming         # Upcoming appointments
 GET /api/appointments/history          # Past appointments
 
+# Medical Documents — tRPC: documents.byAppointment, documents.mine
+# The multipart upload and the binary download stay on REST:
+# POST /api/documents, GET /api/documents/:id/file
+
 # Medical Records & Prescriptions
 GET /api/records/consultations         # My consultations list
 GET /api/records/consultations/:id     # Single consultation detail
@@ -738,11 +742,11 @@ POST /api/records/consultations        # Create consultation notes (Doctor)
 POST /api/records/consultations/:id/prescriptions  # Add prescription (Doctor)
 GET /api/records/prescriptions         # My prescriptions (Patient)
 
-# Video Consultation (LiveKit)
-POST /api/video/rooms                  # Create video room
-POST /api/video/rooms/:roomName/join   # Get token to join room
-PATCH /api/video/rooms/:roomName/end   # End consultation
-GET /api/video/rooms/:roomName         # Get room metadata
+# Video Consultation (LiveKit) — REST: the LiveKit token minting stays on
+# REST because it is a third-party streaming integration, not a JSON domain
+# procedure.
+POST /api/video/join                   # Get token to join the appointment room
+POST /api/video/end                    # End consultation
 
 # Notifications (Socket.IO + tRPC notifications router)
 GET /api/notifications                 # List notifications
@@ -750,11 +754,9 @@ GET /api/notifications/unread-count    # Unread count
 PATCH /api/notifications/:id/read      # Mark as read
 PATCH /api/notifications/read-all      # Mark all as read
 
-# Chat
-GET /api/chat/conversations            # List conversations
-GET /api/chat/messages/:userId         # Get messages with user
-POST /api/chat/messages                # Send message
-POST /api/chat/messages/:userId/read   # Mark messages as read
+# Chat — tRPC: chat.conversations, chat.conversation, chat.contacts,
+# chat.unreadCount, chat.send, chat.markAsRead
+# Real-time delivery runs over Socket.IO (/socket.io).
 
 # Patient Profile
 POST /api/patients/profile             # Create/update patient profile

@@ -27,4 +27,11 @@ export class DocumentsRouter {
       appointmentId,
     )
   }
+
+  /** Every document the signed-in patient uploaded. */
+  @Query()
+  @UseMiddlewares(AuthMiddleware)
+  async mine(@Ctx() ctx: AuthedTrpcContext) {
+    return this.documents.listForUser(ctx.user.id, ctx.user.role as UserRole)
+  }
 }

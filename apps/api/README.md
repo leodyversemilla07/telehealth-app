@@ -165,20 +165,20 @@ CI fails when the generated contract drifts from the routers.
 
 ### REST — `/api/*`
 
-| Module          | Endpoints                                                                                                                                                                           |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auth            | `/api/auth/*` — Better Auth sign-up, sign-in, verification, password reset, 2FA, session, OAuth                                                                                     |
-| Users           | `POST /api/users/me/avatar` (multipart upload), `GET /api/users/public`                                                                                                             |
-| Video           | `POST /api/video/join`, `POST /api/video/end`                                                                                                                                       |
-| Chat            | `POST /api/chat/send`, `GET /api/chat/conversations`, `GET /api/chat/conversation/:userId`, `POST /api/chat/read/:senderId`, `GET /api/chat/unread-count`, `GET /api/chat/contacts` |
-| Documents       | `POST /api/documents`, `GET /api/documents/appointment/:appointmentId`, `GET /api/documents/patient/me`, `GET /api/documents/:id/file`                                              |
-| Recommendations | tRPC `recommendations.*`                                                                                                                                                            |
-| Consent         | tRPC `consent.*`                                                                                                                                                                    |
-| Push            | tRPC `push.*`                                                                                                                                                                       |
-| Security alerts | tRPC `securityAlerts.*`                                                                                                                                                             |
-| Audit logs      | tRPC `auditLogs.list`                                                                                                                                                               |
-| Admin           | tRPC `admin.*` — dashboard, reports, user list/edit, ban/unban, role changes, doctor approval, rejection, verification                                                              |
-| Health          | `GET /` and `GET /api` — uptime, version, and database latency                                                                                                                      |
+| Module          | Endpoints                                                                                                              |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Auth            | `/api/auth/*` — Better Auth sign-up, sign-in, verification, password reset, 2FA, session, OAuth                        |
+| Users           | `POST /api/users/me/avatar` (multipart upload), `GET /api/users/public`                                                |
+| Video           | `POST /api/video/join`, `POST /api/video/end`                                                                          |
+| Chat            | tRPC `chat.*` (real-time delivery still runs over Socket.IO)                                                           |
+| Documents       | `POST /api/documents` (multipart upload), `GET /api/documents/:id/file` (binary download)                              |
+| Recommendations | tRPC `recommendations.*`                                                                                               |
+| Consent         | tRPC `consent.*`                                                                                                       |
+| Push            | tRPC `push.*`                                                                                                          |
+| Security alerts | tRPC `securityAlerts.*`                                                                                                |
+| Audit logs      | tRPC `auditLogs.list`                                                                                                  |
+| Admin           | tRPC `admin.*` — dashboard, reports, user list/edit, ban/unban, role changes, doctor approval, rejection, verification |
+| Health          | `GET /` and `GET /api` — uptime, version, and database latency                                                         |
 
 Deleting an account deactivates the user and removes direct identifiers from
 the account and profile. Authentication, 2FA, push-subscription, notification,

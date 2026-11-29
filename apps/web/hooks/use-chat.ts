@@ -1,56 +1,35 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { apiClient } from "@/lib/api-client"
+import { useTRPC } from "@/lib/trpc/client"
+import type { RouterOutputs } from "@/lib/trpc/types"
 
-export interface ChatMessage {
-  id: string
-  senderId: string
-  receiverId: string
-  content: string
-  isRead: boolean
-  createdAt: string
-  sender: {
-    id: string
-    name: string | null
-    email: string
-    image: string | null
-  }
-}
+/**
+ * Chat hooks.
+ *
+ * The chat surface moved from REST (`/chat/*`) to the tRPC chat router.
+ * Real-time delivery still runs over Socket.IO — these procedures seed and
+ * refresh the conversations.
+ */
 
-export interface Conversation {
-  otherUser: {
-    id: string
-    name: string | null
-    email: string
-    image: string | null
-  }
-  lastMessage: ChatMessage | null
-  unreadCount: number
-}
-
-export const chatKeys = {
-  all: ["chat"] as const,
-  conversations: () => [...chatKeys.all, "conversations"] as const,
-  conversation: (userId: string) =>
-    [...chatKeys.all, "conversation", userId] as const,
-  contacts: () => [...chatKeys.all, "contacts"] as const,
-  unreadCount: () => [...chatKeys.all, "unread-count"] as const,
-}
+export type ChatMessage = RouterOutputs["chat"]["conversation"][number]
+export type Conversation = RouterOutputs["chat"]["conversations"][number]
+export type Contact = RouterOutputs["chat"]["contacts"][number]
 
 export function useConversations() {
+  const trpc = useTRPC()
   return useQuery({
-    queryKey: chatKeys.conversations(),
-    queryFn: () => apiClient.get<Conversation[]>("/chat/conversations"),
+    ...trpc.chat.conversations.queryOptions(),
   })
 }
 
 export function useChatMessages(otherUserId: string) {
+  const trpc = useTRPC()
   return useQuery({
-    queryKey: chatKeys.conversation(otherUserId),
-    queryFn: () =>
-      apiClient.get<ChatMessage[]>(`/chat/conversation/${otherUserId}`),
-    enabled: !!otherUserId,
+    ...trpc.chat.conversation.queryOptions(
+      { otherUserId },
+      { enabled: !!otherUserId },
+    ),
     // Socket.io handles real-time delivery; this is a fallback for edge cases
     refetchInterval: 30_000,
     staleTime: 10_000,
@@ -58,46 +37,54 @@ export function useChatMessages(otherUserId: string) {
 }
 
 export function useSendMessage() {
+  const trpc = useTRPC()
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (data: {
-      receiverId: string
-      content: string
-      appointmentId?: string
-    }) => apiClient.post<ChatMessage, typeof data>("/chat/send", data),
+    ...trpc.chat.send.mutationOptions(),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({
-        queryKey: chatKeys.conversation(variables.receiverId),
+        queryKey: trpc.chat.conversation.queryKey({
+          otherUserId: variables.receiverId,
+        }),
       })
-      queryClient.invalidateQueries({ queryKey: chatKeys.conversations() })
-      queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() })
+      queryClient.invalidateQueries({
+        queryKey: trpc.chat.conversations.queryKey(),
+      })
+      queryClient.invalidateQueries({
+        queryKey: trpc.chat.unreadCount.queryKey(),
+      })
     },
   })
 }
 
 export function useMarkAsRead() {
+  const trpc = useTRPC()
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (senderId: string) => apiClient.post(`/chat/read/${senderId}`),
+    ...trpc.chat.markAsRead.mutationOptions(),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: chatKeys.conversations() })
-      queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() })
+      queryClient.invalidateQueries({
+        queryKey: trpc.chat.conversations.queryKey(),
+      })
+      queryClient.invalidateQueries({
+        queryKey: trpc.chat.unreadCount.queryKey(),
+      })
     },
   })
 }
 
-export interface Contact {
-  id: string
-  name: string | null
-  email: string
-  image: string | null
+export function useContacts() {
+  const trpc = useTRPC()
+  return useQuery({
+    ...trpc.chat.contacts.queryOptions(),
+  })
 }
 
-export function useContacts() {
+export function useUnreadCount() {
+  const trpc = useTRPC()
   return useQuery({
-    queryKey: chatKeys.contacts(),
-    queryFn: () => apiClient.get<Contact[]>("/chat/contacts"),
+    ...trpc.chat.unreadCount.queryOptions(),
   })
 }

@@ -120,7 +120,7 @@ export function ChatPage({
   const markAsRead = useMarkAsRead()
 
   const selectedConversation = conversations.find(
-    (c) => c.otherUser.id === selectedUserId,
+    (c) => c.otherUser?.id === selectedUserId,
   )
   const selectedContact = contacts.find((c) => c.id === selectedUserId)
 
@@ -133,7 +133,7 @@ export function ChatPage({
 
   useEffect(() => {
     if (selectedUserId) {
-      markAsRead.mutate(selectedUserId)
+      markAsRead.mutate({ senderId: selectedUserId })
     }
   }, [selectedUserId, markAsRead.mutate])
 
@@ -150,6 +150,9 @@ export function ChatPage({
   }
 
   const filteredConversations = conversations.filter((c) => {
+    // A conversation partner whose account was removed has no profile —
+    // the API returns `otherUser: null` for it.
+    if (!c.otherUser) return false
     const term = searchQuery.toLowerCase()
     return (
       c.otherUser.name?.toLowerCase().includes(term) ||
@@ -169,26 +172,25 @@ export function ChatPage({
   const otherRoleLabel = userRole === "PATIENT" ? "Doctor" : "Patient"
 
   function renderConversationItem(conv: (typeof conversations)[number]) {
-    const isSelected = selectedUserId === conv.otherUser.id
+    if (!conv.otherUser) return null
+    const otherUser = conv.otherUser
+    const isSelected = selectedUserId === otherUser.id
     return (
       <Button
         variant="ghost"
         type="button"
-        key={conv.otherUser.id}
-        onClick={() => setSelectedUserId(conv.otherUser.id)}
+        key={otherUser.id}
+        onClick={() => setSelectedUserId(otherUser.id)}
         className={`h-auto w-full justify-start rounded-none border-b border-border/10 p-3 text-left transition-colors ${
           isSelected ? "bg-primary/5 hover:bg-primary/10" : "hover:bg-muted/30"
         }`}
       >
         <div className="flex items-center gap-3 w-full">
-          <AvatarInitials
-            name={conv.otherUser.name}
-            email={conv.otherUser.email}
-          />
+          <AvatarInitials name={otherUser.name} email={otherUser.email} />
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium text-foreground truncate">
-                {conv.otherUser.name || conv.otherUser.email}
+                {otherUser.name || otherUser.email}
               </span>
               {conv.unreadCount > 0 && (
                 <span className="h-5 min-w-[20px] rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center px-1 shrink-0">

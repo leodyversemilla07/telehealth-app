@@ -3,8 +3,8 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef } from "react"
 import { type Socket, io as socketIO } from "socket.io-client"
-import { chatKeys } from "@/hooks/use-chat"
 import { createLogger } from "@/lib/logger"
+import { useTRPC } from "@/lib/trpc/client"
 
 const log = createLogger("ChatSocket")
 
@@ -21,17 +21,22 @@ const log = createLogger("ChatSocket")
  */
 export function useChatSocket(userId: string | undefined, enabled = true) {
   const queryClient = useQueryClient()
+  const trpc = useTRPC()
   const socketRef = useRef<Socket | null>(null)
 
   const invalidateConversation = useCallback(
     (otherUserId: string) => {
       queryClient.invalidateQueries({
-        queryKey: chatKeys.conversation(otherUserId),
+        queryKey: trpc.chat.conversation.queryKey({ otherUserId }),
       })
-      queryClient.invalidateQueries({ queryKey: chatKeys.conversations() })
-      queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount() })
+      queryClient.invalidateQueries({
+        queryKey: trpc.chat.conversations.queryKey(),
+      })
+      queryClient.invalidateQueries({
+        queryKey: trpc.chat.unreadCount.queryKey(),
+      })
     },
-    [queryClient],
+    [queryClient, trpc],
   )
 
   useEffect(() => {

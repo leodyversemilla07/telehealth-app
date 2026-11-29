@@ -62,29 +62,9 @@ export class DocumentsController {
     )
   }
 
-  @Get("appointment/:appointmentId")
-  @ApiOperation({ summary: "List documents for an appointment" })
-  @ApiOkResponse({ description: "Documents for the appointment" })
-  async listForAppointment(
-    @Session() session: UserSession,
-    @Param("appointmentId") appointmentId: string,
-  ) {
-    return this.documentsService.listForAppointment(
-      session.user.id,
-      session.user.role as UserRole,
-      appointmentId,
-    )
-  }
-
-  @Get("patient/me")
-  @ApiOperation({ summary: "List the signed-in patient's documents" })
-  @ApiOkResponse({ description: "The patient's documents" })
-  async listMine(@Session() session: UserSession) {
-    return this.documentsService.listForUser(
-      session.user.id,
-      session.user.role as UserRole,
-    )
-  }
+  // The list procedures moved to the tRPC documents router
+  // (`documents.byAppointment`, `documents.mine`); only the multipart
+  // upload and the binary download stay on REST.
 
   @Get(":id/file")
   @ApiOperation({ summary: "Stream a document's bytes (authorized only)" })

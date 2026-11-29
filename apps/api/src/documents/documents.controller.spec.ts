@@ -2,6 +2,10 @@ import type { Response } from "express"
 import { DocumentsController } from "./documents.controller"
 import { DocumentsService } from "./documents.service"
 
+/**
+ * The list procedures moved to the tRPC documents router; the REST
+ * controller keeps the multipart upload and the binary download.
+ */
 describe("DocumentsController", () => {
   let controller: DocumentsController
   let service: {
@@ -42,20 +46,6 @@ describe("DocumentsController", () => {
       { appointmentId: "apt-1" },
       file,
     )
-  })
-
-  it("listForAppointment delegates with the appointment id", async () => {
-    await controller.listForAppointment(session as never, "apt-1")
-    expect(service.listForAppointment).toHaveBeenCalledWith(
-      "user-1",
-      "PATIENT",
-      "apt-1",
-    )
-  })
-
-  it("listMine delegates for the signed-in user", async () => {
-    await controller.listMine(session as never)
-    expect(service.listForUser).toHaveBeenCalledWith("user-1", "PATIENT")
   })
 
   it("streamFile writes the document headers and bytes", async () => {
