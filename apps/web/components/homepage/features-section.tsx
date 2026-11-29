@@ -91,7 +91,7 @@ export function FeaturesSection() {
               >
                 <div>
                   <div className="flex items-center justify-between mb-5">
-                    <span className="font-mono text-2xl font-bold text-primary/80">
+                    <span className="font-mono text-2xl font-bold text-primary">
                       {item.step}
                     </span>
                     <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">

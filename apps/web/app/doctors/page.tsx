@@ -333,7 +333,7 @@ export default function DoctorsDirectoryPage() {
 
           {!isDoctorsLoading && filteredDoctors.length === 0 && (
             <div className="mt-12 rounded-2xl border border-border/70 bg-card p-12 text-center">
-              <UserCheck className="mx-auto size-12 text-muted-foreground/40" />
+              <UserCheck className="mx-auto size-12 text-muted-foreground" />
               <h3 className="mt-4 font-display text-lg font-bold text-foreground">
                 No doctors found
               </h3>

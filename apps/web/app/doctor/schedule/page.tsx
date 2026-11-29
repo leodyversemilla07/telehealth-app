@@ -496,9 +496,7 @@ export default function DoctorSchedulePage() {
                             />
                           </div>
 
-                          <span className="mt-5 text-muted-foreground/60">
-                            —
-                          </span>
+                          <span className="mt-5 text-muted-foreground">—</span>
 
                           <div className="space-y-1">
                             <Label

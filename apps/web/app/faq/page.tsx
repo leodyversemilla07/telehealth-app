@@ -212,7 +212,7 @@ export default function FAQPage() {
 
             {filteredCategories.length === 0 && (
               <div className="rounded-2xl border border-border/70 bg-card p-12 text-center">
-                <HelpCircle className="mx-auto size-10 text-muted-foreground/40 mb-3" />
+                <HelpCircle className="mx-auto size-10 text-muted-foreground mb-3" />
                 <p className="text-sm font-semibold text-foreground">
                   No matching answers found for "{search}"
                 </p>

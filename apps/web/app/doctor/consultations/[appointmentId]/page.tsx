@@ -617,7 +617,10 @@ you attach. Private storage, accessible only to you and your patient."
                                   className="border border-border/20 bg-muted/5 rounded-xl p-4 flex flex-col justify-between space-y-3 relative overflow-hidden"
                                 >
                                   {/* R symbol signature watermark */}
-                                  <span className="absolute -right-3 -bottom-4 text-6xl font-bold text-muted-foreground/5 pointer-events-none select-none italic font-serif">
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute -right-3 -bottom-4 text-6xl font-bold text-muted-foreground/5 pointer-events-none select-none italic font-serif"
+                                  >
                                     ℞
                                   </span>
 

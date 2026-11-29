@@ -35,7 +35,7 @@ function SlotSkeleton() {
 function EmptyState() {
   return (
     <div className="rounded-xl border border-border/25 bg-muted/30 p-4 text-center">
-      <Clock className="mx-auto mb-2 h-5 w-5 text-muted-foreground/50" />
+      <Clock className="mx-auto mb-2 h-5 w-5 text-muted-foreground" />
       <p className="text-xs font-medium text-muted-foreground leading-relaxed">
         No slots available on this date. The doctor may be unavailable or fully
         booked. Try another date.

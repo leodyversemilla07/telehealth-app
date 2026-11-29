@@ -149,7 +149,12 @@ export default function HowItWorksPage() {
                       <span className="font-mono text-xs font-bold uppercase tracking-wider text-primary">
                         Step {item.step} of 03
                       </span>
-                      <span className="text-muted-foreground/40">·</span>
+                      <span
+                        className="text-muted-foreground"
+                        aria-hidden="true"
+                      >
+                        ·
+                      </span>
                       <span className="text-xs font-medium text-muted-foreground">
                         {item.subtitle}
                       </span>

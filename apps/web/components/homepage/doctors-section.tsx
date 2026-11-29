@@ -47,7 +47,7 @@ function DoctorCard({
             className="object-cover transition duration-300 group-hover:scale-102"
           />
         ) : (
-          <div className="relative flex select-none flex-col items-center gap-3 text-muted-foreground/60">
+          <div className="relative flex select-none flex-col items-center gap-3 text-muted-foreground">
             <div className="flex size-16 items-center justify-center rounded-2xl bg-primary/10 font-display text-2xl font-bold text-primary">
               {name.replace("Dr. ", "").charAt(0)}
             </div>

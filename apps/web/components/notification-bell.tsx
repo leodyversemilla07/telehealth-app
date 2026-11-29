@@ -158,7 +158,7 @@ export function NotificationBell() {
                       {notification.body}
                     </p>
                   )}
-                  <p className="text-xs text-muted-foreground/70 mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     {toDate(notification, "createdAt").toLocaleString()}
                   </p>
                 </div>

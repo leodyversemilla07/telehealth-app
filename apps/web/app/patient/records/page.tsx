@@ -224,7 +224,7 @@ export default function PatientRecordsPage() {
                               {rx.duration}
                             </p>
                             {rx.instructions && (
-                              <p className="text-muted-foreground/70 italic">
+                              <p className="text-muted-foreground italic">
                                 {rx.instructions}
                               </p>
                             )}

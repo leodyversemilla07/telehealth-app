@@ -399,7 +399,7 @@ export default function BookAppointmentPage() {
 
       {/* Directory listings grid */}
       <div className="space-y-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground/80 flex items-center justify-between">
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
           <span>Available Specialists</span>
           <span className="text-xs text-muted-foreground font-normal">
             Doctors:{" "}

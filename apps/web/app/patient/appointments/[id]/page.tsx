@@ -886,7 +886,7 @@ export default function AppointmentDetailPage() {
                           className={`h-8 w-8 ${
                             star <= reviewRating
                               ? "text-warning fill-warning"
-                              : "text-muted-foreground hover:text-warning/60"
+                              : "text-muted-foreground hover:text-warning"
                           }`}
                         />
                       </Button>

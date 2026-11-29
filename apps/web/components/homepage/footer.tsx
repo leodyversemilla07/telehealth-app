@@ -89,7 +89,7 @@ export function Footer({
                 <span>PRC-Verified Licensed Physicians</span>
               </div>
               <div className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                <Clock className="size-4 text-muted-foreground/70" />
+                <Clock className="size-4 text-muted-foreground" />
                 <span>24/7 Virtual Care & Scheduling</span>
               </div>
             </div>

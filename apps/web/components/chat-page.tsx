@@ -252,7 +252,7 @@ export function ChatPage({
           <p className="leading-relaxed">{msg.content}</p>
           <p
             className={`text-[10px] mt-1.5 ${
-              isMine ? "text-primary-foreground/60" : "text-muted-foreground/70"
+              isMine ? "text-primary-foreground/90" : "text-muted-foreground"
             }`}
           >
             {toDate(msg, "createdAt").toLocaleTimeString([], {

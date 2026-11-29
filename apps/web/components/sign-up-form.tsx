@@ -393,9 +393,7 @@ export function SignUpForm({
                 htmlFor="consent"
                 className={cn(
                   "text-sm leading-relaxed",
-                  isPending
-                    ? "text-muted-foreground/50"
-                    : "text-muted-foreground",
+                  isPending ? "text-muted-foreground" : "text-muted-foreground",
                 )}
               >
                 I have read and agree to the{" "}
