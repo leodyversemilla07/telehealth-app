@@ -158,7 +158,11 @@ export default function HowItWorksPage() {
                       {item.percent}%
                     </span>
                   </div>
-                  <Progress value={item.percent} className="h-1 rounded-full" />
+                  <Progress
+                    value={item.percent}
+                    aria-label={`Step ${item.step} progress`}
+                    className="h-1 rounded-full"
+                  />
 
                   <div className="flex flex-col sm:flex-row sm:items-start gap-6 pt-2">
                     <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">

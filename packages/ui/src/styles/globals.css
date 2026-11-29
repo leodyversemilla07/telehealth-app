@@ -68,20 +68,25 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
 
-  /* Primary - Telehealth Teal/Blue brand color */
-  --primary: oklch(0.55 0.12 210);
+  /* Primary - Telehealth Teal/Blue brand color.
+     Lightness is capped so the teal clears WCAG AA (4.5:1) as text on the
+     page background, on the 8%/10% primary tints used by badges, and as a
+     button background behind primary-foreground text. */
+  --primary: oklch(0.49 0.12 210);
   --primary-foreground: oklch(0.985 0 0);
 
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.52 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  /* Darker than the stock red so the destructive alert title and its
+     90%-opacity body copy clear 4.5:1 on the tinted alert background. */
+  --destructive: oklch(0.53 0.22 27);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.55 0.12 210);
+  --ring: oklch(0.49 0.12 210);
 
   /* Semantic status tokens */
   --warning: oklch(0.75 0.15 85);
@@ -92,7 +97,7 @@
   --info-foreground: oklch(0.15 0.03 230);
 
   /* Chart palette - telehealth themed */
-  --chart-1: oklch(0.55 0.12 210); /* brand blue */
+  --chart-1: oklch(0.49 0.12 210); /* brand blue */
   --chart-2: oklch(0.65 0.15 145); /* success green */
   --chart-3: oklch(0.65 0.15 230); /* info blue */
   --chart-4: oklch(0.75 0.15 85); /* warning amber */
@@ -100,12 +105,12 @@
 
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.55 0.12 210);
+  --sidebar-primary: oklch(0.49 0.12 210);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.55 0.12 210);
+  --sidebar-ring: oklch(0.49 0.12 210);
 }
 
 .dark {

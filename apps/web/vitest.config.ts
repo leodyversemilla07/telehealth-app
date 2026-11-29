@@ -9,7 +9,10 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./test/setup.ts"],
     include: ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
-    exclude: ["e2e/**", "node_modules/**"],
+    // The axe suite runs separately (vitest.a11y.config.ts): it renders
+    // pages to scan them for WCAG violations, which would otherwise pull
+    // whole route files into the unit-coverage denominator.
+    exclude: ["e2e/**", "node_modules/**", "test/a11y.test.tsx"],
     // Page renders (e.g. book-appointment) import large component trees;
     // give parallel workers headroom so 1s testing-library waits don't trip.
     testTimeout: 30_000,
