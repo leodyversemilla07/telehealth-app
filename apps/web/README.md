@@ -42,7 +42,7 @@ The app talks to the NestJS API through same-origin `/api/*` rewrites by default
 - Chat with doctors in real time, with unread counts
 - View consultation history, clinical notes, and prescriptions
 - Receive in-app, web push, and email notifications
-- Manage profile, health details, privacy consent, sessions, and 2FA
+- Manage profile, health details, privacy consent (including the consent-history export), sessions, and 2FA
 - Review security alerts and enable TOTP two-factor authentication
 
 ### For doctors

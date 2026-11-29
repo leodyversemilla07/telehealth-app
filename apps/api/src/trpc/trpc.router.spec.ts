@@ -126,7 +126,14 @@ describe("tRPC AppRouter wiring", () => {
             updateProfile: jest.fn(),
           },
         },
-        { provide: AppointmentsService, useValue: {} },
+        {
+          provide: AppointmentsService,
+          useValue: {
+            revokeConsultationConsent: jest
+              .fn()
+              .mockResolvedValue({ id: "apt-1", status: "CANCELLED" }),
+          },
+        },
         { provide: AvailabilityService, useValue: {} },
         {
           provide: RecordsService,
@@ -293,7 +300,9 @@ describe("tRPC AppRouter wiring", () => {
         "unreadCount",
       ].sort(),
     )
-    expect(procedureNames("consent")).toEqual(["list", "record"].sort())
+    expect(procedureNames("consent")).toEqual(
+      ["export", "list", "record", "revokeForAppointment"].sort(),
+    )
     expect(procedureNames("payments")).toEqual(
       [
         "byId",

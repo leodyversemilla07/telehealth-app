@@ -74,6 +74,40 @@ export function useRecordConsent() {
 }
 
 /**
+ * Withdraw the consultation data-sharing consent of an upcoming appointment.
+ *
+ * The consultation cannot take place without the consent, so the API
+ * cancels the appointment together with the revocation.
+ */
+export function useRevokeAppointmentConsent() {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    ...trpc.consent.revokeForAppointment.mutationOptions(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: trpc.consent.list.queryKey(),
+      })
+      queryClient.invalidateQueries({
+        queryKey: trpc.appointments.findMine.queryKey(),
+      })
+    },
+  })
+}
+
+/** The consent history as a downloadable file (JSON or CSV). */
+export function useConsentExport(format: "json" | "csv" = "json") {
+  const trpc = useTRPC()
+  return useQuery({
+    ...trpc.consent.export.queryOptions({ format }),
+    enabled: false,
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+/**
  * Get the latest status for each consent type from the logs.
  * Returns a map of consentType → granted boolean, defaulting to false.
  */

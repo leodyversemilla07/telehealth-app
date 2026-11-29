@@ -19,7 +19,9 @@
     "db:seed": "pnpm seed",
     "migrate": "pnpm --filter @telehealth/db exec prisma migrate deploy",
     "db:reset": "pnpm --filter @telehealth/db exec prisma migrate reset --force && pnpm seed",
-    "db:studio": "pnpm --filter @telehealth/db exec prisma studio"
+    "db:studio": "pnpm --filter @telehealth/db exec prisma studio",
+    "consent:notice:check": "node scripts/bump-consent-notice.mjs --check",
+    "consent:notice:bump": "node scripts/bump-consent-notice.mjs --bump"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { PrismaService } from "../prisma/prisma.service"
+import type { ConsentExportOutput } from "./consent.contracts"
 
 @Injectable()
 export class ConsentService {
@@ -84,4 +85,87 @@ export class ConsentService {
 
     return logs
   }
+
+  /**
+   * Export the user's consent history as a downloadable file.
+   *
+   * The export is generated server-side so every client gets the same
+   * format: JSON for machine use, CSV for spreadsheets and regulators.
+   */
+  async exportHistory(
+    userId: string,
+    format: "json" | "csv",
+  ): Promise<ConsentExportOutput> {
+    const logs = await this.getUserConsents(userId)
+    const generatedAt = new Date().toISOString()
+    const records = logs.map((log) => ({
+      id: log.id,
+      consentType: log.consentType,
+      granted: log.granted,
+      scope: log.appointmentId ? "appointment" : "account",
+      appointmentId: log.appointmentId ?? null,
+      noticeVersion: log.policyVersion ?? null,
+      recordedAt:
+        log.createdAt instanceof Date
+          ? log.createdAt.toISOString()
+          : String(log.createdAt),
+      ipAddress: log.ipAddress ?? null,
+    }))
+
+    const stamp = generatedAt.slice(0, 10)
+    if (format === "csv") {
+      return {
+        filename: `consent-history-${stamp}.csv`,
+        mimeType: "text/csv;charset=utf-8",
+        content: toCsv(records),
+        recordCount: records.length,
+        generatedAt,
+      }
+    }
+
+    return {
+      filename: `consent-history-${stamp}.json`,
+      mimeType: "application/json;charset=utf-8",
+      content: JSON.stringify(
+        {
+          generatedAt,
+          recordCount: records.length,
+          records,
+        },
+        null,
+        2,
+      ),
+      recordCount: records.length,
+      generatedAt,
+    }
+  }
+}
+
+/** CSV cell escaping (RFC 4180). */
+function csvCell(value: unknown): string {
+  if (value === null || value === undefined) return ""
+  const text = String(value)
+  if (/[",\n\r]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`
+  }
+  return text
+}
+
+/** Serialize the export records as CSV with a header row. */
+function toCsv(records: Array<Record<string, unknown>>): string {
+  const columns = [
+    "id",
+    "consentType",
+    "granted",
+    "scope",
+    "appointmentId",
+    "noticeVersion",
+    "recordedAt",
+    "ipAddress",
+  ]
+  const header = columns.join(",")
+  const rows = records.map((record) =>
+    columns.map((column) => csvCell(record[column])).join(","),
+  )
+  return [header, ...rows].join("\n")
 }

@@ -726,6 +726,120 @@ export class AppointmentsService {
   }
 
   /**
+   * Revoke the consultation data-sharing consent of an upcoming appointment.
+   *
+   * The consent authorizes ONE doctor to use the patient's information for
+   * ONE consultation. Withdrawing it before the consultation starts means
+   * the consultation can no longer happen, so the appointment is cancelled
+   * together with the revocation (one transaction) and its pending payment
+   * is closed.
+   *
+   * The cancellation window (F-APPT-05) does not apply here: the patient is
+   * not cancelling a booking, they are withdrawing the authorization that
+   * makes the booking possible.
+   */
+  async revokeConsultationConsent(
+    appointmentId: string,
+    patientId: string,
+    clientIp?: string | null,
+  ) {
+    const { revoked, grantedVersion } = await this.prisma.$transaction(
+      async (tx) => {
+        const appt = await tx.appointment.findUnique({
+          where: { id: appointmentId },
+        })
+        if (!appt) throw new NotFoundException("Appointment not found")
+        if (appt.patientId !== patientId) {
+          throw new ForbiddenException("Not your appointment")
+        }
+        if (
+          appt.status === "COMPLETED" ||
+          appt.status === "CANCELLED" ||
+          appt.status === "IN_PROGRESS"
+        ) {
+          throw new ConflictException(
+            "The consent for this appointment can no longer be revoked",
+          )
+        }
+        if (appt.startTime.getTime() <= Date.now()) {
+          throw new BadRequestException(
+            "The appointment has already started — its consent can no longer be revoked",
+          )
+        }
+
+        // The version the patient actually accepted (the notice may have been
+        // updated since the booking).
+        const granted = await tx.consentLog.findFirst({
+          where: {
+            userId: patientId,
+            appointmentId,
+            consentType: CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+            granted: true,
+          },
+          orderBy: { createdAt: "desc" },
+        })
+
+        await tx.consentLog.create({
+          data: {
+            userId: patientId,
+            consentType: CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+            granted: false,
+            appointmentId,
+            policyVersion:
+              granted?.policyVersion ??
+              CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+            ipAddress: clientIp ?? null,
+          },
+        })
+
+        const revoked = await tx.appointment.update({
+          where: { id: appointmentId },
+          data: { status: "CANCELLED" },
+          include: {
+            patient: PATIENT_INCLUDE,
+            doctor: DOCTOR_INCLUDE,
+          },
+        })
+
+        return { revoked, grantedVersion: granted?.policyVersion ?? null }
+      },
+    )
+
+    // A revoked consent must not leave a payable appointment behind.
+    try {
+      await this.payments.cancelPendingPayments(appointmentId)
+    } catch (err) {
+      this.logger.error("Failed to cancel pending payments:", err)
+    }
+
+    try {
+      await this.auditLogs.createLog(
+        patientId,
+        "Revoked consultation data sharing consent",
+        appointmentId,
+        grantedVersion
+          ? `Notice version: ${grantedVersion}; Appointment cancelled`
+          : "Appointment cancelled",
+      )
+    } catch (err) {
+      this.logger.error("Failed to create audit log:", err)
+    }
+
+    try {
+      await this.notifications.createNotification(
+        revoked.doctor.user.id,
+        "APPOINTMENT_CANCELLED",
+        "Appointment Cancelled by Patient",
+        `Patient ${revoked.patient.name ?? "Someone"} withdrew their data-sharing consent, so the appointment scheduled for ${formatPHTFull(revoked.startTime)} was cancelled.`,
+      )
+    } catch (err) {
+      this.logger.error("Failed to send consent revocation notification:", err)
+    }
+
+    return revoked
+  }
+
+  /**
    * Reschedule an appointment (patient).
    */
   async reschedule(

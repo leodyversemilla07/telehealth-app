@@ -23,7 +23,7 @@ import { auditLogListInput } from "../../audit-logs/audit-logs.contracts";
 import { setAvailabilityInput, createTimeOffInput, timeOffIdInput, availableSlotsInput } from "../../availability/availability.contracts";
 import { doctorIdInput, searchDoctorsInput, registerDoctorInput, updateDoctorProfileInput } from "../../doctors/doctors.contracts";
 import { conversationInput, sendMessageInput, markAsReadInput } from "../../chat/chat.contracts";
-import { recordConsentInput } from "../../consent/consent.contracts";
+import { recordConsentInput, consentExportInput, revokeAppointmentConsentInput } from "../../consent/consent.contracts";
 import { documentsByAppointmentInput } from "../../documents/documents.contracts";
 import { notificationListInput, notificationPreferencesInput, notificationIdInput } from "../../notifications/notifications.contracts";
 import { updatePatientProfileInput } from "../../patients/patients.contracts";
@@ -167,7 +167,13 @@ const appRouter = t.router({
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ConsentRouter["list"]>>),
     record: publicProcedure
       .input(recordConsentInput)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ConsentRouter["record"]>>)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ConsentRouter["record"]>>),
+    export: publicProcedure
+      .input(consentExportInput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ConsentRouter["export"]>>),
+    revokeForAppointment: publicProcedure
+      .input(revokeAppointmentConsentInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<ConsentRouter["revokeForAppointment"]>>)
     }),
   doctors: t.router({
     list: publicProcedure

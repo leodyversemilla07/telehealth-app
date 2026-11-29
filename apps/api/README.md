@@ -173,7 +173,7 @@ Routers live beside their domain as `*.router.ts`. Zod contracts in `*.contracts
 | `appointments`    | `create`, `findMine`, `findUpcoming`, `findHistory`, `findOne`, `updateStatus`, `cancel`, `reschedule`, `sendReminders` (admin)                                                      |
 | `auditLogs`       | `list`                                                                                                                                                                               |
 | `availability`    | `setAvailability`, `getMyAvailability`, `addTimeOff`, `getTimeOff`, `deleteTimeOff`, `getAvailableSlots`, `getSchedule`                                                              |
-| `consent`         | `list`, `record`                                                                                                                                                                     |
+| `consent`         | `list`, `record`, `export` (JSON/CSV download), `revokeForAppointment`                                                                                                               |
 | `doctors`         | `list`, `byId`, `register`, `myProfile`, `updateMyProfile`                                                                                                                           |
 | `documents`       | `byAppointment`                                                                                                                                                                      |
 | `notifications`   | `list`, `unreadCount`, `preferences`, `updatePreferences`, `markAllRead`, `markAsRead`                                                                                               |
@@ -316,6 +316,23 @@ notice version. The API rejects bookings without it
 `appointmentId` and `policyVersion` inside the same transaction as the
 appointment. The account-wide `data_sharing` preference is never reused for
 this purpose.
+
+A patient can withdraw the consent of an upcoming appointment
+(`consent.revokeForAppointment`): the revocation is stored as a
+`granted = false` consent log against the same appointment and notice
+version, and the appointment is cancelled in the same transaction (the
+consultation cannot take place without the consent). Its pending payment is
+closed as well. `consent.export` renders the patient's own consent history as
+a JSON or CSV file.
+
+The notice version lives in `packages/shared/src/constants/consent.ts`. Bump
+it whenever the notice text or the authorized scope changes — older clients
+must not silently reuse a stale consent:
+
+```bash
+pnpm consent:notice:check              # report stale references
+pnpm consent:notice:bump --bump minor  # bump the version everywhere
+```
 
 ## Environment variables
 

@@ -31,6 +31,7 @@ import { toast } from "@workspace/ui/components/toast"
 import {
   AlertTriangle,
   ClipboardList,
+  Download,
   FileText,
   History,
   ShieldCheck,
@@ -43,6 +44,7 @@ import type { ConsentType } from "@/hooks/use-consent"
 import {
   CONSENT_HISTORY_LABELS,
   CONSENT_TYPES,
+  useConsentExport,
   useConsentLogs,
   useConsentStatus,
   useRecordConsent,
@@ -54,7 +56,10 @@ export default function PrivacyConsentPage() {
   const { data: logs = [], isPending } = useConsentLogs()
   const consentStatus = useConsentStatus()
   const recordConsent = useRecordConsent()
+  const exportJson = useConsentExport("json")
+  const exportCsv = useConsentExport("csv")
   const [pendingChanges, setPendingChanges] = useState<Set<string>>(new Set())
+  const [exporting, setExporting] = useState<"json" | "csv" | null>(null)
 
   const router = useRouter()
   const deleteAccount = useDeleteAccount()
@@ -118,6 +123,43 @@ export default function PrivacyConsentPage() {
         },
       },
     )
+  }
+
+  /**
+   * Download the consent history.
+   *
+   * The API renders the file (JSON or CSV); the browser only saves it.
+   */
+  const handleExport = async (format: "json" | "csv") => {
+    setExporting(format)
+    try {
+      const query = format === "csv" ? exportCsv : exportJson
+      const result = await query.refetch()
+      const file = result.data
+      if (!file) {
+        throw new Error("The export could not be generated.")
+      }
+      const blob = new Blob([file.content], { type: file.mimeType })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = file.filename
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      toast.add({
+        title: `Consent history exported (${file.recordCount} record(s)).`,
+        type: "success",
+      })
+    } catch (err) {
+      toast.add({
+        title: err instanceof Error ? err.message : "The export failed.",
+        type: "error",
+      })
+    } finally {
+      setExporting(null)
+    }
   }
 
   const formatDate = (date: Date | string) => {
@@ -192,10 +234,42 @@ export default function PrivacyConsentPage() {
 
         {/* Consent History */}
         <div className="space-y-4">
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-            <History className="h-4 w-4" />
-            Consent History
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+              <History className="h-4 w-4" />
+              Consent History
+            </h3>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-xs h-8"
+                disabled={exporting !== null}
+                onClick={() => handleExport("json")}
+              >
+                {exporting === "json" ? (
+                  <Spinner className="mr-1.5 h-3.5 w-3.5" />
+                ) : (
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Export JSON
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-xs h-8"
+                disabled={exporting !== null}
+                onClick={() => handleExport("csv")}
+              >
+                {exporting === "csv" ? (
+                  <Spinner className="mr-1.5 h-3.5 w-3.5" />
+                ) : (
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Export CSV
+              </Button>
+            </div>
+          </div>
 
           {isPending ? (
             <div className="flex justify-center py-8">

@@ -36,6 +36,7 @@ import {
   MapPin,
   Phone,
   RefreshCw,
+  ShieldOff,
   Star,
   Trash2,
   User,
@@ -55,6 +56,7 @@ import {
   useCancelAppointment,
   useRescheduleAppointment,
 } from "@/hooks/use-appointments"
+import { useRevokeAppointmentConsent } from "@/hooks/use-consent"
 import { useAppointmentConsultation } from "@/hooks/use-records"
 import { useCheckReview, useCreateReview } from "@/hooks/use-reviews"
 import { useJoinRoom } from "@/hooks/use-video"
@@ -119,6 +121,9 @@ export default function AppointmentDetailPage() {
   // Cancel confirmation dialog state
   const [showCancelDialog, setShowCancelDialog] = useState(false)
 
+  // Consent revocation dialog state
+  const [showRevokeDialog, setShowRevokeDialog] = useState(false)
+
   // 1. Fetch appointment details (react-query)
   const { data: appt, isPending, error, refetch } = useAppointment(id)
 
@@ -135,6 +140,9 @@ export default function AppointmentDetailPage() {
 
   // 3. Cancel mutation
   const cancelMutation = useCancelAppointment()
+
+  // 3b. Withdraw the consultation data-sharing consent
+  const revokeConsentMutation = useRevokeAppointmentConsent()
 
   // 4. Reschedule mutation
   const rescheduleMutation = useRescheduleAppointment()
@@ -213,6 +221,38 @@ export default function AppointmentDetailPage() {
             ...{
               id: "cancel-appt",
             },
+          })
+        },
+      },
+    )
+  }
+
+  // Handle the withdrawal of the consultation data-sharing consent
+  const handleRevokeConsent = () => {
+    setShowRevokeDialog(false)
+    toast.add({
+      title: "Withdrawing your consent...",
+      type: "loading",
+      ...{ id: "revoke-consent" },
+    })
+
+    revokeConsentMutation.mutate(
+      { appointmentId: id },
+      {
+        onSuccess: () => {
+          toast.add({
+            title:
+              "Consent withdrawn — the appointment was cancelled and the doctor notified.",
+            type: "success",
+            ...{ id: "revoke-consent" },
+          })
+          refetch()
+        },
+        onError: (err) => {
+          toast.add({
+            title: err.message || "Failed to withdraw the consent",
+            type: "error",
+            ...{ id: "revoke-consent" },
           })
         },
       },
@@ -633,6 +673,16 @@ export default function AppointmentDetailPage() {
                       <CalendarClock className="h-4 w-4 mr-1.5" />
                       Reschedule
                     </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-xs h-9 border-border/60"
+                      disabled={revokeConsentMutation.isPending}
+                      onClick={() => setShowRevokeDialog(true)}
+                    >
+                      <ShieldOff className="h-4 w-4 mr-1.5" />
+                      Withdraw consent
+                    </Button>
                   </>
                 )}
 
@@ -761,6 +811,43 @@ export default function AppointmentDetailPage() {
                 disabled={cancelMutation.isPending}
               >
                 {cancelMutation.isPending ? "Cancelling..." : "Yes, Cancel"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Consent revocation dialog */}
+        <Dialog open={showRevokeDialog} onOpenChange={setShowRevokeDialog}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Withdraw data-sharing consent</DialogTitle>
+              <DialogDescription>
+                You gave explicit consent to share your patient profile, weight,
+                height, allergies, medical history, reason for this visit and
+                symptoms with <strong>{appt.doctor?.user?.name}</strong> for
+                this consultation. Withdrawing it ends the consultation: the
+                appointment will be cancelled, the doctor will be notified and
+                the appointment will no longer be payable.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowRevokeDialog(false)}
+                disabled={revokeConsentMutation.isPending}
+              >
+                Keep Consent
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={handleRevokeConsent}
+                disabled={revokeConsentMutation.isPending}
+              >
+                {revokeConsentMutation.isPending
+                  ? "Withdrawing..."
+                  : "Withdraw Consent"}
               </Button>
             </DialogFooter>
           </DialogContent>

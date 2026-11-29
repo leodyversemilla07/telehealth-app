@@ -446,6 +446,108 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       ).resolves.toMatchObject({ status: "CANCELLED" })
     })
 
+    it("revokes the consultation consent and cancels the appointment (real DB)", async () => {
+      const caller = routerHost.appRouter.createCaller(patientCtx())
+      const appt = await caller.appointments.create({
+        doctorId: doctorProfileId,
+        scheduleId,
+        ...slot(3),
+        ...consultationConsent,
+        reason: "Consent revocation test",
+        type: "VIDEO",
+      })
+
+      const result = await caller.consent.revokeForAppointment({
+        appointmentId: appt.id,
+      })
+      expect(result.status).toBe("CANCELLED")
+
+      // The appointment is cancelled …
+      await expect(
+        prisma.appointment.findUniqueOrThrow({ where: { id: appt.id } }),
+      ).resolves.toMatchObject({ status: "CANCELLED" })
+
+      // … and the revocation is recorded next to the original grant.
+      const logs = await prisma.consentLog.findMany({
+        where: { appointmentId: appt.id },
+        orderBy: { createdAt: "asc" },
+      })
+      expect(logs).toHaveLength(2)
+      expect(logs[0]).toMatchObject({
+        granted: true,
+        consentType: "consultation_data_sharing",
+        policyVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+      })
+      expect(logs[1]).toMatchObject({
+        granted: false,
+        consentType: "consultation_data_sharing",
+        appointmentId: appt.id,
+        policyVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+      })
+    })
+
+    it("refuses to revoke the consent of somebody else's appointment", async () => {
+      const caller = routerHost.appRouter.createCaller(patientCtx())
+      const appt = await caller.appointments.create({
+        doctorId: doctorProfileId,
+        scheduleId,
+        ...slot(4),
+        ...consultationConsent,
+        reason: "Ownership test",
+        type: "VIDEO",
+      })
+
+      const otherCtx = {
+        session: {
+          user: {
+            id: "another-patient-id",
+            name: "Other Patient",
+            email: "other@e2e.ph",
+            role: "PATIENT",
+          },
+          session: {
+            id: "sess-other",
+            expiresAt: new Date(Date.now() + HOUR),
+          },
+        },
+      }
+      const otherCaller = routerHost.appRouter.createCaller(otherCtx)
+
+      await expect(
+        otherCaller.consent.revokeForAppointment({ appointmentId: appt.id }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" })
+    })
+
+    it("exports the consent history as JSON and CSV (real DB)", async () => {
+      const caller = routerHost.appRouter.createCaller(patientCtx())
+      const appt = await caller.appointments.create({
+        doctorId: doctorProfileId,
+        scheduleId,
+        ...slot(5),
+        ...consultationConsent,
+        reason: "Export test",
+        type: "VIDEO",
+      })
+      await caller.consent.revokeForAppointment({ appointmentId: appt.id })
+
+      const json = await caller.consent.export({ format: "json" })
+      expect(json.mimeType).toContain("application/json")
+      expect(json.recordCount).toBeGreaterThan(0)
+      const parsed = JSON.parse(json.content)
+      expect(parsed.records.length).toBe(json.recordCount)
+      expect(
+        parsed.records.some(
+          (record: { appointmentId: string | null }) =>
+            record.appointmentId === appt.id,
+        ),
+      ).toBe(true)
+
+      const csv = await caller.consent.export({ format: "csv" })
+      expect(csv.mimeType).toContain("text/csv")
+      expect(csv.content.split("\n")[0]).toContain("consentType")
+      expect(csv.content).toContain("consultation_data_sharing")
+    })
+
     it("books an appointment through the tRPC router against the real DB", async () => {
       const caller = routerHost.appRouter.createCaller(patientCtx())
       const appt = await caller.appointments.create({

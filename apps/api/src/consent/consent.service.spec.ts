@@ -130,6 +130,80 @@ describe("ConsentService", () => {
     })
   })
 
+  describe("exportHistory", () => {
+    it("exports the consent history as JSON", async () => {
+      prisma.consentLog.findMany.mockResolvedValue([
+        {
+          id: "cl-1",
+          userId: "u1",
+          consentType: "consultation_data_sharing",
+          granted: true,
+          appointmentId: "appt-1",
+          policyVersion: "1.0",
+          ipAddress: "1.2.3.4",
+          createdAt: new Date("2026-11-29T10:00:00.000Z"),
+        },
+      ])
+
+      const result = await service.exportHistory("u1", "json")
+
+      expect(result.mimeType).toContain("application/json")
+      expect(result.recordCount).toBe(1)
+      const parsed = JSON.parse(result.content)
+      expect(parsed.records).toHaveLength(1)
+      expect(parsed.records[0]).toEqual(
+        expect.objectContaining({
+          consentType: "consultation_data_sharing",
+          scope: "appointment",
+          appointmentId: "appt-1",
+          noticeVersion: "1.0",
+        }),
+      )
+    })
+
+    it("exports the consent history as CSV", async () => {
+      prisma.consentLog.findMany.mockResolvedValue([
+        {
+          id: "cl-1",
+          userId: "u1",
+          consentType: "data_sharing",
+          granted: false,
+          appointmentId: null,
+          policyVersion: null,
+          ipAddress: null,
+          createdAt: new Date("2026-11-29T10:00:00.000Z"),
+        },
+      ])
+
+      const result = await service.exportHistory("u1", "csv")
+
+      expect(result.mimeType).toContain("text/csv")
+      const [header, row] = result.content.split("\n")
+      expect(header).toContain("consentType")
+      expect(header).toContain("noticeVersion")
+      expect(row).toContain("data_sharing")
+      expect(row).toContain("account")
+    })
+
+    it("escapes CSV cells that contain separators", async () => {
+      prisma.consentLog.findMany.mockResolvedValue([
+        {
+          id: "cl-1",
+          userId: "u1",
+          consentType: "marketing",
+          granted: true,
+          appointmentId: null,
+          policyVersion: null,
+          ipAddress: null,
+          createdAt: new Date("2026-11-29T10:00:00.000Z"),
+        },
+      ])
+
+      const result = await service.exportHistory("u1", "csv")
+      expect(result.content).toContain("marketing")
+    })
+  })
+
   describe("getUserConsents", () => {
     it("should return all consent logs sorted desc", async () => {
       const logs = [

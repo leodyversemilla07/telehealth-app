@@ -10,9 +10,11 @@ vi.mock("@/lib/trpc/client", async () => {
 
 import {
   CONSENT_TYPES,
+  useConsentExport,
   useConsentLogs,
   useConsentStatus,
   useRecordConsent,
+  useRevokeAppointmentConsent,
 } from "@/hooks/use-consent"
 import { getTrpcCalls, setTrpcHandlers } from "./helpers/trpc-mock"
 
@@ -174,6 +176,72 @@ describe("useRecordConsent", () => {
       expect(
         getTrpcCalls().filter((call) => call.path === "consent.list").length,
       ).toBeGreaterThanOrEqual(2),
+    )
+  })
+})
+
+describe("useRevokeAppointmentConsent", () => {
+  it("sends the appointment id to the API", async () => {
+    setTrpcHandlers({
+      consent: {
+        revokeForAppointment: {
+          mutation: () => ({ id: "appt-1", status: "CANCELLED" }),
+        },
+      },
+    })
+
+    const { result } = renderHook(() => useRevokeAppointmentConsent(), {
+      wrapper,
+    })
+
+    await act(async () => {
+      result.current.mutate({ appointmentId: "appt-1" })
+    })
+
+    await waitFor(() =>
+      expect(getTrpcCalls()).toContainEqual({
+        path: "consent.revokeForAppointment",
+        type: "mutation",
+        input: { appointmentId: "appt-1" },
+      }),
+    )
+  })
+})
+
+describe("useConsentExport", () => {
+  it("does not fetch until it is triggered", async () => {
+    setTrpcHandlers({
+      consent: {
+        export: {
+          query: () => ({
+            filename: "consent-history.json",
+            mimeType: "application/json",
+            content: "{}",
+            recordCount: 0,
+            generatedAt: "2026-11-29T00:00:00.000Z",
+          }),
+        },
+      },
+    })
+
+    const { result } = renderHook(() => useConsentExport("csv"), { wrapper })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(
+      getTrpcCalls().filter((call) => call.path === "consent.export"),
+    ).toHaveLength(0)
+
+    await act(async () => {
+      await result.current.refetch()
+    })
+
+    await waitFor(() =>
+      expect(getTrpcCalls()).toContainEqual({
+        path: "consent.export",
+        type: "query",
+        input: { format: "csv" },
+      }),
     )
   })
 })

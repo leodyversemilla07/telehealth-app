@@ -52,6 +52,7 @@ type MockModel = {
   }
   consentLog: {
     create: jest.Mock
+    findFirst: jest.Mock
   }
   user: {
     findUnique: jest.Mock
@@ -66,6 +67,7 @@ describe("AppointmentsService", () => {
   let prisma: MockModel
   let notifications: { createNotification: jest.Mock }
   let auditLogs: { createLog: jest.Mock }
+  let payments: { cancelPendingPayments: jest.Mock }
   let email: { sendAppointmentReminder: jest.Mock; sendMail: jest.Mock }
 
   /** Build a mock PrismaService with jest.fn() on every model. */
@@ -104,6 +106,7 @@ describe("AppointmentsService", () => {
       },
       consentLog: {
         create: jest.fn(),
+        findFirst: jest.fn(),
       },
       user: {
         findUnique: jest.fn(),
@@ -165,6 +168,9 @@ describe("AppointmentsService", () => {
       createNotification: jest.Mock
     }
     auditLogs = module.get(AuditLogsService) as { createLog: jest.Mock }
+    payments = module.get(PaymentsService) as {
+      cancelPendingPayments: jest.Mock
+    }
     email = module.get(EmailService) as {
       sendAppointmentReminder: jest.Mock
       sendMail: jest.Mock
@@ -630,6 +636,111 @@ describe("AppointmentsService", () => {
   })
 
   // ─── Cancel ───────────────────────────────────────────────────────────
+
+  describe("revokeConsultationConsent", () => {
+    const apt = (overrides: Partial<Record<string, unknown>> = {}) => ({
+      id: "apt-1",
+      doctorId: "doc-1",
+      patientId: "user-1",
+      status: "CONFIRMED",
+      startTime: new Date(Date.now() + 72 * 3600_000),
+      updatedAt: new Date(),
+      patient: { id: "user-1", name: "Patient" },
+      doctor: { id: "doc-1", user: { id: "doc-user-1", name: "Doctor" } },
+      ...overrides,
+    })
+
+    it("throws NotFoundException when the appointment does not exist", async () => {
+      prisma.appointment.findUnique.mockResolvedValue(null)
+
+      await expect(
+        service.revokeConsultationConsent("apt-1", "user-1"),
+      ).rejects.toThrow(NotFoundException)
+    })
+
+    it("throws ForbiddenException when the appointment belongs to somebody else", async () => {
+      prisma.appointment.findUnique.mockResolvedValue(
+        apt({ patientId: "user-2" }),
+      )
+
+      await expect(
+        service.revokeConsultationConsent("apt-1", "user-1"),
+      ).rejects.toThrow(ForbiddenException)
+    })
+
+    it("refuses to revoke a completed or started appointment", async () => {
+      prisma.appointment.findUnique.mockResolvedValue(
+        apt({ status: "COMPLETED" }),
+      )
+      await expect(
+        service.revokeConsultationConsent("apt-1", "user-1"),
+      ).rejects.toThrow(ConflictException)
+
+      prisma.appointment.findUnique.mockResolvedValue(
+        apt({ status: "IN_PROGRESS" }),
+      )
+      await expect(
+        service.revokeConsultationConsent("apt-1", "user-1"),
+      ).rejects.toThrow(ConflictException)
+    })
+
+    it("refuses to revoke an appointment that already started", async () => {
+      prisma.appointment.findUnique.mockResolvedValue(
+        apt({ startTime: new Date(Date.now() - 60_000) }),
+      )
+
+      await expect(
+        service.revokeConsultationConsent("apt-1", "user-1"),
+      ).rejects.toThrow(BadRequestException)
+    })
+
+    it("records the revocation and cancels the appointment together", async () => {
+      prisma.appointment.findUnique.mockResolvedValue(apt())
+      prisma.appointment.update.mockResolvedValue(apt({ status: "CANCELLED" }))
+      prisma.consentLog.findFirst = jest.fn().mockResolvedValue({
+        policyVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+      }) as never
+
+      const result = await service.revokeConsultationConsent(
+        "apt-1",
+        "user-1",
+        "1.2.3.4",
+      )
+
+      expect(result.status).toBe("CANCELLED")
+      expect(prisma.consentLog.create).toHaveBeenCalledWith({
+        data: {
+          userId: "user-1",
+          consentType: CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+          granted: false,
+          appointmentId: "apt-1",
+          policyVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+          ipAddress: "1.2.3.4",
+        },
+      })
+      expect(prisma.appointment.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "apt-1" },
+          data: { status: "CANCELLED" },
+        }),
+      )
+      expect(auditLogs.createLog).toHaveBeenCalledWith(
+        "user-1",
+        "Revoked consultation data sharing consent",
+        "apt-1",
+        expect.stringContaining("Appointment cancelled"),
+      )
+    })
+
+    it("closes the pending payment of the cancelled appointment", async () => {
+      prisma.appointment.findUnique.mockResolvedValue(apt())
+      prisma.appointment.update.mockResolvedValue(apt({ status: "CANCELLED" }))
+
+      await service.revokeConsultationConsent("apt-1", "user-1")
+
+      expect(payments.cancelPendingPayments).toHaveBeenCalledWith("apt-1")
+    })
+  })
 
   describe("cancel", () => {
     const originalWindow = process.env.CANCELLATION_WINDOW_HOURS
