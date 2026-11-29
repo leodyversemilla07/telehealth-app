@@ -525,7 +525,7 @@ Rules that keep the numbers in place:
 - The browser bundle imports `@workspace/shared` through deep paths only, so
   Zod and the schema barrel stay out of the client bundle.
 - CI runs `pnpm --filter web check:budget` after the build and fails when a
-  route exceeds its budget.
+  route exceeds its budget (`scripts/check-bundle-budget.mjs`).
 - The API compresses JSON responses (gzip/brotli, threshold 1 KB), so tRPC
   payloads are transferred compressed.
 

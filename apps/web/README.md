@@ -331,7 +331,7 @@ pnpm --filter web check:budget
 
 `check:budget` reads the client chunks Next.js assigns to each route, sums
 their gzip size, and fails when a route exceeds its budget (see
-`apps/web/scripts/check-bundle-budget.mjs`). CI runs it right after the
+`scripts/check-bundle-budget.mjs`). CI runs it right after the
 build.
 
 Two rules keep the bundle small:

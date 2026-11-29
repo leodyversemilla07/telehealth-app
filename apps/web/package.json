@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
-    "check:budget": "node scripts/check-bundle-budget.mjs",
+    "check:budget": "node ../../scripts/check-bundle-budget.mjs",
     "start": "next start",
     "lint": "biome lint",
     "format": "biome check --write",
