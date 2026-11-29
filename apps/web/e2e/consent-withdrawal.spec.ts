@@ -32,13 +32,15 @@ async function trpcGet<T>(
   path: string,
   input?: unknown,
 ): Promise<T> {
-  const url = new URL(`/api/trpc/${path}`, "http://localhost")
-  if (input !== undefined) {
-    // The API uses a custom Date transformer, so the input is the raw
-    // serialized object (not the superjson "json" envelope).
-    url.searchParams.set("input", JSON.stringify(input))
-  }
-  const response = await request.get(url.toString())
+  // The API uses a custom Date transformer, so the input is the raw
+  // serialized object (not the superjson "json" envelope).
+  const query =
+    input === undefined
+      ? ""
+      : `?input=${encodeURIComponent(JSON.stringify(input))}`
+  // A relative path keeps Playwright's baseURL (the web tier) in play — the
+  // web app proxies /api/* to the API.
+  const response = await request.get(`/api/trpc/${path}${query}`)
   const body = (await response.json()) as TrpcResponse<T>
   if (!response.ok() || body.error) {
     throw new Error(
@@ -75,7 +77,7 @@ test.describe("Consent withdrawal and export", () => {
 
     const doctors = await trpcGet<
       Array<{ id: string; user: { name: string } }>
-    >(page.request, "doctors.list")
+    >(page.request, "doctors.list", {})
     const doctor = doctors[0]
     if (!doctor) throw new Error("the seed provides an approved doctor")
 
@@ -123,10 +125,13 @@ test.describe("Consent withdrawal and export", () => {
       .getByRole("button", { name: /withdraw consent/i })
       .click({ timeout: 15_000 })
 
+    const dialog = page.getByRole("dialog")
     await expect(
       page.getByRole("heading", { name: /withdraw data-sharing consent/i }),
     ).toBeVisible()
-    await page.getByRole("button", { name: /withdraw consent$/i }).click()
+    // Scope the confirm button to the dialog — the page button has the same
+    // label.
+    await dialog.getByRole("button", { name: /withdraw consent/i }).click()
 
     // The appointment is cancelled together with the consent.
     await expect(page.getByText(/consent withdrawn/i).first()).toBeVisible({
