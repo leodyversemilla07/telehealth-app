@@ -19,6 +19,10 @@
       "types": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./constants/*": {
+      "types": "./src/constants/*.ts",
+      "default": "./dist/constants/*.js"
+    },
     "./schemas/*": {
       "types": "./src/schemas/*.ts",
       "default": "./dist/schemas/*.js"

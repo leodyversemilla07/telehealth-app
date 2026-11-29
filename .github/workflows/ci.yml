@@ -134,3 +134,10 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      # Guard #3: the web bundle budget. A dependency that sneaks into a
+      # shared chunk (or a library that stops being code-split) makes every
+      # page heavier; this fails the build instead of shipping it silently.
+      - name: Check web bundle budget
+        working-directory: apps/web
+        run: pnpm run check:budget

@@ -495,6 +495,40 @@ booked ──→ confirmed ──→ in_progress ──→ completed
 | NFR-PERF-04 | Notification delivery latency                    | < 5 seconds                                               |
 | NFR-PERF-05 | Total page weight                                | < 500 KB (critical for data-capped mobile users)          |
 
+#### 5.1.1 Measured page weight and bundle budget
+
+The web app is built with `next build` and ships compressed (gzip/brotli)
+JavaScript. The table below records the measured initial JavaScript payload
+per route, taken from the production build (`apps/web/scripts/check-bundle-budget.mjs`).
+Modern browsers skip the `noModule` legacy polyfill bundle, so it is excluded.
+
+| Route                        | Initial JS (gzip) | Budget (gzip) |
+| ---------------------------- | ----------------- | ------------- |
+| `/`                          | 159 KB            | 175 KB        |
+| `/about`                     | 168 KB            | 185 KB        |
+| `/sign-in`                   | 168 KB            | 185 KB        |
+| `/doctors`                   | 176 KB            | 195 KB        |
+| `/patient/dashboard`         | 191 KB            | 210 KB        |
+| `/patient/appointments`      | 198 KB            | 220 KB        |
+| `/patient/appointments/[id]` | 249 KB            | 275 KB        |
+| `/patient/appointments/book` | 256 KB            | 285 KB        |
+| `/doctor/dashboard`          | 190 KB            | 210 KB        |
+| `/doctor/consultations/[id]` | 215 KB            | 240 KB        |
+| `/admin/dashboard`           | 190 KB            | 210 KB        |
+| `/admin/users`               | 208 KB            | 230 KB        |
+| `/patient/chat`              | 201 KB            | 225 KB        |
+
+Rules that keep the numbers in place:
+
+- The LiveKit SDK (~560 KB raw) is only fetched when a consultation room is
+  opened; it is never part of a page's initial payload.
+- The browser bundle imports `@workspace/shared` through deep paths only, so
+  Zod and the schema barrel stay out of the client bundle.
+- CI runs `pnpm --filter web check:budget` after the build and fails when a
+  route exceeds its budget.
+- The API compresses JSON responses (gzip/brotli, threshold 1 KB), so tRPC
+  payloads are transferred compressed.
+
 ### 5.2 Security and Privacy
 
 | ID         | Requirement                                                                                                   |

@@ -1,11 +1,7 @@
 "use client"
 
-import { useMutation } from "@tanstack/react-query"
-import {
-  type AvailableSlotDto,
-  CONSULTATION_DATA_SHARING_NOTICE_VERSION,
-  type DoctorProfileDto,
-} from "@workspace/shared"
+import type { AvailableSlotDto } from "@workspace/shared"
+import { CONSULTATION_DATA_SHARING_NOTICE_VERSION } from "@workspace/shared/constants/consent"
 
 /**
  * The subset of a doctor record the booking modal needs. The tRPC doctor list
@@ -81,7 +77,6 @@ import { TimeSlotPicker } from "@/components/time-slot-picker"
 import { useAvailableSlots, useBookAppointment } from "@/hooks/use-appointments"
 import { useDoctors } from "@/hooks/use-doctors"
 import { useRecommendDoctors } from "@/hooks/use-recommendations"
-import { apiClient } from "@/lib/api-client"
 
 const SPECIALTIES = [
   "General Practice",

@@ -4,7 +4,7 @@ import {
   createTRPCOptionsProxy,
   type TRPCOptionsProxy,
 } from "@trpc/tanstack-react-query"
-import { dateTransformer } from "@workspace/shared"
+import { dateTransformer } from "@workspace/shared/utils/date-transformer"
 import type { AppRouter } from "api/app-router"
 import { cookies } from "next/headers"
 import { cache } from "react"

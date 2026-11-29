@@ -278,6 +278,15 @@ describe("main bootstrap", () => {
     expect(mockApp.useGlobalPipes).toHaveBeenCalledTimes(1)
   })
 
+  it("mounts the response compression middleware", () => {
+    // The API sits behind the Next.js rewrite proxy, so the browser gets
+    // whatever the API sends: JSON payloads must be compressed here.
+    const compressionMiddleware = mockMiddleware.find(
+      (args) => typeof args[0] === "function" && args[0].name === "compression",
+    )
+    expect(compressionMiddleware).toBeDefined()
+  })
+
   it("serves local uploads statically and mounts the streaming middleware", () => {
     expect(mockMiddleware.some((args) => args[0] === "/uploads")).toBe(true)
     expect(mockMiddleware.some((args) => args[0] === "/uploads/:key")).toBe(

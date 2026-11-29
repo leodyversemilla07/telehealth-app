@@ -1,5 +1,5 @@
 import { act, render, screen } from "@testing-library/react"
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   ConsultationRoom,
@@ -22,6 +22,10 @@ const roomProps = vi.hoisted(() => ({
 vi.mock("@livekit/components-react", () => ({
   useRemoteParticipants: () => hooks.remoteParticipants,
   useConnectionState: () => hooks.connectionState,
+  LiveKitRoom: ({ children }: { children: ReactNode }) => (
+    <div data-testid="lk-room">{children}</div>
+  ),
+  VideoConference: () => <div data-testid="video-conference" />,
 }))
 
 vi.mock("livekit-client", () => ({
@@ -33,16 +37,41 @@ vi.mock("livekit-client", () => ({
   },
 }))
 
-// The component loads LiveKit via next/dynamic. Render a passthrough instead:
-// the room stub exposes its children (where the indicators live) and the
-// video-conference stub stands in for the conference UI.
+// The component loads LiveKit via next/dynamic (and the whole room module
+// through a second dynamic boundary). Resolve the loader and render what it
+// returns: the room module's default export, or — for the named LiveKit
+// exports — a stub. The room stub exposes its children (where the indicators
+// live) and the video-conference stub stands in for the conference UI.
 vi.mock("next/dynamic", () => ({
-  default: () => (props: Record<string, unknown>) => {
-    if (props.token !== undefined) {
-      roomProps.current = props
-      return <div data-testid="lk-room">{props.children as ReactNode}</div>
+  default: (loader: () => Promise<Record<string, unknown>>) => {
+    return function DynamicStub(props: Record<string, unknown>) {
+      const [loaded, setLoaded] = useState<Record<string, unknown> | null>(null)
+
+      useEffect(() => {
+        let alive = true
+        loader().then((mod) => {
+          // Wrap in a thunk: the loaded module may be a component
+          // function, and React would otherwise call it as an updater.
+          if (alive) setLoaded(() => mod)
+        })
+        return () => {
+          alive = false
+        }
+      }, [])
+
+      if (!loaded) return <div data-testid="dynamic-loading" />
+
+      const Default = loaded.default as
+        | React.ComponentType<Record<string, unknown>>
+        | undefined
+      if (Default) return <Default {...props} />
+
+      if (props.token !== undefined) {
+        roomProps.current = props
+        return <div data-testid="lk-room">{props.children as ReactNode}</div>
+      }
+      return <div data-testid="video-conference" />
     }
-    return <div data-testid="video-conference" />
   },
 }))
 
@@ -70,33 +99,46 @@ describe("ConsultationRoom", () => {
     vi.clearAllMocks()
   })
 
-  it("renders the waiting indicators inside the LiveKit room context", () => {
+  it("renders the waiting indicators inside the LiveKit room context", async () => {
     // Regression: a waiting indicator sibling to <LiveKitRoom> crashes
     // useRemoteParticipants with "No room provided".
     renderRoom()
-    const room = screen.getByTestId("lk-room")
+    const room = await screen.findByTestId("lk-room", undefined, {
+      timeout: 5_000,
+    })
     expect(room).toContainElement(
-      screen.getByText("Patient is in the waiting room"),
+      await screen.findByText("Patient is in the waiting room", undefined, {
+        timeout: 5_000,
+      }),
     )
-    expect(screen.getByTestId("video-conference")).toBeInTheDocument()
+    expect(
+      await screen.findByTestId("video-conference", undefined, {
+        timeout: 5_000,
+      }),
+    ).toBeInTheDocument()
   })
 
-  it("hides the waiting banner once a remote participant joins", () => {
+  it("hides the waiting banner once a remote participant joins", async () => {
     hooks.remoteParticipants = [{}]
     renderRoom()
+    await screen.findByTestId("lk-room", undefined, { timeout: 5_000 })
     expect(
       screen.queryByText("Patient is in the waiting room"),
     ).not.toBeInTheDocument()
   })
 
-  it("renders the patient overlay variant", () => {
+  it("renders the patient overlay variant", async () => {
     renderRoom({
       waitingVariant: "overlay",
       waitingLabel: "Your doctor will join the consultation shortly",
     })
-    expect(screen.getByText("Waiting for doctor")).toBeInTheDocument()
     expect(
-      screen.getByText("Your doctor will join the consultation shortly"),
+      await screen.findByText("Waiting for doctor", undefined, {
+        timeout: 5_000,
+      }),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText("Your doctor will join the consultation shortly"),
     ).toBeInTheDocument()
   })
 
@@ -104,6 +146,7 @@ describe("ConsultationRoom", () => {
     const { toast } = await import("@workspace/ui/components/toast")
     renderRoom()
 
+    await screen.findByTestId("lk-room", undefined, { timeout: 5_000 })
     act(() => {
       const handler = roomProps.current?.onMediaDeviceFailure as
         | ((failure: unknown, kind?: string) => void)
@@ -118,9 +161,11 @@ describe("ConsultationRoom", () => {
     })
   })
 
-  it("surfaces a reconnecting transport (NFR-REL-02)", () => {
+  it("surfaces a reconnecting transport (NFR-REL-02)", async () => {
     hooks.connectionState = "reconnecting"
     renderRoom()
-    expect(screen.getByText("Reconnecting…")).toBeInTheDocument()
+    expect(
+      await screen.findByText("Reconnecting…", undefined, { timeout: 5_000 }),
+    ).toBeInTheDocument()
   })
 })

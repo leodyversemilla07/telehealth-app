@@ -63,10 +63,18 @@ Both surfaces enforce the same authorization rules. tRPC procedures declare `met
 ### Request lifecycle
 
 1. `main.ts` loads the workspace-root environment **before any other import**, then calls `createApp()`.
-2. `createApp()` installs Helmet, CORS, the global exception filter, request IDs, the 2FA interceptor, validation, Swagger (non-production), and Socket.IO.
+2. `createApp()` installs Helmet, CORS, response compression, the global exception filter, request IDs, the 2FA interceptor, validation, Swagger (non-production), and Socket.IO.
 3. REST requests pass through the global `/api` prefix and the throttler, which uses Redis when configured.
 4. tRPC requests pass through throttle, logging, and domain-error middleware before the procedure's auth and role middleware.
 5. Errors are normalized to `{ statusCode, timestamp, path, requestId, message, error, code, details? }`.
+
+### Response compression
+
+JSON responses are compressed with gzip/brotli (`compression` middleware, 1 KB
+threshold). Uploaded files served from `/uploads` are excluded so binaries are
+not double-encoded. The browser talks to the API through the Next.js rewrite
+proxy, so the browser sees exactly the encoding the API negotiated — no proxy
+needs to re-compress the payload.
 
 ## Tech stack
 

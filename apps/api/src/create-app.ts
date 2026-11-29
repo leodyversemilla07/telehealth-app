@@ -6,6 +6,7 @@ import { existsSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { type INestApplication, Logger, ValidationPipe } from "@nestjs/common"
 import { NestFactory, Reflector } from "@nestjs/core"
+import compression from "compression"
 import type { NextFunction, Request, Response } from "express"
 import express from "express"
 import helmet from "helmet"
@@ -99,6 +100,24 @@ export async function createApp(): Promise<CreatedApp> {
           objectSrc: ["'none'"],
           frameSrc: ["'self'"],
         },
+      },
+    }),
+  )
+
+  // Compress JSON responses (tRPC batches, list endpoints, audit logs).
+  //
+  // The API is reached through the Next.js rewrite proxy, so the browser
+  // sees whatever the API sends: without this middleware every list payload
+  // travels uncompressed. `compression` skips already-compressed and
+  // non-text responses (image/file downloads, SSE), and honours
+  // `Cache-Control: no-store` responses by not buffering them.
+  app.use(
+    compression({
+      threshold: 1024,
+      filter: (req, res) => {
+        // The uploads gate streams binaries; leave those untouched.
+        if (req.path.startsWith("/uploads")) return false
+        return compression.filter(req, res)
       },
     }),
   )

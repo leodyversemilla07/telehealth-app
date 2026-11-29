@@ -1,6 +1,5 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
 import { Button } from "@workspace/ui/components/button"
 import {
   Card,
@@ -36,7 +35,6 @@ import {
 } from "@/hooks/use-chat"
 import { useChatSocket } from "@/hooks/use-chat-socket"
 import { useCurrentUser } from "@/hooks/use-users"
-import { apiClient } from "@/lib/api-client"
 import { toDate } from "@/lib/dates"
 
 interface ChatPageProps {

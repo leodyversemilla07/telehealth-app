@@ -1,7 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { CONSULTATION_DATA_SHARING_CONSENT_TYPE } from "@workspace/shared"
+import { CONSULTATION_DATA_SHARING_CONSENT_TYPE } from "@workspace/shared/constants/consent"
 import { toDate } from "@/lib/dates"
 import { useTRPC } from "@/lib/trpc/client"
 import type { RouterOutputs } from "@/lib/trpc/types"

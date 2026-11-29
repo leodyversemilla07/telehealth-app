@@ -303,21 +303,50 @@ The API's own variables (`DATABASE_URL`, `BETTER_AUTH_SECRET`, `CORS_ORIGIN`, an
 
 Run these from `apps/web` or scope them with `pnpm --filter web <script>`.
 
-| Script         | Description                    |
-| -------------- | ------------------------------ |
-| `dev`          | Start Next.js with Turbopack   |
-| `build`        | Production build               |
-| `start`        | Serve the production build     |
-| `lint`         | Biome lint                     |
-| `format`       | Biome check and write          |
-| `format:check` | Biome check without writing    |
-| `typecheck`    | `tsc --noEmit`                 |
-| `analyze`      | Build with the bundle analyzer |
-| `test`         | Run Vitest once                |
-| `test:watch`   | Run Vitest in watch mode       |
-| `test:cov`     | Run Vitest with coverage gates |
-| `test:e2e`     | Run Playwright                 |
-| `test:e2e:ui`  | Run Playwright in UI mode      |
+| Script         | Description                                                          |
+| -------------- | -------------------------------------------------------------------- |
+| `dev`          | Start Next.js with Turbopack                                         |
+| `build`        | Production build                                                     |
+| `start`        | Serve the production build                                           |
+| `lint`         | Biome lint                                                           |
+| `format`       | Biome check and write                                                |
+| `format:check` | Biome check without writing                                          |
+| `typecheck`    | `tsc --noEmit`                                                       |
+| `analyze`      | Build with the bundle analyzer                                       |
+| `check:budget` | Verify each route's JS against the bundle budget (run after `build`) |
+| `test`         | Run Vitest once                                                      |
+| `test:watch`   | Run Vitest in watch mode                                             |
+| `test:cov`     | Run Vitest with coverage gates                                       |
+| `test:e2e`     | Run Playwright                                                       |
+| `test:e2e:ui`  | Run Playwright in UI mode                                            |
+
+## Performance
+
+The initial JavaScript payload of every route is budgeted and verified in CI:
+
+```bash
+pnpm --filter web build
+pnpm --filter web check:budget
+```
+
+`check:budget` reads the client chunks Next.js assigns to each route, sums
+their gzip size, and fails when a route exceeds its budget (see
+`apps/web/scripts/check-bundle-budget.mjs`). CI runs it right after the
+build.
+
+Two rules keep the bundle small:
+
+- **Heavy, optional dependencies are dynamically imported.** The LiveKit SDK
+  (`@livekit/components-react`, ~560 KB raw) lives behind
+  `components/consultation-room-inner.tsx` and is only fetched when a
+  consultation room opens; the wrapper `components/consultation-room.tsx`
+  loads it with `ssr: false`.
+- **`@workspace/shared` is imported through deep paths in the browser**
+  (`@workspace/shared/utils/date-transformer`, `@workspace/shared/constants/consent`).
+  The package barrel re-exports the Zod schemas, and importing it would pull
+  Zod (~40 KB gzip) into every page.
+
+The measured budgets are documented in `docs/SRS.md` (§5.1.1).
 
 ## Data fetching and state
 

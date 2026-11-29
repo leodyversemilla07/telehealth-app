@@ -1,5 +1,5 @@
 import { createTRPCClient, httpBatchLink } from "@trpc/client"
-import { dateTransformer } from "@workspace/shared"
+import { dateTransformer } from "@workspace/shared/utils/date-transformer"
 import type { AppRouter } from "api/app-router"
 
 /**
