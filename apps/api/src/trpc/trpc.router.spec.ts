@@ -30,6 +30,8 @@ import { NotificationsRouter } from "../notifications/notifications.router"
 import { NotificationsService } from "../notifications/notifications.service"
 import { PatientsRouter } from "../patients/patients.router"
 import { PatientsService } from "../patients/patients.service"
+import { PaymentsRouter } from "../payments/payments.router"
+import { PaymentsService } from "../payments/payments.service"
 import { PushRouter } from "../push/push.router"
 import { PushService } from "../push/push.service"
 import { RecommendationsRouter } from "../recommendations/recommendations.router"
@@ -109,6 +111,7 @@ describe("tRPC AppRouter wiring", () => {
         AuditLogsRouter,
         ChatRouter,
         ConsentRouter,
+        PaymentsRouter,
         PushRouter,
         RecommendationsRouter,
         SecurityAlertsRouter,
@@ -155,6 +158,18 @@ describe("tRPC AppRouter wiring", () => {
         { provide: AuditLogsService, useValue: {} },
         { provide: ChatService, useValue: {} },
         { provide: ConsentService, useValue: {} },
+        {
+          provide: PaymentsService,
+          useValue: {
+            createCheckout: jest.fn(),
+            findMyPayments: jest.fn().mockResolvedValue([]),
+            findOne: jest.fn(),
+            list: jest.fn().mockResolvedValue([]),
+            refund: jest.fn(),
+            markPaid: jest.fn(),
+          },
+        },
+        { provide: "PAYMENT_PROVIDER_NAME", useValue: "mock" },
         { provide: PushService, useValue: {} },
         { provide: RecommendationsService, useValue: {} },
         { provide: SecurityAlertsService, useValue: {} },
@@ -198,6 +213,7 @@ describe("tRPC AppRouter wiring", () => {
         "documents",
         "notifications",
         "patients",
+        "payments",
         "push",
         "records",
         "recommendations",
@@ -278,6 +294,16 @@ describe("tRPC AppRouter wiring", () => {
       ].sort(),
     )
     expect(procedureNames("consent")).toEqual(["list", "record"].sort())
+    expect(procedureNames("payments")).toEqual(
+      [
+        "byId",
+        "createCheckout",
+        "list",
+        "mockPay",
+        "myPayments",
+        "refund",
+      ].sort(),
+    )
     expect(procedureNames("push")).toEqual(
       ["subscribe", "unsubscribe", "vapidPublicKey"].sort(),
     )

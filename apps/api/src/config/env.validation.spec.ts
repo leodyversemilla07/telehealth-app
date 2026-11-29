@@ -137,4 +137,60 @@ describe("env.validation", () => {
       /Missing required environment variables in production/,
     )
   })
+
+  it("defaults to the mock payment provider with the mock refused in production", () => {
+    const ok = envSchema.safeParse(baseDev)
+    expect(ok.success).toBe(true)
+    if (ok.success) {
+      expect(ok.data.PAYMENTS_PROVIDER).toBe("mock")
+      expect(ok.data.PAYMENTS_CURRENCY).toBe("PHP")
+      expect(ok.data.PAYMENTS_ALLOW_MOCK).toBe("false")
+    }
+  })
+
+  it("rejects PayMongo without both gateway secrets (coherence)", () => {
+    expect(() =>
+      validate({ ...baseDev, PAYMENTS_PROVIDER: "paymongo" }),
+    ).toThrow(/PAYMENTS_PROVIDER=paymongo requires/)
+
+    expect(() =>
+      validate({
+        ...baseDev,
+        PAYMENTS_PROVIDER: "paymongo",
+        PAYMONGO_SECRET_KEY: "sk_test",
+      }),
+    ).toThrow(/PAYMONGO_WEBHOOK_SECRET/)
+  })
+
+  it("accepts a fully-configured PayMongo setup", () => {
+    const ok = envSchema.safeParse({
+      ...baseDev,
+      PAYMENTS_PROVIDER: "paymongo",
+      PAYMONGO_SECRET_KEY: "sk_test",
+      PAYMONGO_WEBHOOK_SECRET: "whsec_test",
+    })
+    expect(ok.success).toBe(true)
+  })
+
+  it("rejects PAYMENTS_ALLOW_MOCK for a real gateway (coherence)", () => {
+    expect(() =>
+      validate({
+        ...baseDev,
+        PAYMENTS_PROVIDER: "paymongo",
+        PAYMONGO_SECRET_KEY: "sk_test",
+        PAYMONGO_WEBHOOK_SECRET: "whsec_test",
+        PAYMENTS_ALLOW_MOCK: "true",
+      }),
+    ).toThrow(/PAYMENTS_ALLOW_MOCK=true only applies to PAYMENTS_PROVIDER=mock/)
+  })
+
+  it("allows the mock provider in production only when explicitly enabled", () => {
+    const ok = envSchema.safeParse({
+      ...baseDev,
+      NODE_ENV: "production",
+      RESEND_API_KEY: "re_test",
+      PAYMENTS_ALLOW_MOCK: "true",
+    })
+    expect(ok.success).toBe(true)
+  })
 })

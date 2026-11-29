@@ -11,6 +11,7 @@ import {
   Brain,
   CalendarPlus,
   ClipboardList,
+  CreditCard,
   FileText,
   LayoutDashboard,
   LifeBuoy,
@@ -45,6 +46,11 @@ const data = {
       title: "Messages",
       url: "/patient/chat",
       icon: <MessageSquare />,
+    },
+    {
+      title: "Payments",
+      url: "/patient/payments",
+      icon: <CreditCard />,
     },
   ],
   health: [

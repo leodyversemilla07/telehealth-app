@@ -9,6 +9,7 @@ import { AppointmentsService } from "../appointments/appointments.service"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { EmailService } from "../common/services/email.service"
 import { NotificationsService } from "../notifications/notifications.service"
+import { PaymentsService } from "../payments/payments.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { RedisService } from "../redis/redis.service"
 
@@ -60,6 +61,10 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
         {
           provide: AuditLogsService,
           useValue: { createLog: jest.fn() },
+        },
+        {
+          provide: PaymentsService,
+          useValue: { cancelPendingPayments: jest.fn().mockResolvedValue(0) },
         },
         {
           provide: EmailService,

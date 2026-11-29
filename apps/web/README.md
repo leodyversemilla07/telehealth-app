@@ -348,6 +348,31 @@ Two rules keep the bundle small:
 
 The measured budgets are documented in `docs/SRS.md` (§5.1.1).
 
+## Payments
+
+The consultation fee is charged before the consultation. The patient opens a
+checkout from the appointment page (`components/payment-card.tsx`); the API
+derives the amount from the doctor's listed price, so the browser never sends
+one.
+
+| Provider                | Flow                                                                                                                   |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `mock` (development)    | The checkout is an internal page: `/patient/payments/checkout/[reference]`                                             |
+| `paymongo` (production) | The patient is redirected to PayMongo (GCash, Maya, cards) and the payment is settled by the provider's signed webhook |
+
+The hooks live in `hooks/use-payments.ts` (patient) and
+`hooks/use-payments-admin.ts` (admin console: list, refund).
+
+| Route                                    | Purpose                                    |
+| ---------------------------------------- | ------------------------------------------ |
+| `/patient/appointments/[id]`             | The fee card of an appointment ("Pay now") |
+| `/patient/payments`                      | The patient's payment history              |
+| `/patient/payments/checkout/[reference]` | The local (mock) checkout page             |
+| `/admin/payments`                        | The admin console: list, filter, refund    |
+
+The fee card shows the doctor's listed price before a checkout exists and
+labels mock-provider payments as test mode.
+
 ## Data fetching and state
 
 ### tRPC

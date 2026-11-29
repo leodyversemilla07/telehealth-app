@@ -22,6 +22,7 @@ import { DoctorsModule } from "./doctors/doctors.module"
 import { DocumentsModule } from "./documents/documents.module"
 import { NotificationsModule } from "./notifications/notifications.module"
 import { PatientsModule } from "./patients/patients.module"
+import { PaymentsModule } from "./payments/payments.module"
 import { PrismaModule } from "./prisma/prisma.module"
 import { PushModule } from "./push/push.module"
 import { RecommendationsModule } from "./recommendations/recommendations.module"
@@ -62,6 +63,9 @@ import { VideoModule } from "./video/video.module"
       bodyParser: {
         json: { limit: "2mb" },
         urlencoded: { limit: "2mb", extended: true },
+        // Payment webhooks are signed over the raw request body, so the raw
+        // buffer is attached to the request (req.rawBody).
+        rawBody: true,
       },
     }),
     UsersModule,
@@ -75,6 +79,7 @@ import { VideoModule } from "./video/video.module"
     AvailabilityModule,
     AppointmentsModule,
     RecordsModule,
+    PaymentsModule,
     RecommendationsModule,
     VideoModule,
     NotificationsModule,

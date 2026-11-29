@@ -120,6 +120,17 @@ services:
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@tele-health.app}
       THROTTLE_LIMIT: ${THROTTLE_LIMIT:-}
       CANCELLATION_WINDOW_HOURS: ${CANCELLATION_WINDOW_HOURS:-}
+      # Payments: the mock provider keeps the bundle self-contained (no
+      # gateway account needed). Set PAYMENTS_PROVIDER=paymongo plus the
+      # PAYMONGO_* secrets before taking real money — and leave
+      # PAYMENTS_ALLOW_MOCK unset so a misconfigured production stack refuses
+      # to boot instead of silently charging nobody.
+      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-mock}
+      PAYMENTS_ALLOW_MOCK: ${PAYMENTS_ALLOW_MOCK:-true}
+      PAYMENTS_CURRENCY: ${PAYMENTS_CURRENCY:-PHP}
+      PAYMONGO_SECRET_KEY: ${PAYMONGO_SECRET_KEY:-}
+      PAYMONGO_WEBHOOK_SECRET: ${PAYMONGO_WEBHOOK_SECRET:-}
+      WEB_APP_URL: ${WEB_APP_URL:-http://localhost:3000}
     depends_on:
       migrate:
         condition: service_completed_successfully

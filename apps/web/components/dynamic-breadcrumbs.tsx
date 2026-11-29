@@ -29,6 +29,7 @@ const LABEL_MAP: Record<string, string> = {
   doctors: "Doctors",
   reports: "Reports",
   "audit-logs": "Audit Logs",
+  payments: "Payments",
   settings: "Settings",
   profile: "Profile",
   password: "Password",

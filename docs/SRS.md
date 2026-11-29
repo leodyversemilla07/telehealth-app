@@ -31,9 +31,10 @@
    - 3.3 Doctor Profile Management
    - 3.4 Doctor Discovery and AI Recommendation
    - 3.5 Appointment Booking
-   - 3.6 Consultation Session
-   - 3.7 Medical Records & Prescriptions
-   - 3.8 Notifications and Reminders
+   - 3.6 Consultation Payments
+   - 3.7 Consultation Session
+   - 3.8 Medical Records & Prescriptions
+   - 3.9 Notifications and Reminders
 4. [External Interface Requirements](#4-external-interface-requirements)
    - 4.1 User Interfaces
    - 4.2 Hardware Interfaces
@@ -88,6 +89,7 @@ The application is designed as a **minimal viable product (MVP)** with two prima
 | Admin Dashboard            | Manage users, approve doctors, view audit logs                                                                | ✅ Implemented                                  |
 | Privacy Consent at Sign-up | Explicit consent checkbox + ConsentLog on registration (F-AUTH-07)                                            | ✅ Implemented                                  |
 | Consultation Consent       | Versioned, appointment-scoped data-sharing consent enforced server-side at booking (F-APPT-10)                | ✅ Implemented                                  |
+| Consultation Payments      | Consultation fee collected through a payment gateway before the consultation (F-PAY)                          | ✅ Implemented (PayMongo + local mock)          |
 | Account Deletion           | DELETE /api/users/me + UI; deactivates user, removes direct identifiers, retains anonymized clinical records. | ✅ Implemented                                  |
 | Server-side Route Guard    | Next.js 16 proxy.ts session check on protected areas                                                          | ✅ Implemented                                  |
 | Standardized Error Codes   | SRS Appendix C codes in every error response (NFR-REL-03)                                                     | ✅ Implemented                                  |
@@ -347,7 +349,37 @@ booked ──→ confirmed ──→ in_progress ──→ completed
   └──→ cancelled            └──→ cancelled
 ```
 
-### 3.6 Consultation Session
+### 3.6 Consultation Payments
+
+**ID:** F-PAY
+
+**Description:** The system shall collect the doctor's consultation fee through an external payment gateway before the consultation takes place, and shall keep an auditable record of every payment.
+
+**Priority:** High
+
+#### Functional Requirements
+
+| ID       | Requirement                                                                                                                                             | Verification                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| F-PAY-01 | The system shall derive the payable amount from the Doctor's listed consultation fee. The client shall never send an amount.                            | Test: The checkout is created for the doctor's listed price; a client-supplied amount is ignored   |
+| F-PAY-02 | The system shall open a hosted checkout session with the configured payment provider and redirect the Patient to it.                                    | Test: `payments.createCheckout` returns the provider's checkout URL                                |
+| F-PAY-03 | The system shall mark a payment as settled only after the provider confirms it (signed webhook).                                                        | Test: An unsigned webhook is rejected; a signed webhook settles the matching payment               |
+| F-PAY-04 | The system shall apply webhook events idempotently (providers retry deliveries).                                                                        | Test: A repeated "paid" event does not change the payment again                                    |
+| F-PAY-05 | The system shall close pending payments when the appointment is cancelled so a cancelled consultation cannot be paid for.                               | Test: Cancelling the appointment moves the pending payment to `CANCELLED`                          |
+| F-PAY-06 | The system shall allow an administrator to refund a settled payment through the provider and record the refund in the audit log.                        | Test: `payments.refund` calls the provider, marks the payment `REFUNDED` and writes an audit entry |
+| F-PAY-07 | The system shall never expose clinical data to the payment provider. Only the amount, a description and the Patient's contact details leave the system. | Test: The checkout payload carries the reference, amount and billing details only                  |
+| F-PAY-08 | The system shall refuse the local mock payment flow outside development.                                                                                | Test: The API refuses to boot with `PAYMENTS_PROVIDER=mock` in production                          |
+
+#### Payment lifecycle
+
+```
+pending ──→ paid ──→ refunded
+   │
+   ├──→ failed
+   └──→ cancelled
+```
+
+### 3.7 Consultation Session
 
 **ID:** F-CONSULT
 
@@ -368,7 +400,7 @@ booked ──→ confirmed ──→ in_progress ──→ completed
 | F-CONSULT-05 | The system shall redirect both parties to a post-visit screen when the call ends.              | Test: After end call, users see respective post-visit pages |
 | F-CONSULT-06 | The system shall store call metadata (duration, participants, timestamps) for records.         | Test: Call record created in DB                             |
 
-### 3.7 Medical Records & Prescriptions
+### 3.8 Medical Records & Prescriptions
 
 **ID:** F-RECORDS
 
@@ -385,7 +417,7 @@ booked ──→ confirmed ──→ in_progress ──→ completed
 | F-RECORDS-03 | The system shall allow Patients to view their basic medical records and prescriptions from past consultations.   | Test: Patient sees records list                 |
 | F-RECORDS-04 | The system shall allow Doctors to view a patient's consultation history and previously issued records.           | Test: Doctor sees patient's past appointments   |
 
-### 3.8 Notifications and Reminders
+### 3.9 Notifications and Reminders
 
 **ID:** F-NOTIF
 
@@ -835,19 +867,21 @@ POST /api/storage/upload               # Upload file (profile photo, etc.)
 
 ### Appendix C: Error Codes
 
-| Code                       | HTTP Status | Description                                       |
-| -------------------------- | ----------- | ------------------------------------------------- |
-| `UNAUTHORIZED`             | 401         | Missing or invalid authentication token           |
-| `FORBIDDEN`                | 403         | Authenticated but insufficient permissions        |
-| `NOT_FOUND`                | 404         | Resource does not exist                           |
-| `VALIDATION_ERROR`         | 422         | Request body failed validation                    |
-| `CONFLICT`                 | 409         | Resource conflict (e.g., double-booking)          |
-| `RATE_LIMITED`             | 429         | Too many requests                                 |
-| `SLOT_UNAVAILABLE`         | 409         | Requested time slot is no longer available        |
-| `CANCELLATION_WINDOW`      | 422         | Cannot cancel outside allowed window              |
-| `LICENSE_EXPIRED`          | 403         | Doctor's PRC license is expired                   |
-| `PRIVACY_CONSENT_REQUIRED` | 403         | Required privacy/consultation consent not granted |
-| `INTERNAL_ERROR`           | 500         | Unexpected server error                           |
+| Code                       | HTTP Status | Description                                                                   |
+| -------------------------- | ----------- | ----------------------------------------------------------------------------- |
+| `UNAUTHORIZED`             | 401         | Missing or invalid authentication token                                       |
+| `FORBIDDEN`                | 403         | Authenticated but insufficient permissions                                    |
+| `NOT_FOUND`                | 404         | Resource does not exist                                                       |
+| `VALIDATION_ERROR`         | 422         | Request body failed validation                                                |
+| `CONFLICT`                 | 409         | Resource conflict (e.g., double-booking)                                      |
+| `RATE_LIMITED`             | 429         | Too many requests                                                             |
+| `SLOT_UNAVAILABLE`         | 409         | Requested time slot is no longer available                                    |
+| `CANCELLATION_WINDOW`      | 422         | Cannot cancel outside allowed window                                          |
+| `LICENSE_EXPIRED`          | 403         | Doctor's PRC license is expired                                               |
+| `PRIVACY_CONSENT_REQUIRED` | 403         | Required privacy/consultation consent not granted                             |
+| `PAYMENT_NOT_CONFIGURED`   | 400         | The requested payment procedure is not available with the configured provider |
+| `PAYMENT_REFUND_REJECTED`  | 400         | The payment provider rejected the refund request                              |
+| `INTERNAL_ERROR`           | 500         | Unexpected server error                                                       |
 
 ### Appendix D: Production Readiness
 
@@ -896,6 +930,7 @@ Formal privacy, regulatory, certification, and data-residency review remains out
 | 1.3     | 2026-05-30 | System | Updated schema to uuid(); added lockout, 2FA, chat, review, security models. Added bonus features. Final deliverable checklist.                                                                                                   |
 | 1.4     | 2026-07-20 | System | Added notification preferences, PRC auto-reverification cron, waiting room overlay, post-visit redirect, and bundle analyzer.                                                                                                     |
 | 1.5     | 2026-11-28 | System | Added F-APPT-10 (appointment-scoped, versioned consultation data-sharing consent enforced server-side at booking) and extended the ConsentLog model with `appointmentId`/`policyVersion`.                                         |
+| 1.6     | 2026-11-29 | System | Added §3.6 Consultation Payments (F-PAY-01…F-PAY-08): the consultation fee is collected through a payment gateway, settled by signed webhooks and refunded by administrators. Added the `payments` router and the Payment model.  |
 
 ---
 

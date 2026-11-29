@@ -68,6 +68,30 @@ Both surfaces enforce the same authorization rules. tRPC procedures declare `met
 4. tRPC requests pass through throttle, logging, and domain-error middleware before the procedure's auth and role middleware.
 5. Errors are normalized to `{ statusCode, timestamp, path, requestId, message, error, code, details? }`.
 
+### Consultation payments
+
+The consultation fee is the doctor's listed `pricePerVisit`; the client never
+sends an amount (`F-PAY-01`). The payment provider is selected by configuration:
+
+| `PAYMENTS_PROVIDER` | Behaviour                                                                                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mock` (default)    | Local checkout page inside the app (`/patient/payments/checkout/[reference]`). No external calls. Refused in production unless `PAYMENTS_ALLOW_MOCK=true` (demo mode — the UI labels those payments as test mode). |
+| `paymongo`          | PayMongo checkout sessions (GCash, Maya, cards) plus signed webhooks at `POST /api/payments/webhook`.                                                                                                              |
+
+Only the amount, a description and the patient's contact details are sent to
+the provider — no clinical data (`F-PAY-07`). A payment is settled only by a
+provider event; the webhook body is verified with an HMAC-SHA256 signature over
+the raw request bytes (`req.rawBody`) and applied idempotently, because
+gateways retry deliveries (`F-PAY-03`, `F-PAY-04`).
+
+Environment variables: `PAYMENTS_PROVIDER`, `PAYMENTS_ALLOW_MOCK`,
+`PAYMENTS_CURRENCY` (default `PHP`), `PAYMONGO_SECRET_KEY`,
+`PAYMONGO_WEBHOOK_SECRET`, `WEB_APP_URL` (the return URLs sent to the gateway).
+
+A production deployment must use `PAYMENTS_PROVIDER=paymongo` and leave
+`PAYMENTS_ALLOW_MOCK` unset — the API refuses to boot with the mock provider
+otherwise, so a misconfigured stack cannot silently charge nobody.
+
 ### Response compression
 
 JSON responses are compressed with gzip/brotli (`compression` middleware, 1 KB
@@ -154,6 +178,7 @@ Routers live beside their domain as `*.router.ts`. Zod contracts in `*.contracts
 | `documents`       | `byAppointment`                                                                                                                                                                      |
 | `notifications`   | `list`, `unreadCount`, `preferences`, `updatePreferences`, `markAllRead`, `markAsRead`                                                                                               |
 | `patients`        | `me`, `updateMe`                                                                                                                                                                     |
+| `payments`        | `createCheckout`, `myPayments`, `byId`, `list` (admin), `refund` (admin), `mockPay` (local mock provider only)                                                                       |
 | `push`            | `vapidPublicKey`, `subscribe`, `unsubscribe`                                                                                                                                         |
 | `records`         | `create`, `byAppointment`, `myRecords`, `myPrescriptions`, `doctorPatients`, `doctorPatientRecords`                                                                                  |
 | `recommendations` | `recommend`, `checkSymptoms`                                                                                                                                                         |
@@ -186,6 +211,7 @@ CI fails when the generated contract drifts from the routers.
 | Security alerts | tRPC `securityAlerts.*`                                                                                                |
 | Audit logs      | tRPC `auditLogs.list`                                                                                                  |
 | Admin           | tRPC `admin.*` — dashboard, reports, user list/edit, ban/unban, role changes, doctor approval, rejection, verification |
+| Payments        | `POST /api/payments/webhook` — provider webhook (signature-verified, raw body)                                         |
 | Health          | `GET /` and `GET /api` — uptime, version, and database latency                                                         |
 
 Deleting an account deactivates the user and removes direct identifiers from
@@ -313,6 +339,11 @@ The API loads the workspace-root `.env` and `.env.local` through `@telehealth/en
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`                                | No         | —                                             | Enables Google OAuth when both are set         |
 | `APPLE_CLIENT_ID` / `APPLE_CLIENT_SECRET`                                  | No         | —                                             | Enables Apple OAuth when both are set          |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`                   | No         | —                                             | Video consultations                            |
+| `PAYMENTS_PROVIDER`                                                        | No         | `mock`                                        | `mock` (local checkout) or `paymongo`          |
+| `PAYMENTS_ALLOW_MOCK`                                                      | No         | `false`                                       | Allow the mock provider in production (demos)  |
+| `PAYMENTS_CURRENCY`                                                        | No         | `PHP`                                         | Currency the consultation fee is charged in    |
+| `PAYMONGO_SECRET_KEY` / `PAYMONGO_WEBHOOK_SECRET`                          | PayMongo   | —                                             | Gateway API key and webhook signing secret     |
+| `WEB_APP_URL`                                                              | No         | `http://localhost:3000`                       | Return URL sent to the payment provider        |
 | `NIM_API_KEY`                                                              | No         | —                                             | AI recommendations                             |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`                 | No         | —                                             | Web Push                                       |
 | `AWS_REGION` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `S3_BUCKET` | No         | —                                             | Private S3 storage                             |

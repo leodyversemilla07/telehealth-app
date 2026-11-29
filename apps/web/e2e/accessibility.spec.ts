@@ -111,6 +111,7 @@ const AUTHENTICATED_PAGES: Array<{
     label: "appointment booking",
   },
   { role: "patient", path: "/patient/symptoms", label: "symptom checker" },
+  { role: "patient", path: "/patient/payments", label: "patient payments" },
   { role: "patient", path: "/patient/records", label: "patient records" },
   {
     role: "patient",
@@ -140,6 +141,7 @@ const AUTHENTICATED_PAGES: Array<{
   { role: "admin", path: "/admin/doctors", label: "admin doctors" },
   { role: "admin", path: "/admin/audit-logs", label: "admin audit logs" },
   { role: "admin", path: "/admin/reports", label: "admin reports" },
+  { role: "admin", path: "/admin/payments", label: "admin payments" },
 ]
 
 test.describe("accessibility (axe)", () => {

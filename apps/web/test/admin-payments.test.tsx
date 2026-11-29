@@ -1,0 +1,114 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { getLastTrpcCall, setTrpcHandlers } from "./helpers/trpc-mock"
+
+vi.mock("@/lib/trpc/client", async () => {
+  const mod = await import("./helpers/trpc-mock")
+  return { useTRPC: () => mod.useTRPC() }
+})
+
+vi.mock("@workspace/ui/components/toast", () => ({
+  toast: { add: vi.fn() },
+}))
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}))
+
+const PAID_PAYMENT = {
+  id: "pay-1",
+  appointmentId: "appt-1",
+  amount: 500,
+  currency: "PHP",
+  status: "PAID",
+  provider: "mock",
+  reference: "pay_ref",
+  checkoutUrl: "/patient/payments/checkout/pay_ref",
+  paidAt: "2026-11-29T11:00:00.000Z",
+  refundedAt: null,
+  failureReason: null,
+  createdAt: "2026-11-29T10:00:00.000Z",
+  patientId: "patient-1",
+  patientName: "Alice Johnson",
+  patientEmail: "alice@example.com",
+  doctorName: "Dr. Maria Santos",
+  appointmentStartTime: "2026-12-01T10:00:00.000Z",
+}
+
+async function renderAdminPayments(payments: unknown[] = [PAID_PAYMENT]) {
+  const AdminPaymentsPage = (await import("@/app/admin/payments/page")).default
+
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+
+  setTrpcHandlers({
+    payments: {
+      list: { query: () => payments },
+      refund: {
+        mutation: () => ({ ...PAID_PAYMENT, status: "REFUNDED" }),
+      },
+    },
+  })
+
+  const result = render(
+    <QueryClientProvider client={queryClient}>
+      <AdminPaymentsPage />
+    </QueryClientProvider>,
+  )
+
+  await screen.findByText("Transactions")
+  return result
+}
+
+describe("AdminPaymentsPage", () => {
+  beforeEach(() => {
+    setTrpcHandlers({})
+  })
+
+  it("lists the payments with patient, amount and status", async () => {
+    await renderAdminPayments()
+
+    expect(await screen.findByText("Alice Johnson")).toBeDefined()
+    expect(screen.getByText("Dr. Maria Santos")).toBeDefined()
+    expect(screen.getByText(/₱500\.00/)).toBeDefined()
+    expect(screen.getByText("Paid")).toBeDefined()
+  })
+
+  it("says when no payment was recorded", async () => {
+    await renderAdminPayments([])
+
+    expect(await screen.findByText(/no payments recorded yet/i)).toBeDefined()
+  })
+
+  it("refunds a settled payment after a reason was given", async () => {
+    const user = userEvent.setup()
+    await renderAdminPayments()
+
+    await user.click(await screen.findByRole("button", { name: /refund/i }))
+
+    const reason = await screen.findByLabelText("Reason")
+    await user.type(reason, "Doctor unavailable")
+    await user.click(screen.getByRole("button", { name: /^refund$/i }))
+
+    await waitFor(() => {
+      expect(getLastTrpcCall("payments.refund")).toEqual({
+        path: "payments.refund",
+        type: "mutation",
+        input: { id: "pay-1", reason: "Doctor unavailable" },
+      })
+    })
+  })
+
+  it("keeps the refund button disabled without a reason", async () => {
+    const user = userEvent.setup()
+    await renderAdminPayments()
+
+    await user.click(await screen.findByRole("button", { name: /refund/i }))
+
+    const confirm = await screen.findByRole("button", { name: /^refund$/i })
+    expect(confirm.hasAttribute("disabled")).toBe(true)
+  })
+})

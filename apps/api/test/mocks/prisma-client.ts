@@ -69,6 +69,17 @@ export class PrismaClient {
     delete: jest.fn(),
     count: jest.fn(),
   }
+  payment = {
+    create: jest.fn(),
+    findMany: jest.fn(),
+    findUnique: jest.fn(),
+    findFirst: jest.fn(),
+    update: jest.fn(),
+    updateMany: jest.fn(),
+    upsert: jest.fn(),
+    delete: jest.fn(),
+    count: jest.fn(),
+  }
   doctorProfile = {
     findUnique: jest.fn(),
     findFirst: jest.fn(),

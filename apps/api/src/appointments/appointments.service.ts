@@ -19,6 +19,7 @@ import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { ERROR_CODES } from "../common/errors/error-codes"
 import { EmailService } from "../common/services/email.service"
 import { NotificationsService } from "../notifications/notifications.service"
+import { PaymentsService } from "../payments/payments.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { RedisService } from "../redis/redis.service"
 import {
@@ -93,6 +94,7 @@ export class AppointmentsService {
     private readonly auditLogs: AuditLogsService,
     private readonly email: EmailService,
     private readonly redis: RedisService,
+    private readonly payments: PaymentsService,
   ) {}
 
   /**
@@ -672,6 +674,16 @@ export class AppointmentsService {
         return { result, fromStatus: appt.status }
       },
     )
+
+    // A cancelled appointment must not stay payable: unfinished checkouts are
+    // closed so the patient is not charged for a consultation that will not
+    // happen. (A settled payment is refunded explicitly by an admin — see
+    // payments.refund.)
+    try {
+      await this.payments.cancelPendingPayments(id)
+    } catch (err) {
+      this.logger.error("Failed to cancel pending payments:", err)
+    }
 
     // Audit log (after transaction succeeds, best-effort) — record the
     // status we cancelled from, captured inside the transaction.

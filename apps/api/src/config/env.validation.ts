@@ -126,6 +126,30 @@ export const envSchema = z.object({
     "LIVEKIT_API_SECRET is required for video consultations",
   ),
 
+  // ── Payments (optional; the mock provider is used when unconfigured) ─────
+  PAYMENTS_PROVIDER: z
+    .enum(["mock", "paymongo"])
+    .default("mock")
+    .describe("payment gateway: mock (local checkout) or paymongo"),
+  PAYMENTS_CURRENCY: z.string().min(3).max(3).default("PHP"),
+  PAYMENTS_ALLOW_MOCK: z
+    .enum(["true", "false"])
+    .default("false")
+    .describe(
+      "allow the mock (test-mode) payment provider in production; only for demos",
+    ),
+  PAYMONGO_SECRET_KEY: optionalString(
+    "PAYMONGO_SECRET_KEY is required when PAYMENTS_PROVIDER=paymongo",
+  ),
+  PAYMONGO_WEBHOOK_SECRET: optionalString(
+    "PAYMONGO_WEBHOOK_SECRET is required to verify PayMongo webhooks",
+  ),
+
+  // ── Web app origin (used for payment return URLs) ────────────────────────
+  WEB_APP_URL: optionalUrl("WEB_APP_URL must be a valid URL").default(
+    "http://localhost:3000",
+  ),
+
   // ── AI Recommendations (optional; endpoint returns 503 when absent) ───────
   NIM_API_KEY: optionalString(),
 
@@ -172,6 +196,27 @@ export function validate(config: Record<string, unknown>) {
         `Missing required environment variables in production: ${missing.join(", ")}`,
       )
     }
+  }
+
+  // Payments coherence: a partially-configured gateway is silently ignored by
+  // the payments module, so fail fast instead of shipping a provider that
+  // never activates.
+  if (env.PAYMENTS_PROVIDER === "paymongo") {
+    const missingPayments: string[] = []
+    if (!env.PAYMONGO_SECRET_KEY) missingPayments.push("PAYMONGO_SECRET_KEY")
+    if (!env.PAYMONGO_WEBHOOK_SECRET)
+      missingPayments.push("PAYMONGO_WEBHOOK_SECRET")
+    if (missingPayments.length > 0) {
+      throw new Error(
+        `Invalid payments configuration: PAYMENTS_PROVIDER=paymongo requires ${missingPayments.join(", ")}`,
+      )
+    }
+  }
+
+  if (env.PAYMENTS_ALLOW_MOCK === "true" && env.PAYMENTS_PROVIDER !== "mock") {
+    throw new Error(
+      "Invalid payments configuration: PAYMENTS_ALLOW_MOCK=true only applies to PAYMENTS_PROVIDER=mock",
+    )
   }
 
   // OAuth coherence: a partially-configured provider is silently ignored by

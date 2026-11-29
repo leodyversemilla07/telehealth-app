@@ -69,6 +69,35 @@ export async function createApp(): Promise<CreatedApp> {
   // Enable shutdown hooks to prevent database pool leaks on SIGTERM/SIGINT
   app.enableShutdownHooks()
 
+  // JSON body parsing for the REST controllers.
+  //
+  // Nest's own parser is disabled (`bodyParser: false`) and the Better Auth
+  // module only parses the body for its own routes — without this the REST
+  // controllers (video join/end, the payment webhook) would receive an empty
+  // body. The Better Auth base path is skipped: Better Auth reads the raw
+  // request stream itself.
+  //
+  // The raw buffer is kept on the request (`req.rawBody`) because payment
+  // webhooks are signed over the exact bytes the gateway sent.
+  const AUTH_BASE_PATH = "/api/auth"
+  const jsonBodyParser = express.json({
+    limit: "2mb",
+    verify: (req, _res, buffer) => {
+      ;(req as Request & { rawBody?: Buffer }).rawBody = buffer
+    },
+  })
+  expressApp.use((req: Request, res: Response, next: NextFunction) => {
+    if (
+      req.path === AUTH_BASE_PATH ||
+      req.path.startsWith(`${AUTH_BASE_PATH}/`)
+    ) {
+      next()
+      return
+    }
+    jsonBodyParser(req, res, next)
+  })
+  expressApp.use(express.urlencoded({ extended: true, limit: "2mb" }))
+
   // Security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, etc.)
   // The LiveKit client SDK connects straight to the LiveKit server, so its
   // explicit origin must appear in connect-src — no wildcard schemes.

@@ -27,6 +27,7 @@ import { recordConsentInput } from "../../consent/consent.contracts";
 import { documentsByAppointmentInput } from "../../documents/documents.contracts";
 import { notificationListInput, notificationPreferencesInput, notificationIdInput } from "../../notifications/notifications.contracts";
 import { updatePatientProfileInput } from "../../patients/patients.contracts";
+import { createCheckoutInput, paymentIdInput, listPaymentsInput, refundPaymentInput, mockPayInput } from "../../payments/payments.contracts";
 import { pushSubscriptionInput, pushUnsubscribeInput } from "../../push/push.contracts";
 import { symptomDescriptionInput } from "../../recommendations/recommendations.contracts";
 import { createConsultationInput, byAppointmentInput, patientIdInput } from "../../records/records.contracts";
@@ -42,6 +43,7 @@ import type { DoctorsRouter } from "../../doctors/doctors.router";
 import type { DocumentsRouter } from "../../documents/documents.router";
 import type { NotificationsRouter } from "../../notifications/notifications.router";
 import type { PatientsRouter } from "../../patients/patients.router";
+import type { PaymentsRouter } from "../../payments/payments.router";
 import type { PushRouter } from "../../push/push.router";
 import type { RecommendationsRouter } from "../../recommendations/recommendations.router";
 import type { RecordsRouter } from "../../records/records.router";
@@ -213,6 +215,25 @@ const appRouter = t.router({
     updateMe: publicProcedure
       .input(updatePatientProfileInput)
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PatientsRouter["updateMe"]>>)
+    }),
+  payments: t.router({
+    createCheckout: publicProcedure
+      .input(createCheckoutInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["createCheckout"]>>),
+    myPayments: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["myPayments"]>>),
+    byId: publicProcedure
+      .input(paymentIdInput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["byId"]>>),
+    list: publicProcedure
+      .input(listPaymentsInput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["list"]>>),
+    refund: publicProcedure
+      .input(refundPaymentInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["refund"]>>),
+    mockPay: publicProcedure
+      .input(mockPayInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["mockPay"]>>)
     }),
   push: t.router({
     vapidPublicKey: publicProcedure

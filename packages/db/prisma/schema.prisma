@@ -38,6 +38,21 @@ enum AppointmentStatus {
   CANCELLED
 }
 
+/// Lifecycle of a consultation payment.
+///
+/// PENDING  checkout session created, no money received yet
+/// PAID     the provider confirmed the payment
+/// FAILED   the checkout session expired or the provider reported a failure
+/// REFUNDED the money was returned to the patient
+/// CANCELLED the appointment was cancelled before the payment completed
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
 enum VisitType {
   VIDEO
   PHONE
@@ -95,6 +110,40 @@ model User {
   sentMessages     ChatMessage[] @relation("ChatSender")
   receivedMessages ChatMessage[] @relation("ChatReceiver")
   reviews          Review[]      @relation("PatientReviews")
+  payments         Payment[]     @relation("PatientPayments")
+}
+
+/// A consultation fee paid by a patient for an appointment.
+///
+/// The amount always mirrors the doctor's listed `pricePerVisit` at booking
+/// time — the client never sends an amount. `reference` is the identifier we
+/// hand to the payment provider so a webhook can be matched back to the row
+/// without trusting the provider's payload alone.
+model Payment {
+  id                String        @id @default(uuid())
+  appointmentId     String
+  appointment       Appointment   @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  patientId         String
+  patient           User          @relation("PatientPayments", fields: [patientId], references: [id], onDelete: Cascade)
+  amount            Decimal       @db.Decimal(10, 2)
+  currency          String        @default("PHP")
+  status            PaymentStatus @default(PENDING)
+  provider          String
+  reference         String        @unique
+  providerReference String?       @unique @map("provider_reference")
+  checkoutUrl       String?       @map("checkout_url")
+  paidAt            DateTime?     @map("paid_at")
+  refundedAt        DateTime?     @map("refunded_at")
+  failureReason     String?       @map("failure_reason")
+  metadata          Json?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([appointmentId])
+  @@index([patientId])
+  @@index([status])
+  @@index([provider])
+  @@map("payments")
 }
 
 // Better Auth twoFactor plugin storage (backup codes + temp secrets).
@@ -269,6 +318,7 @@ model Appointment {
   reviews      Review[]
   documents    MedicalDocument[] @relation("AppointmentDocuments")
   consentLogs  ConsentLog[]
+  payments     Payment[]
 
   @@index([patientId])
   @@index([doctorId])

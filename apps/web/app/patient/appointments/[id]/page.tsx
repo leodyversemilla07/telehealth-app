@@ -46,6 +46,7 @@ import { useState } from "react"
 import { ConsultationRoom } from "@/components/consultation-room"
 import { ErrorAlert } from "@/components/error-alert"
 import { MedicalDocumentsCard } from "@/components/medical-documents"
+import { PaymentCard } from "@/components/payment-card"
 import { StatusBadge } from "@/components/status-badge"
 import { TimeSlotPicker } from "@/components/time-slot-picker"
 import {
@@ -772,6 +773,10 @@ export default function AppointmentDetailPage() {
 
         {/* Doctor Summary Sidebar Card */}
         <div className="space-y-6">
+          <PaymentCard
+            appointmentId={id}
+            amount={Number(appt.doctor?.pricePerVisit) || undefined}
+          />
           <Card className="text-left">
             <CardHeader>
               <CardTitle className="text-base font-bold flex items-center gap-1.5">

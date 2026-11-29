@@ -276,6 +276,17 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
           availability: {
             setAvailability: (input: object) => Promise<unknown>
           }
+          payments: {
+            createCheckout: (input: { appointmentId: string }) => Promise<{
+              id: string
+              reference: string
+              amount: number
+              status: string
+            }>
+            mockPay: (input: {
+              reference: string
+            }) => Promise<{ status: string; appointmentId: string }>
+          }
         }
       }
     }
@@ -349,6 +360,91 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         endTime: new Date(startMs + 60 * 60_000).toISOString(),
       }
     }
+
+    it("charges the doctor's listed price and settles the payment (real DB)", async () => {
+      const caller = routerHost.appRouter.createCaller(patientCtx())
+      const times = slot(30)
+      const appt = await caller.appointments.create({
+        doctorId: doctorProfileId,
+        scheduleId,
+        ...times,
+        ...consultationConsent,
+      })
+
+      // The amount is derived from the doctor's price (5000 in the fixture) —
+      // the client never sends one.
+      const checkout = await caller.payments.createCheckout({
+        appointmentId: appt.id,
+      })
+      expect(checkout.amount).toBe(5000)
+      expect(checkout.status).toBe("PENDING")
+
+      const row = await prisma.payment.findUniqueOrThrow({
+        where: { reference: checkout.reference },
+      })
+      expect(row).toMatchObject({
+        appointmentId: appt.id,
+        patientId: patientUserId,
+        currency: "PHP",
+        status: "PENDING",
+        provider: "mock",
+      })
+      // Prisma returns the DECIMAL column as a Decimal instance.
+      expect(Number(row.amount)).toBe(5000)
+
+      // The local mock flow settles the payment.
+      const settled = await caller.payments.mockPay({
+        reference: checkout.reference,
+      })
+      expect(settled.status).toBe("PAID")
+
+      await expect(
+        prisma.payment.findUniqueOrThrow({
+          where: { reference: checkout.reference },
+        }),
+      ).resolves.toMatchObject({ status: "PAID" })
+    })
+
+    it("refuses a second checkout for an already paid appointment", async () => {
+      const caller = routerHost.appRouter.createCaller(patientCtx())
+      const times = slot(31)
+      const appt = await caller.appointments.create({
+        doctorId: doctorProfileId,
+        scheduleId,
+        ...times,
+        ...consultationConsent,
+      })
+      const checkout = await caller.payments.createCheckout({
+        appointmentId: appt.id,
+      })
+      await caller.payments.mockPay({ reference: checkout.reference })
+
+      await expect(
+        caller.payments.createCheckout({ appointmentId: appt.id }),
+      ).rejects.toThrow(/already paid/i)
+    })
+
+    it("closes the pending payment when the appointment is cancelled", async () => {
+      const caller = routerHost.appRouter.createCaller(patientCtx())
+      const times = slot(32)
+      const appt = await caller.appointments.create({
+        doctorId: doctorProfileId,
+        scheduleId,
+        ...times,
+        ...consultationConsent,
+      })
+      const checkout = await caller.payments.createCheckout({
+        appointmentId: appt.id,
+      })
+
+      await caller.appointments.cancel({ id: appt.id })
+
+      await expect(
+        prisma.payment.findUniqueOrThrow({
+          where: { reference: checkout.reference },
+        }),
+      ).resolves.toMatchObject({ status: "CANCELLED" })
+    })
 
     it("books an appointment through the tRPC router against the real DB", async () => {
       const caller = routerHost.appRouter.createCaller(patientCtx())

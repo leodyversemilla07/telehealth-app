@@ -8,6 +8,7 @@ import {
   SidebarMenuItem,
 } from "@workspace/ui/components/sidebar"
 import {
+  CreditCard,
   FileText,
   History,
   LayoutDashboard,
@@ -45,6 +46,11 @@ const data = {
       title: "Doctors",
       url: "/admin/doctors",
       icon: <Stethoscope />,
+    },
+    {
+      title: "Payments",
+      url: "/admin/payments",
+      icon: <CreditCard />,
     },
     {
       title: "Audit Logs",

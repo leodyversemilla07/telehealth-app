@@ -54,6 +54,13 @@ const BUDGETS = [
   { route: "/admin/dashboard", dir: "admin/dashboard", budgetKb: 210 },
   { route: "/admin/users", dir: "admin/users", budgetKb: 230 },
   { route: "/patient/chat", dir: "patient/chat", budgetKb: 225 },
+  { route: "/patient/payments", dir: "patient/payments", budgetKb: 220 },
+  {
+    route: "/patient/payments/checkout/[reference]",
+    dir: "patient/payments/checkout/[reference]",
+    budgetKb: 220,
+  },
+  { route: "/admin/payments", dir: "admin/payments", budgetKb: 225 },
 ]
 
 if (!existsSync(NEXT_DIR)) {
