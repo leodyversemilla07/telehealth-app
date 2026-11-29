@@ -505,18 +505,21 @@ Modern browsers skip the `noModule` legacy polyfill bundle, so it is excluded.
 | Route                        | Initial JS (gzip) | Budget (gzip) |
 | ---------------------------- | ----------------- | ------------- |
 | `/`                          | 159 KB            | 175 KB        |
-| `/about`                     | 168 KB            | 185 KB        |
-| `/sign-in`                   | 168 KB            | 185 KB        |
-| `/doctors`                   | 176 KB            | 195 KB        |
-| `/patient/dashboard`         | 191 KB            | 210 KB        |
-| `/patient/appointments`      | 198 KB            | 220 KB        |
-| `/patient/appointments/[id]` | 249 KB            | 275 KB        |
-| `/patient/appointments/book` | 256 KB            | 285 KB        |
-| `/doctor/dashboard`          | 190 KB            | 210 KB        |
-| `/doctor/consultations/[id]` | 215 KB            | 240 KB        |
-| `/admin/dashboard`           | 190 KB            | 210 KB        |
-| `/admin/users`               | 208 KB            | 230 KB        |
-| `/patient/chat`              | 201 KB            | 225 KB        |
+| `/about`                     | 161 KB            | 185 KB        |
+| `/sign-in`                   | 134 KB            | 185 KB        |
+| `/doctors`                   | 167 KB            | 195 KB        |
+| `/patient/dashboard`         | 174 KB            | 210 KB        |
+| `/patient/appointments`      | 179 KB            | 220 KB        |
+| `/patient/appointments/[id]` | 220 KB            | 275 KB        |
+| `/patient/appointments/book` | 218 KB            | 285 KB        |
+| `/doctor/dashboard`          | 172 KB            | 210 KB        |
+| `/doctor/consultations/[id]` | 194 KB            | 240 KB        |
+| `/admin/dashboard`           | 172 KB            | 210 KB        |
+| `/admin/users`               | 189 KB            | 230 KB        |
+| `/patient/chat`              | 185 KB            | 225 KB        |
+
+The sizes are read from the CI build (Turbopack, the toolchain the Docker
+image uses); a webpack build of the same tree is ~10% larger.
 
 Rules that keep the numbers in place:
 
