@@ -253,33 +253,40 @@ Scoped commands are also available, for example `pnpm --filter api test:e2e` and
 
 Routers live beside their domain as `*.router.ts`, with Zod contracts in `*.contracts.ts`. Middleware handles throttling, logging, authentication, and role checks. Regenerate the committed client contract with `pnpm --filter api trpc:generate` after changing a router.
 
-| Router          | Highlights                                                        |
-| --------------- | ----------------------------------------------------------------- |
-| `appointments`  | Create, list, upcoming/history, update status, cancel, reschedule |
-| `availability`  | Weekly schedule, time off, public available slots                 |
-| `doctors`       | Public list and detail, registration, own profile                 |
-| `documents`     | Documents scoped to an appointment                                |
-| `notifications` | List, unread count, preferences, mark read                        |
-| `patients`      | Current patient profile                                           |
-| `records`       | Consultations, records, prescriptions, doctor and patient views   |
-| `reviews`       | Create, list by doctor, own reviews                               |
+| Router            | Highlights                                                            |
+| ----------------- | --------------------------------------------------------------------- |
+| `admin`           | Dashboard, reports, user/doctor lists, approvals, roles, bans         |
+| `appointments`    | Create, list, upcoming/history, update status, cancel, reschedule     |
+| `auditLogs`       | Searchable, paginated audit trail                                     |
+| `availability`    | Weekly schedule, time off, public available slots                     |
+| `chat`            | Conversations, messages, contacts, read state                         |
+| `consent`         | Consent records, withdrawal and export for an appointment             |
+| `doctors`         | Public list and detail, registration, own profile                     |
+| `documents`       | Documents scoped to an appointment                                    |
+| `notifications`   | List, unread count, preferences, mark read                            |
+| `patients`        | Current patient profile                                               |
+| `payments`        | Checkout, own payments, refunds, provider registry and reconciliation |
+| `push`            | VAPID key, subscription registration                                  |
+| `recommendations` | AI symptom analysis and doctor recommendations                        |
+| `records`         | Consultations, records, prescriptions, doctor and patient views       |
+| `reviews`         | Create, list by doctor, own reviews                                   |
+| `securityAlerts`  | User-facing security alerts                                           |
+| `users`           | Profile, sessions, account deletion                                   |
 
 ### REST modules
 
-| Module                   | Description                                                   |
-| ------------------------ | ------------------------------------------------------------- |
-| `/api/auth/*`            | Better Auth sign-in, sign-up, verification, reset, 2FA, OAuth |
-| `/api/users/*`           | Profile, avatar, sessions, account deletion                   |
-| `/api/video/*`           | LiveKit consultation rooms and tokens                         |
-| `/api/chat/*`            | Conversations, messages, read state                           |
-| `/api/documents/*`       | Private upload, listing, and authorized streaming             |
-| `/api/recommendations/*` | AI symptom analysis and doctor recommendations                |
-| `/api/consent/*`         | Privacy consent records                                       |
-| `/api/push/*`            | Web push subscription registration                            |
-| `/api/security-alerts/*` | User-facing security alerts                                   |
-| `/api/audit-logs/*`      | Audit trail                                                   |
-| `/api/admin/*`           | User, doctor, report, and dashboard operations                |
-| `/api/storage/*`         | File upload                                                   |
+REST covers the edge surface only — the routes that need a raw body, a
+stream or a third-party signature. See `docs/SRS.md` Appendix B for the
+full rule.
+
+| Module                  | Description                                                   |
+| ----------------------- | ------------------------------------------------------------- |
+| `/api/auth/*`           | Better Auth sign-in, sign-up, verification, reset, 2FA, OAuth |
+| `/api/documents/*`      | Multipart upload and authorized binary download               |
+| `/api/users/me/avatar`  | Multipart avatar upload                                       |
+| `/api/users/public`     | Public doctor directory (no PHI)                              |
+| `/api/payments/webhook` | Payment provider webhooks (raw body + signature verification) |
+| `/api/video/*`          | LiveKit consultation rooms and tokens                         |
 
 API errors use a consistent shape: `{ error, code, details? }`.
 

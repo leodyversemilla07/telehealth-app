@@ -26,7 +26,7 @@ The API is a NestJS 12 application on Express 5. It owns authentication, role-ba
 Two HTTP surfaces share one NestJS dependency-injection container, the same services, and the same Better Auth session:
 
 - **tRPC** at `/api/trpc` for domain modules with shared Zod contracts and end-to-end types.
-- **REST** at `/api/*` for authentication, streaming, multipart uploads, third-party callbacks, and modules that are not yet migrated.
+- **REST** at `/api/*` for the edge surface only: authentication, multipart uploads, binary downloads and third-party callbacks.
 
 This is a deliberate migration state, not two separate applications. A service is written once and exposed through whichever boundary fits the module.
 
@@ -53,10 +53,10 @@ flowchart TB
 
 ### Why both tRPC and REST?
 
-| Surface | Best for                                                                                | Examples                                                                                                                |
-| ------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| tRPC    | Typed domain queries and mutations consumed by `apps/web`                               | Admin, appointments, audit logs, availability, chat, consent, doctors, patients, records, recommendations, users, video |
-| REST    | Auth, file streaming, multipart uploads, third-party integrations, and admin operations | Better Auth, documents, video, chat, admin, push                                                                        |
+| Surface | Best for                                                          | Examples                                                                                                                                                                             |
+| ------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| tRPC    | Typed domain queries and mutations consumed by `apps/web`         | Admin, appointments, audit logs, availability, chat, consent, doctors, documents, notifications, patients, payments, push, recommendations, records, reviews, security alerts, users |
+| REST    | Auth, file streaming, multipart uploads, third-party integrations | Better Auth, documents, user avatar/public directory, payment provider webhooks, video                                                                                               |
 
 Both surfaces enforce the same authorization rules. tRPC procedures declare `meta.roles` and run `AuthMiddleware` plus `RolesMiddleware`; REST controllers use Better Auth's `@Roles` decorator and the global `Require2FaInterceptor`. Privileged roles (`DOCTOR`, `ADMIN`) must have 2FA enabled before reaching protected endpoints on either surface.
 
@@ -185,7 +185,7 @@ apps/api/
 │   ├── audit-logs/             # Audit trail queries
 │   ├── auth/                   # Better Auth instance wired to Prisma and email
 │   ├── availability/           # Weekly schedule, time off, public slots
-│   ├── chat/                   # Conversation and message REST endpoints
+│   ├── chat/                   # Conversation and message tRPC router
 │   ├── common/                 # Filters, interceptors, middleware, cache, email, errors
 │   ├── config/                 # Env schema, Swagger, throttler
 │   ├── consent/                # Privacy consent records
@@ -209,7 +209,7 @@ apps/api/
 └── uploads/                    # Local storage root (development)
 ```
 
-Domain modules keep their tRPC router, Zod contracts, service, and REST controller together. The generated tRPC contract lives in `src/trpc/generated/server.ts` and is consumed by the web app through the `api/app-router` export.
+Domain modules keep their tRPC router, Zod contracts, and service together. Only the edge modules — documents, users, video and payments — still carry a REST controller beside the tRPC procedure. The generated tRPC contract lives in `src/trpc/generated/server.ts` and is consumed by the web app through the `api/app-router` export.
 
 ## API surface
 
