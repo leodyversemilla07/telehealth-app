@@ -75,7 +75,7 @@ The monorepo is organized around a typed tRPC/REST API, a Next.js application, a
 | Area         | Technology                                                                                                                   |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | Frontend     | Next.js 16 (App Router, Turbopack), React 19, Tailwind CSS v4, Base UI, TanStack Query, Socket.IO client, LiveKit Components |
-| Backend      | NestJS 12, Express 5, tRPC 11, Zod, class-validator, Pino, Socket.IO                                                         |
+| Backend      | NestJS 12, Express 5, tRPC 11, Zod, Pino, Socket.IO                                                                          |
 | Data         | PostgreSQL 16, Prisma 7 with `@prisma/adapter-pg`, Redis (optional for shared rate limits, cache, and Socket.IO rooms)       |
 | Auth         | Better Auth 1.7 — email/password, email verification, TOTP 2FA, account lockout, RBAC                                        |
 | Integrations | LiveKit (video), Resend (email), NVIDIA NIM (AI recommendations), S3-compatible storage, Web Push (VAPID)                    |

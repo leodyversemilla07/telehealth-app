@@ -157,7 +157,7 @@ needs to re-compress the payload.
 | Framework                    | NestJS 12, Express 5                                                    |
 | Language                     | TypeScript 6                                                            |
 | RPC                          | tRPC 11 via `nestjs-trpc`                                               |
-| Validation                   | Zod (tRPC contracts, environment), class-validator (REST DTOs)          |
+| Validation                   | Zod (tRPC contracts, REST bodies, environment)                          |
 | Database                     | PostgreSQL 16, Prisma 7 with `@prisma/adapter-pg`                       |
 | Auth                         | Better Auth 1.7 — email/password, verification, TOTP 2FA, lockout, RBAC |
 | Real-time                    | Socket.IO with an optional Redis adapter                                |

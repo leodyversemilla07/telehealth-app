@@ -985,11 +985,12 @@ These are accepted deliberately, not overlooked:
    `Date` objects (the shared `dateTransformer`); REST responses carry
    ISO-8601 strings. The web normalizes with `toDate()` in
    `apps/web/lib/dates.ts` — never `new Date(obj.createdAt)`.
-2. **Two validation paradigms.** REST inputs use `class-validator` DTOs
-   (needed for Swagger); tRPC inputs use Zod (the contract source of
-   truth). The remaining REST DTOs are the multipart upload, the video
-   token request and the pagination helper; converting them to Zod is a
-   separate, deliberate change — not a side effect of this decision.
+2. **One validation paradigm, one hand-written OpenAPI schema.** Every
+   input is validated with Zod: the tRPC procedures through their
+   contracts, the two remaining REST bodies through
+   `ZodValidationPipe`. The cost is that the OpenAPI schema for those
+   two bodies is written by hand with `@ApiBody` instead of being derived
+   from a DTO class.
 3. **Swagger covers REST only**, and is disabled in production. The admin
    and compliance surface is therefore not in the OpenAPI document; it is
    specified here and enforced by the generated router contracts.
