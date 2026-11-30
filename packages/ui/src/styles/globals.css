@@ -349,3 +349,32 @@
   );
   background-size: 32px 32px;
 }
+
+/* ── Reduced motion ─────────────────────────────────────────────────────────
+ * WCAG 2.3.3 Animation from Interactions: a user who asks the operating
+ * system to reduce motion must not be given animated transitions, entrance
+ * animations or looping pulses. The blanket override is the only reliable
+ * way to cover Base UI's animated primitives (dialogs, popovers, toasts,
+ * accordions) and the keyframes declared above — they are applied through
+ * utility classes, so a per-component opt-out would miss some.
+ */
+@media (prefers-reduced-motion: reduce) {
+  /* biome-ignore-start lint/complexity/noImportantStyles: the preference has to beat Base UI's inline animation styles */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* biome-ignore-end lint/complexity/noImportantStyles: see above */
+
+  /* The scroll-reveal sections would stay invisible if their transition
+   * never ran, so show the end state immediately. */
+  .reveal-on-scroll {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
