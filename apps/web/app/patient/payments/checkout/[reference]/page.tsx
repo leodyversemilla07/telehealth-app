@@ -14,23 +14,23 @@ import { toast } from "@workspace/ui/components/toast"
 import { CreditCard, ShieldCheck } from "lucide-react"
 import { useParams, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { useMockPay, useMyPayments } from "@/hooks/use-payments"
+import { useConfirmPayment, useMyPayments } from "@/hooks/use-payments"
 
 /**
- * Local checkout page of the mock payment provider.
+ * Local test checkout page.
  *
  * A real gateway hosts its own checkout page (GCash, Maya, cards) and the
- * patient returns to the appointment afterwards. The mock provider keeps the
- * same flow inside the app so the whole booking → payment → receipt path can
- * be exercised without a gateway account.
+ * patient returns to the appointment afterwards. The local test provider
+ * keeps the same flow inside the app so the whole booking → payment →
+ * receipt path can be exercised without a gateway account.
  */
-export default function MockCheckoutPage() {
+export default function TestCheckoutPage() {
   const params = useParams()
   const router = useRouter()
   const reference = params.reference as string
 
   const { data: payments, isPending } = useMyPayments()
-  const mockPay = useMockPay()
+  const confirmPayment = useConfirmPayment()
   const [processed, setProcessed] = useState(false)
 
   const payment = payments?.find((item) => item.reference === reference)
@@ -44,7 +44,7 @@ export default function MockCheckoutPage() {
 
   const handlePay = async () => {
     try {
-      const result = await mockPay.mutateAsync({ reference })
+      const result = await confirmPayment.mutateAsync({ reference })
       setProcessed(true)
       toast.add({
         title: "Payment received. Thank you!",
@@ -109,11 +109,11 @@ export default function MockCheckoutPage() {
           <Button
             className="w-full"
             disabled={
-              !payment || mockPay.isPending || payment.status === "PAID"
+              !payment || confirmPayment.isPending || payment.status === "PAID"
             }
             onClick={handlePay}
           >
-            {mockPay.isPending ? (
+            {confirmPayment.isPending ? (
               <>
                 <Spinner className="mr-2 size-3.5" />
                 Processing…

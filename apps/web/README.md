@@ -355,23 +355,32 @@ checkout from the appointment page (`components/payment-card.tsx`); the API
 derives the amount from the doctor's listed price, so the browser never sends
 one.
 
+The web client is **gateway-agnostic**: it never compares gateway names. The
+API reports the active provider and whether it runs in test mode
+(`providerMode: "live" | "test"`), and the UI reacts to that.
+
 | Provider                | Flow                                                                                                                   |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `mock` (development)    | The checkout is an internal page: `/patient/payments/checkout/[reference]`                                             |
 | `paymongo` (production) | The patient is redirected to PayMongo (GCash, Maya, cards) and the payment is settled by the provider's signed webhook |
+| `stripe` (production)   | The patient is redirected to Stripe Checkout (cards, wallets) and the payment is settled by the signed webhook         |
 
-The hooks live in `hooks/use-payments.ts` (patient) and
-`hooks/use-payments-admin.ts` (admin console: list, refund).
+The hooks live in `hooks/use-payments.ts` (patient: history, active provider,
+checkout, confirm) and `hooks/use-payments-admin.ts` (admin console: list,
+providers, refund, reconcile).
 
-| Route                                    | Purpose                                    |
-| ---------------------------------------- | ------------------------------------------ |
-| `/patient/appointments/[id]`             | The fee card of an appointment ("Pay now") |
-| `/patient/payments`                      | The patient's payment history              |
-| `/patient/payments/checkout/[reference]` | The local (mock) checkout page             |
-| `/admin/payments`                        | The admin console: list, filter, refund    |
+| Route                                    | Purpose                                            |
+| ---------------------------------------- | -------------------------------------------------- |
+| `/patient/appointments/[id]`             | The fee card of an appointment ("Pay now")         |
+| `/patient/payments`                      | The patient's payment history                      |
+| `/patient/payments/checkout/[reference]` | The local test checkout page                       |
+| `/admin/payments`                        | The admin console: list, filter, refund, reconcile |
 
-The fee card shows the doctor's listed price before a checkout exists and
-labels mock-provider payments as test mode.
+The fee card shows the doctor's listed price before a checkout exists, warns
+the patient when the deployment runs in test mode, and sends them to the
+gateway's own checkout page for a real provider. The admin console shows the
+provider of every payment, can reconcile a pending payment with its gateway
+(recovering a missed webhook) and refunds settled ones.
 
 ## Data fetching and state
 

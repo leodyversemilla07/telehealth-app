@@ -121,8 +121,8 @@ services:
       THROTTLE_LIMIT: ${THROTTLE_LIMIT:-}
       CANCELLATION_WINDOW_HOURS: ${CANCELLATION_WINDOW_HOURS:-}
       # Payments: the mock provider keeps the bundle self-contained (no
-      # gateway account needed). Set PAYMENTS_PROVIDER=paymongo plus the
-      # PAYMONGO_* secrets before taking real money — and leave
+      # gateway account needed). Set PAYMENTS_PROVIDER=paymongo (or stripe)
+      # plus the matching secrets before taking real money — and leave
       # PAYMENTS_ALLOW_MOCK unset so a misconfigured production stack refuses
       # to boot instead of silently charging nobody.
       PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-mock}
@@ -130,6 +130,8 @@ services:
       PAYMENTS_CURRENCY: ${PAYMENTS_CURRENCY:-PHP}
       PAYMONGO_SECRET_KEY: ${PAYMONGO_SECRET_KEY:-}
       PAYMONGO_WEBHOOK_SECRET: ${PAYMONGO_WEBHOOK_SECRET:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       WEB_APP_URL: ${WEB_APP_URL:-http://localhost:3000}
     depends_on:
       migrate:

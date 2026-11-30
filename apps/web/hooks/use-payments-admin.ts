@@ -37,3 +37,37 @@ export function useRefundPayment() {
     },
   })
 }
+
+/**
+ * Reconcile a payment with its provider.
+ *
+ * Gateways usually do not replay missed webhooks, so an operator can ask the
+ * provider for the current state of a payment and apply it.
+ */
+export function useReconcilePayment() {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    ...trpc.payments.reconcile.mutationOptions(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: trpc.payments.list.queryKey({}),
+      })
+    },
+  })
+}
+
+/**
+ * The payment providers this deployment can use.
+ *
+ * Exposes the capabilities of every known provider (hosted checkout,
+ * refunds, webhooks, test mode) so the console can explain what the active
+ * gateway supports.
+ */
+export function usePaymentProviders() {
+  const trpc = useTRPC()
+  return useQuery({
+    ...trpc.payments.providers.queryOptions(),
+  })
+}

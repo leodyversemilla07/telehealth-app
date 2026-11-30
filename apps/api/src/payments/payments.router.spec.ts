@@ -10,7 +10,11 @@ describe("PaymentsRouter", () => {
     findOne: jest.Mock
     list: jest.Mock
     refund: jest.Mock
-    markPaid: jest.Mock
+    reconcile: jest.Mock
+    confirmPayment: jest.Mock
+    listProviders: jest.Mock
+    getActiveProvider: jest.Mock
+    activeCapabilities: { manualConfirmation: boolean }
   }
 
   const patientCtx = {
@@ -21,6 +25,11 @@ describe("PaymentsRouter", () => {
     user: { id: "admin-1", role: "ADMIN" },
   } as unknown as AuthedTrpcContext
 
+  const withCapabilities = (manualConfirmation: boolean) => {
+    service.activeCapabilities = { manualConfirmation }
+    return new PaymentsRouter(service as unknown as PaymentsService)
+  }
+
   beforeEach(() => {
     service = {
       createCheckout: jest.fn().mockResolvedValue({ id: "pay-1" }),
@@ -28,9 +37,26 @@ describe("PaymentsRouter", () => {
       findOne: jest.fn().mockResolvedValue({ id: "pay-1" }),
       list: jest.fn().mockResolvedValue([]),
       refund: jest.fn().mockResolvedValue({ id: "pay-1", status: "REFUNDED" }),
-      markPaid: jest.fn().mockResolvedValue({ id: "pay-1", status: "PAID" }),
+      reconcile: jest.fn().mockResolvedValue({ reconciled: true }),
+      confirmPayment: jest
+        .fn()
+        .mockResolvedValue({ id: "pay-1", status: "PAID" }),
+      listProviders: jest
+        .fn()
+        .mockReturnValue([
+          { id: "mock", label: "Local test checkout", active: true },
+        ]),
+      getActiveProvider: jest.fn().mockReturnValue({
+        id: "mock",
+        label: "Local test checkout",
+        testMode: true,
+        manualConfirmation: true,
+        supportedMethods: ["test"],
+        supportedCurrencies: ["PHP"],
+      }),
+      activeCapabilities: { manualConfirmation: true },
     }
-    router = new PaymentsRouter(service as unknown as PaymentsService, "mock")
+    router = new PaymentsRouter(service as unknown as PaymentsService)
   })
 
   it("createCheckout forwards the patient's appointment", async () => {
@@ -67,19 +93,34 @@ describe("PaymentsRouter", () => {
     )
   })
 
-  it("mockPay confirms a payment in the mock flow", async () => {
-    await router.mockPay(patientCtx, { reference: "pay_ref" })
-    expect(service.markPaid).toHaveBeenCalledWith("user-1", "pay_ref")
+  it("reconcile asks the provider for the current state", async () => {
+    await router.reconcile(adminCtx, { id: "pay-1" })
+    expect(service.reconcile).toHaveBeenCalledWith("pay-1")
   })
 
-  it("mockPay is refused when a real provider is configured", async () => {
-    const gatewayRouter = new PaymentsRouter(
-      service as unknown as PaymentsService,
-      "paymongo",
+  it("activeProvider exposes the gateway without credentials", async () => {
+    await expect(router.activeProvider()).resolves.toEqual(
+      expect.objectContaining({ id: "mock", testMode: true }),
     )
+  })
+
+  it("providers lists the available gateways", async () => {
+    await expect(router.providers()).resolves.toEqual([
+      expect.objectContaining({ id: "mock" }),
+    ])
+    expect(service.listProviders).toHaveBeenCalled()
+  })
+
+  it("confirm confirms a payment in the local test flow", async () => {
+    await router.confirm(patientCtx, { reference: "pay_ref" })
+    expect(service.confirmPayment).toHaveBeenCalledWith("user-1", "pay_ref")
+  })
+
+  it("confirm is refused when the provider cannot be confirmed manually", async () => {
+    const gatewayRouter = withCapabilities(false)
     await expect(
-      gatewayRouter.mockPay(patientCtx, { reference: "pay_ref" }),
+      gatewayRouter.confirm(patientCtx, { reference: "pay_ref" }),
     ).rejects.toThrow(/payment provider/i)
-    expect(service.markPaid).not.toHaveBeenCalled()
+    expect(service.confirmPayment).not.toHaveBeenCalled()
   })
 })

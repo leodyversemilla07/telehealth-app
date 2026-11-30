@@ -13,7 +13,11 @@ import { Spinner } from "@workspace/ui/components/spinner"
 import { toast } from "@workspace/ui/components/toast"
 import { CheckCircle, CreditCard, Receipt, XCircle } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useCreateCheckout, useMyPayments } from "@/hooks/use-payments"
+import {
+  useActivePaymentProvider,
+  useCreateCheckout,
+  useMyPayments,
+} from "@/hooks/use-payments"
 
 /**
  * Payment panel of an appointment.
@@ -34,12 +38,17 @@ export function PaymentCard({
 }) {
   const router = useRouter()
   const { data: payments, isPending } = useMyPayments()
+  const { data: provider } = useActivePaymentProvider()
   const createCheckout = useCreateCheckout()
 
   const payment = payments?.find((item) => item.appointmentId === appointmentId)
   const isSettled = payment?.status === "PAID"
   const isCancelled = payment?.status === "CANCELLED"
-  const isTestMode = payment?.provider === "mock"
+  // The API reports whether the provider runs in test mode — the UI never
+  // compares provider names. Before a payment exists the active provider
+  // tells us.
+  const isTestMode =
+    payment?.providerMode === "test" || provider?.testMode === true
   // Before a checkout exists the fee comes from the doctor's listed price.
   const displayAmount = payment?.amount ?? amount
   const displayCurrency = payment?.currency ?? currency
@@ -54,8 +63,8 @@ export function PaymentCard({
         })
         return
       }
-      // The mock provider returns an internal page; a real gateway returns an
-      // external URL the patient pays on.
+      // The local test provider returns an internal page; a real gateway
+      // returns an external URL the patient pays on.
       if (checkout.checkoutUrl.startsWith("/")) {
         router.push(checkout.checkoutUrl)
       } else {

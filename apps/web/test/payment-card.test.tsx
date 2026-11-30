@@ -34,6 +34,8 @@ const pendingPayment = {
   currency: "PHP",
   status: "PENDING",
   provider: "mock",
+  providerMode: "test",
+  providerLabel: "Local test checkout",
   reference: "pay_ref",
   checkoutUrl: "/patient/payments/checkout/pay_ref",
   paidAt: null,
@@ -49,6 +51,16 @@ function paymentHandlers(payments: unknown[] = []) {
   return {
     payments: {
       myPayments: { query: () => payments },
+      activeProvider: {
+        query: () => ({
+          id: "mock",
+          label: "Local test checkout",
+          testMode: true,
+          manualConfirmation: true,
+          supportedMethods: ["test"],
+          supportedCurrencies: ["PHP"],
+        }),
+      },
       createCheckout: {
         mutation: () => ({
           ...pendingPayment,

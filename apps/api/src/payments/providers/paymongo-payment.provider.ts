@@ -1,13 +1,17 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
-import { Injectable, Logger } from "@nestjs/common"
+import { Logger } from "@nestjs/common"
 import type {
   CheckoutSession,
   CreateCheckoutInput,
+  PaymentDetails,
   PaymentEvent,
+  PaymentEventType,
   PaymentProvider,
+  ProviderCapabilities,
   RefundInput,
   RefundResult,
-} from "./payment-provider"
+  WebhookRequest,
+} from "../payment-provider"
 
 const PAYMONGO_API_BASE = "https://api.paymongo.com/v1"
 
@@ -21,6 +25,7 @@ const PAYMONGO_API_BASE = "https://api.paymongo.com/v1"
 const SIGNATURE_HEADERS = [
   "x-pm-signature",
   "x-paymongo-signature",
+  "paymongo-signature",
   "awhm-pm-signature",
   "x-webhook-signature",
 ]
@@ -34,6 +39,17 @@ interface PayMongoCheckoutResponse {
   }
 }
 
+/** What PayMongo can do. */
+export const PAYMONGO_CAPABILITIES: ProviderCapabilities = {
+  hostedCheckout: true,
+  refunds: true,
+  webhooks: true,
+  manualConfirmation: false,
+  testMode: false,
+  supportedCurrencies: ["PHP", "USD"],
+  supportedMethods: ["gcash", "maya", "card", "qrph"],
+}
+
 /**
  * PayMongo payment provider (https://paymongo.com).
  *
@@ -44,9 +60,9 @@ interface PayMongoCheckoutResponse {
  * Webhooks are authenticated with an HMAC-SHA256 signature over the raw
  * request body. The signature is compared in constant time.
  */
-@Injectable()
 export class PayMongoPaymentProvider implements PaymentProvider {
   readonly name = "paymongo"
+  readonly capabilities: ProviderCapabilities = PAYMONGO_CAPABILITIES
   private readonly logger = new Logger(PayMongoPaymentProvider.name)
 
   constructor(
@@ -113,7 +129,7 @@ export class PayMongoPaymentProvider implements PaymentProvider {
       throw new Error("Payment provider returned an incomplete checkout")
     }
 
-    return { id, checkoutUrl, expiresAt: null }
+    return { id, checkoutUrl, expiresAt: null, state: "pending" }
   }
 
   async refund(input: RefundInput): Promise<RefundResult> {
@@ -160,11 +176,65 @@ export class PayMongoPaymentProvider implements PaymentProvider {
     }
   }
 
-  async parseWebhook(
-    rawBody: string,
-    headers: Record<string, string | undefined>,
-  ): Promise<PaymentEvent[]> {
-    this.verifySignature(rawBody, headers)
+  /**
+   * Re-fetch a checkout session.
+   *
+   * PayMongo does not replay missed webhooks, so this is the only way to
+   * learn that a payment actually succeeded.
+   */
+  async fetchPayment(
+    providerReference: string,
+  ): Promise<PaymentDetails | null> {
+    const response = await fetch(
+      `${PAYMONGO_API_BASE}/checkout_sessions/${providerReference}`,
+      {
+        headers: {
+          Authorization: this.authHeader,
+          Accept: "application/json",
+        },
+      },
+    )
+    if (!response.ok) {
+      this.logger.warn(
+        `PayMongo could not fetch checkout session ${providerReference} (${response.status})`,
+      )
+      return null
+    }
+
+    const payload = (await response.json()) as {
+      data?: {
+        id?: string
+        attributes?: {
+          metadata?: { reference?: string }
+          payment_intent?: {
+            id?: string
+            attributes?: { amount?: number; currency?: string; status?: string }
+          }
+          payments?: Array<{
+            attributes?: { amount?: number; currency?: string; status?: string }
+          }>
+        }
+      }
+    }
+
+    const attributes = payload.data?.attributes
+    const intent = attributes?.payment_intent?.attributes
+    const payment = attributes?.payments?.[0]?.attributes
+    const status = (intent?.status ?? payment?.status ?? "").toLowerCase()
+
+    return {
+      providerReference: payload.data?.id ?? providerReference,
+      reference: attributes?.metadata?.reference ?? null,
+      state: mapPayMongoStatus(status),
+      amount: intent?.amount ?? payment?.amount,
+      currency: intent?.currency ?? payment?.currency,
+      paidAt: null,
+    }
+  }
+
+  async parseWebhook(request: WebhookRequest): Promise<PaymentEvent[]> {
+    const rawBody = request.rawBody.toString("utf8")
+    this.verifySignature(rawBody, request.headers)
 
     let payload: unknown
     try {
@@ -220,12 +290,29 @@ export class PayMongoPaymentProvider implements PaymentProvider {
   }
 }
 
+/** Map a PayMongo status onto the canonical payment state. */
+function mapPayMongoStatus(status: string): PaymentDetails["state"] {
+  if (/paid|succeeded|completed|settled|active/.test(status)) return "paid"
+  if (/refund/.test(status)) return "refunded"
+  if (/fail|expired|cancel|denied|void/.test(status)) return "failed"
+  return "pending"
+}
+
+/** Map a PayMongo event type onto the canonical event type. */
+function mapPayMongoEventType(type: string): PaymentEventType | null {
+  if (/refund/.test(type)) return "refunded"
+  if (/paid|succeeded|completed|settled/.test(type)) return "paid"
+  if (/fail|expired|cancel|denied|void/.test(type)) return "failed"
+  if (/pending|processing|awaiting/.test(type)) return "pending"
+  return null
+}
+
 /**
  * Flatten a PayMongo webhook payload into normalized events.
  *
  * PayMongo nests the affected resource under `data.attributes.data`, and the
  * exact event type names differ per event family, so the type is matched
- * loosely: any type containing "paid"/"succeeded" means the money arrived.
+ * loosely and then mapped onto the canonical event types.
  */
 function extractEvents(payload: unknown): PaymentEvent[] {
   const root = asRecord(payload)
@@ -234,7 +321,13 @@ function extractEvents(payload: unknown): PaymentEvent[] {
   const data = asRecord(root.data)
   if (!data) return []
 
-  const type = typeof data.type === "string" ? data.type.toLowerCase() : ""
+  const rawType =
+    typeof asRecord(data.attributes)?.type === "string"
+      ? (asRecord(data.attributes)?.type as string)
+      : typeof data.type === "string"
+        ? data.type
+        : ""
+  const type = rawType.toLowerCase()
   const attributes = asRecord(data.attributes) ?? {}
   const nested = asRecord(attributes.data)
   const nestedAttributes = asRecord(nested?.attributes) ?? {}
@@ -246,13 +339,42 @@ function extractEvents(payload: unknown): PaymentEvent[] {
 
   if (!reference) return []
 
+  const canonical = mapPayMongoEventType(type)
+  if (!canonical) return []
+
+  const intent = asRecord(nestedAttributes.payment_intent)
+  const intentAttributes = asRecord(intent?.attributes) ?? {}
+  const payment = asRecord(
+    (nestedAttributes.payments as unknown[] | undefined)?.[0],
+  )
+  const paymentAttributes = asRecord(payment?.attributes) ?? {}
+
+  const createdAt = attributes.created_at
+
   return [
     {
+      id: typeof data.id === "string" ? data.id : `${reference}:${type}`,
       reference,
-      type: type || "unknown",
-      paid: /paid|succeeded|completed|settled/.test(type),
-      failed: /failed|expired|cancel|denied|void/.test(type),
-      refunded: /refund/.test(type),
+      providerReference:
+        (typeof nested?.id === "string" ? nested.id : null) ??
+        (typeof intent?.id === "string" ? intent.id : null),
+      type: canonical,
+      amount:
+        typeof intentAttributes.amount === "number"
+          ? intentAttributes.amount
+          : typeof paymentAttributes.amount === "number"
+            ? paymentAttributes.amount
+            : undefined,
+      currency:
+        typeof intentAttributes.currency === "string"
+          ? intentAttributes.currency
+          : typeof paymentAttributes.currency === "string"
+            ? paymentAttributes.currency
+            : undefined,
+      occurredAt:
+        typeof createdAt === "number"
+          ? new Date(createdAt * 1000).toISOString()
+          : null,
       raw: payload,
     },
   ]

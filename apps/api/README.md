@@ -71,26 +71,76 @@ Both surfaces enforce the same authorization rules. tRPC procedures declare `met
 ### Consultation payments
 
 The consultation fee is the doctor's listed `pricePerVisit`; the client never
-sends an amount (`F-PAY-01`). The payment provider is selected by configuration:
+sends an amount (`F-PAY-01`). The payment layer is **provider-agnostic**
+(`F-PAY-09`): the booking flow, the webhook handling and the admin console
+work against one canonical contract, and the gateway is chosen by
+configuration.
+
+| Layer                                            | File(s)                         | Responsibility                                                                    |
+| ------------------------------------------------ | ------------------------------- | --------------------------------------------------------------------------------- |
+| Canonical contract                               | `payments/payment-provider.ts`  | Checkout, refund, `fetchPayment`, canonical webhook events, declared capabilities |
+| Registry (the only place that knows gateway ids) | `payments/payment-providers.ts` | Provider ids, labels, required credentials, factories                             |
+| Adapters                                         | `payments/providers/*.ts`       | One file per gateway: API shape, signature scheme, event translation              |
+| Service                                          | `payments/payments.service.ts`  | Gateway-agnostic logic: amount, state transitions, idempotency, audit trail       |
 
 | `PAYMENTS_PROVIDER` | Behaviour                                                                                                                                                                                                          |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `mock` (default)    | Local checkout page inside the app (`/patient/payments/checkout/[reference]`). No external calls. Refused in production unless `PAYMENTS_ALLOW_MOCK=true` (demo mode — the UI labels those payments as test mode). |
-| `paymongo`          | PayMongo checkout sessions (GCash, Maya, cards) plus signed webhooks at `POST /api/payments/webhook`.                                                                                                              |
+| `paymongo`          | PayMongo checkout sessions (GCash, Maya, cards) plus signed webhooks.                                                                                                                                              |
+| `stripe`            | Stripe Checkout Sessions (cards, wallets) plus signed webhooks.                                                                                                                                                    |
 
 Only the amount, a description and the patient's contact details are sent to
 the provider — no clinical data (`F-PAY-07`). A payment is settled only by a
-provider event; the webhook body is verified with an HMAC-SHA256 signature over
-the raw request bytes (`req.rawBody`) and applied idempotently, because
-gateways retry deliveries (`F-PAY-03`, `F-PAY-04`).
+provider event; each adapter verifies the gateway's own signature over the
+raw request bytes (`req.rawBody`) and translates the payload into a canonical
+event (`paid`, `failed`, `refunded`, `pending`, `expired`). Events are applied
+idempotently, because gateways retry deliveries (`F-PAY-03`, `F-PAY-04`,
+`F-PAY-10`).
+
+**Webhook routes**
+
+| Route                                  | Gateway                                    |
+| -------------------------------------- | ------------------------------------------ |
+| `POST /api/payments/webhook`           | The active provider                        |
+| `POST /api/payments/webhook/:provider` | A named provider (`paymongo`, `stripe`, …) |
+
+The named route lets a deployment receive the webhooks of several gateways at
+once (for example while migrating from PayMongo to Stripe). A webhook for an
+unknown provider is rejected with `PAYMENT_PROVIDER_UNKNOWN`.
+
+**Recovering a missed webhook.** Gateways rarely replay missed deliveries, so
+an administrator can call `payments.reconcile` — the adapter re-fetches the
+payment state (`fetchPayment`) and the service applies it.
+
+**Capabilities, not names.** The service asks the active provider what it
+supports (`refunds`, `webhooks`, `manualConfirmation`, `testMode`) instead of
+comparing gateway ids. A gateway that cannot refund returns
+`PAYMENT_REFUND_UNSUPPORTED`; the browser-side "confirm" procedure only exists
+for providers that support manual confirmation.
 
 Environment variables: `PAYMENTS_PROVIDER`, `PAYMENTS_ALLOW_MOCK`,
 `PAYMENTS_CURRENCY` (default `PHP`), `PAYMONGO_SECRET_KEY`,
-`PAYMONGO_WEBHOOK_SECRET`, `WEB_APP_URL` (the return URLs sent to the gateway).
+`PAYMONGO_WEBHOOK_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+`WEB_APP_URL` (the return URLs sent to the gateway). The configuration
+validation asks the registry which credentials the selected provider needs,
+so adding a gateway does not mean touching the env schema.
 
-A production deployment must use `PAYMENTS_PROVIDER=paymongo` and leave
-`PAYMENTS_ALLOW_MOCK` unset — the API refuses to boot with the mock provider
+A production deployment must use a real gateway and leave
+`PAYMENTS_ALLOW_MOCK` unset — the API refuses to boot with the test provider
 otherwise, so a misconfigured stack cannot silently charge nobody.
+
+#### Adding a payment provider
+
+1. Write an adapter in `apps/api/src/payments/providers/` that implements
+   `PaymentProvider` (checkout, refund, `fetchPayment`, `parseWebhook`) and
+   exports its capabilities.
+2. Register it in `apps/api/src/payments/payment-providers.ts` with its id,
+   label, required environment variables and factory.
+3. Add the credentials to `env.validation.ts` as optional strings.
+
+Nothing else changes: the service, the router, the webhook route and the web
+client already work against the canonical contract. The adapter must pass the
+shared contract suite `apps/api/src/payments/payment-provider.contract.spec.ts`.
 
 ### Response compression
 
@@ -167,24 +217,24 @@ Domain modules keep their tRPC router, Zod contracts, service, and REST controll
 
 Routers live beside their domain as `*.router.ts`. Zod contracts in `*.contracts.ts` are the single source of truth for inputs. Global middleware runs in this order: throttle → logging → domain error. Auth and role middleware are applied per procedure.
 
-| Router            | Procedures                                                                                                                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `admin`           | `dashboard`, `reports`, `listUsers`, `getUser`, `updateUser`, `banUser`, `unbanUser`, `setRole`, `listAllDoctors`, `approveDoctor`, `rejectDoctor`, `verifyDoctor`, `unverifyDoctor` |
-| `appointments`    | `create`, `findMine`, `findUpcoming`, `findHistory`, `findOne`, `updateStatus`, `cancel`, `reschedule`, `sendReminders` (admin)                                                      |
-| `auditLogs`       | `list`                                                                                                                                                                               |
-| `availability`    | `setAvailability`, `getMyAvailability`, `addTimeOff`, `getTimeOff`, `deleteTimeOff`, `getAvailableSlots`, `getSchedule`                                                              |
-| `consent`         | `list`, `record`, `export` (JSON/CSV download), `revokeForAppointment`                                                                                                               |
-| `doctors`         | `list`, `byId`, `register`, `myProfile`, `updateMyProfile`                                                                                                                           |
-| `documents`       | `byAppointment`                                                                                                                                                                      |
-| `notifications`   | `list`, `unreadCount`, `preferences`, `updatePreferences`, `markAllRead`, `markAsRead`                                                                                               |
-| `patients`        | `me`, `updateMe`                                                                                                                                                                     |
-| `payments`        | `createCheckout`, `myPayments`, `byId`, `list` (admin), `refund` (admin), `mockPay` (local mock provider only)                                                                       |
-| `push`            | `vapidPublicKey`, `subscribe`, `unsubscribe`                                                                                                                                         |
-| `records`         | `create`, `byAppointment`, `myRecords`, `myPrescriptions`, `doctorPatients`, `doctorPatientRecords`                                                                                  |
-| `recommendations` | `recommend`, `checkSymptoms`                                                                                                                                                         |
-| `reviews`         | `create`, `byDoctor`, `myReviews`, `hasReviewed`                                                                                                                                     |
-| `securityAlerts`  | `list`, `markAllRead`                                                                                                                                                                |
-| `users`           | `me`, `updateMe`, `sessions`, `revokeSession`, `revokeOtherSessions`, `deleteAccount`                                                                                                |
+| Router            | Procedures                                                                                                                                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin`           | `dashboard`, `reports`, `listUsers`, `getUser`, `updateUser`, `banUser`, `unbanUser`, `setRole`, `listAllDoctors`, `approveDoctor`, `rejectDoctor`, `verifyDoctor`, `unverifyDoctor`      |
+| `appointments`    | `create`, `findMine`, `findUpcoming`, `findHistory`, `findOne`, `updateStatus`, `cancel`, `reschedule`, `sendReminders` (admin)                                                           |
+| `auditLogs`       | `list`                                                                                                                                                                                    |
+| `availability`    | `setAvailability`, `getMyAvailability`, `addTimeOff`, `getTimeOff`, `deleteTimeOff`, `getAvailableSlots`, `getSchedule`                                                                   |
+| `consent`         | `list`, `record`, `export` (JSON/CSV download), `revokeForAppointment`                                                                                                                    |
+| `doctors`         | `list`, `byId`, `register`, `myProfile`, `updateMyProfile`                                                                                                                                |
+| `documents`       | `byAppointment`                                                                                                                                                                           |
+| `notifications`   | `list`, `unreadCount`, `preferences`, `updatePreferences`, `markAllRead`, `markAsRead`                                                                                                    |
+| `patients`        | `me`, `updateMe`                                                                                                                                                                          |
+| `payments`        | `createCheckout`, `myPayments`, `byId`, `activeProvider`, `list` (admin), `providers` (admin), `refund` (admin), `reconcile` (admin), `confirm` (providers with manual confirmation only) |
+| `push`            | `vapidPublicKey`, `subscribe`, `unsubscribe`                                                                                                                                              |
+| `records`         | `create`, `byAppointment`, `myRecords`, `myPrescriptions`, `doctorPatients`, `doctorPatientRecords`                                                                                       |
+| `recommendations` | `recommend`, `checkSymptoms`                                                                                                                                                              |
+| `reviews`         | `create`, `byDoctor`, `myReviews`, `hasReviewed`                                                                                                                                          |
+| `securityAlerts`  | `list`, `markAllRead`                                                                                                                                                                     |
+| `users`           | `me`, `updateMe`, `sessions`, `revokeSession`, `revokeOtherSessions`, `deleteAccount`                                                                                                     |
 
 Public procedures include doctor search and detail, available slots, weekly schedules, and reviews by doctor. Everything else requires a session.
 
@@ -211,7 +261,8 @@ CI fails when the generated contract drifts from the routers.
 | Security alerts | tRPC `securityAlerts.*`                                                                                                |
 | Audit logs      | tRPC `auditLogs.list`                                                                                                  |
 | Admin           | tRPC `admin.*` — dashboard, reports, user list/edit, ban/unban, role changes, doctor approval, rejection, verification |
-| Payments        | `POST /api/payments/webhook` — provider webhook (signature-verified, raw body)                                         |
+| Payments        | `POST /api/payments/webhook` — webhook of the active provider (signature-verified, raw body)                           |
+| Payments        | `POST /api/payments/webhook/:provider` — webhook of a named provider (e.g. `paymongo`, `stripe`)                       |
 | Health          | `GET /` and `GET /api` — uptime, version, and database latency                                                         |
 
 Deleting an account deactivates the user and removes direct identifiers from
@@ -338,35 +389,36 @@ pnpm consent:notice:bump --bump minor  # bump the version everywhere
 
 The API loads the workspace-root `.env` and `.env.local` through `@telehealth/env/load` as its first import. There are no per-app environment files. The full Zod schema is in `src/config/env.validation.ts`; invalid values fail the boot.
 
-| Variable                                                                   | Required   | Default                                       | Purpose                                        |
-| -------------------------------------------------------------------------- | ---------- | --------------------------------------------- | ---------------------------------------------- |
-| `DATABASE_URL`                                                             | Yes        | —                                             | PostgreSQL connection string                   |
-| `BETTER_AUTH_SECRET`                                                       | Yes        | —                                             | Auth signing secret, at least 32 characters    |
-| `PORT`                                                                     | No         | `3001`                                        | API port                                       |
-| `NODE_ENV`                                                                 | No         | `development`                                 | `development`, `production`, or `test`         |
-| `BETTER_AUTH_URL`                                                          | No         | `http://localhost:3001`                       | Public API base URL                            |
-| `CORS_ORIGIN`                                                              | No         | `http://localhost:3000,http://localhost:3001` | Comma-separated allowed origins                |
-| `COOKIE_DOMAIN`                                                            | Production | —                                             | Cross-subdomain session cookie domain          |
-| `REDIS_URL`                                                                | No         | —                                             | Shared limits, cache, and Socket.IO adapter    |
-| `THROTTLE_LIMIT`                                                           | No         | `30`                                          | Requests per 60-second window                  |
-| `RESEND_API_KEY`                                                           | Production | —                                             | Verification, reset, reminder, and alert email |
-| `EMAIL_FROM`                                                               | No         | —                                             | Verified sender address                        |
-| `SESSION_EXPIRY_SECONDS`                                                   | No         | `604800`                                      | Session lifetime                               |
-| `CANCELLATION_WINDOW_HOURS`                                                | No         | `24`                                          | Minimum patient cancellation notice            |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`                                | No         | —                                             | Enables Google OAuth when both are set         |
-| `APPLE_CLIENT_ID` / `APPLE_CLIENT_SECRET`                                  | No         | —                                             | Enables Apple OAuth when both are set          |
-| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`                   | No         | —                                             | Video consultations                            |
-| `PAYMENTS_PROVIDER`                                                        | No         | `mock`                                        | `mock` (local checkout) or `paymongo`          |
-| `PAYMENTS_ALLOW_MOCK`                                                      | No         | `false`                                       | Allow the mock provider in production (demos)  |
-| `PAYMENTS_CURRENCY`                                                        | No         | `PHP`                                         | Currency the consultation fee is charged in    |
-| `PAYMONGO_SECRET_KEY` / `PAYMONGO_WEBHOOK_SECRET`                          | PayMongo   | —                                             | Gateway API key and webhook signing secret     |
-| `WEB_APP_URL`                                                              | No         | `http://localhost:3000`                       | Return URL sent to the payment provider        |
-| `NIM_API_KEY`                                                              | No         | —                                             | AI recommendations                             |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`                 | No         | —                                             | Web Push                                       |
-| `AWS_REGION` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `S3_BUCKET` | No         | —                                             | Private S3 storage                             |
-| `RETENTION_NOTIFICATIONS_DAYS`                                             | No         | `90`                                          | Notification retention                         |
-| `RETENTION_SECURITY_ALERTS_DAYS`                                           | No         | `730`                                         | Security alert retention                       |
-| `RETENTION_AUDIT_LOGS_DAYS`                                                | No         | `2555`                                        | Audit log retention                            |
+| Variable                                                                   | Required   | Default                                       | Purpose                                          |
+| -------------------------------------------------------------------------- | ---------- | --------------------------------------------- | ------------------------------------------------ |
+| `DATABASE_URL`                                                             | Yes        | —                                             | PostgreSQL connection string                     |
+| `BETTER_AUTH_SECRET`                                                       | Yes        | —                                             | Auth signing secret, at least 32 characters      |
+| `PORT`                                                                     | No         | `3001`                                        | API port                                         |
+| `NODE_ENV`                                                                 | No         | `development`                                 | `development`, `production`, or `test`           |
+| `BETTER_AUTH_URL`                                                          | No         | `http://localhost:3001`                       | Public API base URL                              |
+| `CORS_ORIGIN`                                                              | No         | `http://localhost:3000,http://localhost:3001` | Comma-separated allowed origins                  |
+| `COOKIE_DOMAIN`                                                            | Production | —                                             | Cross-subdomain session cookie domain            |
+| `REDIS_URL`                                                                | No         | —                                             | Shared limits, cache, and Socket.IO adapter      |
+| `THROTTLE_LIMIT`                                                           | No         | `30`                                          | Requests per 60-second window                    |
+| `RESEND_API_KEY`                                                           | Production | —                                             | Verification, reset, reminder, and alert email   |
+| `EMAIL_FROM`                                                               | No         | —                                             | Verified sender address                          |
+| `SESSION_EXPIRY_SECONDS`                                                   | No         | `604800`                                      | Session lifetime                                 |
+| `CANCELLATION_WINDOW_HOURS`                                                | No         | `24`                                          | Minimum patient cancellation notice              |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`                                | No         | —                                             | Enables Google OAuth when both are set           |
+| `APPLE_CLIENT_ID` / `APPLE_CLIENT_SECRET`                                  | No         | —                                             | Enables Apple OAuth when both are set            |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`                   | No         | —                                             | Video consultations                              |
+| `PAYMENTS_PROVIDER`                                                        | No         | `mock`                                        | `mock`, `paymongo` or `stripe`                   |
+| `PAYMENTS_ALLOW_MOCK`                                                      | No         | `false`                                       | Allow a test-mode provider in production (demos) |
+| `PAYMENTS_CURRENCY`                                                        | No         | `PHP`                                         | Currency the consultation fee is charged in      |
+| `PAYMONGO_SECRET_KEY` / `PAYMONGO_WEBHOOK_SECRET`                          | PayMongo   | —                                             | Gateway API key and webhook signing secret       |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`                              | Stripe     | —                                             | Gateway API key and webhook signing secret       |
+| `WEB_APP_URL`                                                              | No         | `http://localhost:3000`                       | Return URL sent to the payment provider          |
+| `NIM_API_KEY`                                                              | No         | —                                             | AI recommendations                               |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`                 | No         | —                                             | Web Push                                         |
+| `AWS_REGION` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `S3_BUCKET` | No         | —                                             | Private S3 storage                               |
+| `RETENTION_NOTIFICATIONS_DAYS`                                             | No         | `90`                                          | Notification retention                           |
+| `RETENTION_SECURITY_ALERTS_DAYS`                                           | No         | `730`                                         | Security alert retention                         |
+| `RETENTION_AUDIT_LOGS_DAYS`                                                | No         | `2555`                                        | Audit log retention                              |
 
 Generate a secret with:
 

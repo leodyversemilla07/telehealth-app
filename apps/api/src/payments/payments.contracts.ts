@@ -36,8 +36,13 @@ export const refundPaymentInput = z.object({
 
 export type RefundPaymentInput = z.infer<typeof refundPaymentInput>
 
-export const mockPayInput = z.object({
+/**
+ * Confirm a payment in the local test flow.
+ *
+ * The reference identifies OUR payment; the provider is irrelevant here.
+ */
+export const confirmPaymentInput = z.object({
   reference: z.string().min(1),
 })
 
-export type MockPayInput = z.infer<typeof mockPayInput>
+export type ConfirmPaymentInput = z.infer<typeof confirmPaymentInput>

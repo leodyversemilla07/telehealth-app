@@ -283,7 +283,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
               amount: number
               status: string
             }>
-            mockPay: (input: {
+            confirm: (input: {
               reference: string
             }) => Promise<{ status: string; appointmentId: string }>
           }
@@ -392,8 +392,8 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       // Prisma returns the DECIMAL column as a Decimal instance.
       expect(Number(row.amount)).toBe(5000)
 
-      // The local mock flow settles the payment.
-      const settled = await caller.payments.mockPay({
+      // The local test flow settles the payment.
+      const settled = await caller.payments.confirm({
         reference: checkout.reference,
       })
       expect(settled.status).toBe("PAID")
@@ -417,7 +417,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       const checkout = await caller.payments.createCheckout({
         appointmentId: appt.id,
       })
-      await caller.payments.mockPay({ reference: checkout.reference })
+      await caller.payments.confirm({ reference: checkout.reference })
 
       await expect(
         caller.payments.createCheckout({ appointmentId: appt.id }),

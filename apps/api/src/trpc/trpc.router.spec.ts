@@ -173,10 +173,13 @@ describe("tRPC AppRouter wiring", () => {
             findOne: jest.fn(),
             list: jest.fn().mockResolvedValue([]),
             refund: jest.fn(),
-            markPaid: jest.fn(),
+            reconcile: jest.fn(),
+            confirmPayment: jest.fn(),
+            listProviders: jest.fn().mockReturnValue([]),
+            getActiveProvider: jest.fn().mockReturnValue({ id: "mock" }),
+            activeCapabilities: { manualConfirmation: true },
           },
         },
-        { provide: "PAYMENT_PROVIDER_NAME", useValue: "mock" },
         { provide: PushService, useValue: {} },
         { provide: RecommendationsService, useValue: {} },
         { provide: SecurityAlertsService, useValue: {} },
@@ -305,11 +308,14 @@ describe("tRPC AppRouter wiring", () => {
     )
     expect(procedureNames("payments")).toEqual(
       [
+        "activeProvider",
         "byId",
+        "confirm",
         "createCheckout",
         "list",
-        "mockPay",
         "myPayments",
+        "providers",
+        "reconcile",
         "refund",
       ].sort(),
     )

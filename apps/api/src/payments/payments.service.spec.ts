@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common"
 import type { PaymentProvider } from "./payment-provider"
+import { PaymentProvidersService } from "./payment-providers.service"
 import { PaymentsService } from "./payments.service"
 
 describe("PaymentsService", () => {
@@ -23,8 +24,10 @@ describe("PaymentsService", () => {
   let provider: PaymentProvider & {
     createCheckout: jest.Mock
     refund: jest.Mock
+    fetchPayment: jest.Mock
     parseWebhook: jest.Mock
   }
+  let providers: PaymentProvidersService
 
   const appointment = {
     id: "appt-1",
@@ -51,6 +54,7 @@ describe("PaymentsService", () => {
     paidAt: null,
     refundedAt: null,
     failureReason: null,
+    lastEventId: null,
     createdAt: new Date("2026-11-29T10:00:00.000Z"),
     appointment: {
       startTime: new Date("2026-12-01T10:00:00.000Z"),
@@ -89,19 +93,47 @@ describe("PaymentsService", () => {
     auditLogs = { createLog: jest.fn() }
     provider = {
       name: "mock",
+      capabilities: {
+        hostedCheckout: true,
+        refunds: true,
+        webhooks: false,
+        manualConfirmation: true,
+        testMode: true,
+        supportedCurrencies: ["PHP"],
+        supportedMethods: ["test"],
+      },
       createCheckout: jest.fn().mockResolvedValue({
         id: "mock_pay_ref",
         checkoutUrl: "/patient/payments/checkout/pay_ref",
+        state: "pending",
       }),
       refund: jest.fn().mockResolvedValue({ id: "refund-1", accepted: true }),
+      fetchPayment: jest.fn().mockResolvedValue({
+        providerReference: "mock_pay_ref",
+        state: "pending",
+      }),
       parseWebhook: jest.fn().mockResolvedValue([]),
     }
+
+    providers = {
+      active: provider,
+      activeProviderId: "mock",
+      paymentCurrency: "PHP",
+      resolve: jest.fn().mockReturnValue(provider),
+      describe: jest.fn().mockReturnValue([
+        {
+          id: "mock",
+          label: "Local test checkout",
+          active: true,
+          capabilities: provider.capabilities,
+        },
+      ]),
+    } as unknown as PaymentProvidersService
 
     service = new PaymentsService(
       prisma as never,
       auditLogs as never,
-      provider,
-      "PHP",
+      providers,
       "http://localhost:3000",
     )
   })
@@ -169,11 +201,17 @@ describe("PaymentsService", () => {
         }),
       )
     })
+
+    it("reports the provider mode of the payment", async () => {
+      const result = await service.createCheckout("user-1", "appt-1")
+      expect(result.providerMode).toBe("test")
+      expect(result.provider).toBe("mock")
+    })
   })
 
-  describe("markPaid", () => {
+  describe("confirmPayment", () => {
     it("marks a pending payment as paid and writes an audit log", async () => {
-      const result = await service.markPaid("user-1", "pay_ref")
+      const result = await service.confirmPayment("user-1", "pay_ref")
       expect(prisma.payment.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: "pay-1" },
@@ -194,14 +232,14 @@ describe("PaymentsService", () => {
         ...paymentRow,
         status: "PAID",
       })
-      const result = await service.markPaid("user-1", "pay_ref")
+      const result = await service.confirmPayment("user-1", "pay_ref")
       expect(prisma.payment.update).not.toHaveBeenCalled()
       expect(result.status).toBe("PAID")
     })
 
     it("refuses a payment that belongs to another patient", async () => {
       await expect(
-        service.markPaid("user-2", "pay_ref"),
+        service.confirmPayment("user-2", "pay_ref"),
       ).rejects.toBeInstanceOf(ForbiddenException)
     })
 
@@ -210,7 +248,7 @@ describe("PaymentsService", () => {
         ...paymentRow,
         status: "CANCELLED",
       })
-      await expect(service.markPaid("user-1", "pay_ref")).rejects.toThrow(
+      await expect(service.confirmPayment("user-1", "pay_ref")).rejects.toThrow(
         /cancelled/i,
       )
     })
@@ -220,11 +258,9 @@ describe("PaymentsService", () => {
     it("marks a pending payment as paid", async () => {
       const results = await service.applyWebhookEvents([
         {
+          id: "evt_1",
           reference: "pay_ref",
-          type: "checkout_session.payment.paid",
-          paid: true,
-          failed: false,
-          refunded: false,
+          type: "paid",
         },
       ])
       expect(results[0]).toEqual({
@@ -234,9 +270,34 @@ describe("PaymentsService", () => {
       })
       expect(prisma.payment.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ status: "PAID" }),
+          data: expect.objectContaining({
+            status: "PAID",
+            lastEventId: "evt_1",
+          }),
         }),
       )
+    })
+
+    it("marks a settled payment as refunded", async () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        ...paymentRow,
+        status: "PAID",
+      })
+      const results = await service.applyWebhookEvents([
+        { id: "evt_2", reference: "pay_ref", type: "refunded" },
+      ])
+      expect(results[0]).toEqual({
+        reference: "pay_ref",
+        applied: true,
+        status: "REFUNDED",
+      })
+    })
+
+    it("marks a pending payment as failed", async () => {
+      const results = await service.applyWebhookEvents([
+        { id: "evt_3", reference: "pay_ref", type: "failed" },
+      ])
+      expect(results[0].status).toBe("FAILED")
     })
 
     it("ignores a duplicate paid event", async () => {
@@ -245,13 +306,32 @@ describe("PaymentsService", () => {
         status: "PAID",
       })
       const results = await service.applyWebhookEvents([
-        {
-          reference: "pay_ref",
-          type: "checkout_session.payment.paid",
-          paid: true,
-          failed: false,
-          refunded: false,
-        },
+        { id: "evt_1", reference: "pay_ref", type: "paid" },
+      ])
+      expect(results[0].applied).toBe(false)
+      expect(prisma.payment.update).not.toHaveBeenCalled()
+    })
+
+    it("ignores an event that was already applied", async () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        ...paymentRow,
+        status: "PENDING",
+        lastEventId: "evt_1",
+      })
+      const results = await service.applyWebhookEvents([
+        { id: "evt_1", reference: "pay_ref", type: "paid" },
+      ])
+      expect(results[0].applied).toBe(false)
+      expect(prisma.payment.update).not.toHaveBeenCalled()
+    })
+
+    it("never undoes a settled payment with a late failure event", async () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        ...paymentRow,
+        status: "PAID",
+      })
+      const results = await service.applyWebhookEvents([
+        { id: "evt_4", reference: "pay_ref", type: "failed" },
       ])
       expect(results[0].applied).toBe(false)
       expect(prisma.payment.update).not.toHaveBeenCalled()
@@ -260,13 +340,7 @@ describe("PaymentsService", () => {
     it("ignores an event for an unknown reference", async () => {
       prisma.payment.findUnique.mockResolvedValue(null)
       const results = await service.applyWebhookEvents([
-        {
-          reference: "pay_unknown",
-          type: "checkout_session.payment.paid",
-          paid: true,
-          failed: false,
-          refunded: false,
-        },
+        { id: "evt_1", reference: "pay_unknown", type: "paid" },
       ])
       expect(results[0].applied).toBe(false)
     })
@@ -296,6 +370,11 @@ describe("PaymentsService", () => {
       expect(result.status).toBe("REFUNDED")
     })
 
+    it("refunds through the provider that handled the payment", async () => {
+      await service.refund("admin-1", "pay-1", "Doctor unavailable")
+      expect(providers.resolve).toHaveBeenCalledWith("mock")
+    })
+
     it("refuses to refund a pending payment", async () => {
       prisma.payment.findUnique.mockResolvedValue(paymentRow)
       await expect(
@@ -312,6 +391,55 @@ describe("PaymentsService", () => {
       await expect(
         service.refund("admin-1", "pay-1", "Doctor unavailable"),
       ).rejects.toThrow(/Refund window expired/)
+    })
+
+    it("refuses when the provider does not support refunds", async () => {
+      const limited = {
+        ...provider,
+        capabilities: { ...provider.capabilities, refunds: false },
+      }
+      ;(providers.resolve as jest.Mock).mockReturnValue(limited)
+
+      await expect(
+        service.refund("admin-1", "pay-1", "Doctor unavailable"),
+      ).rejects.toThrow(/does not support refunds/i)
+    })
+  })
+
+  describe("reconcile", () => {
+    it("applies the state the provider reports", async () => {
+      provider.fetchPayment.mockResolvedValue({
+        providerReference: "mock_pay_ref",
+        state: "paid",
+      })
+
+      const result = await service.reconcile("pay-1")
+
+      expect(result.reconciled).toBe(true)
+      expect(prisma.payment.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: "PAID" }),
+        }),
+      )
+    })
+
+    it("does nothing when the provider reports no change", async () => {
+      provider.fetchPayment.mockResolvedValue({
+        providerReference: "mock_pay_ref",
+        state: "pending",
+      })
+
+      const result = await service.reconcile("pay-1")
+
+      expect(result.reconciled).toBe(false)
+      expect(prisma.payment.update).not.toHaveBeenCalled()
+    })
+
+    it("reports an unreachable provider", async () => {
+      provider.fetchPayment.mockResolvedValue(null)
+      await expect(service.reconcile("pay-1")).rejects.toThrow(
+        /could not be reached/i,
+      )
     })
   })
 
@@ -342,5 +470,11 @@ describe("PaymentsService", () => {
       where: { appointmentId: "appt-1", status: "PENDING" },
       data: { status: "CANCELLED" },
     })
+  })
+
+  it("lists the available providers", () => {
+    expect(service.listProviders()).toEqual([
+      expect.objectContaining({ id: "mock", active: true }),
+    ])
   })
 })

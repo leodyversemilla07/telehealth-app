@@ -27,7 +27,7 @@ import { recordConsentInput, consentExportInput, revokeAppointmentConsentInput }
 import { documentsByAppointmentInput } from "../../documents/documents.contracts";
 import { notificationListInput, notificationPreferencesInput, notificationIdInput } from "../../notifications/notifications.contracts";
 import { updatePatientProfileInput } from "../../patients/patients.contracts";
-import { createCheckoutInput, paymentIdInput, listPaymentsInput, refundPaymentInput, mockPayInput } from "../../payments/payments.contracts";
+import { createCheckoutInput, paymentIdInput, listPaymentsInput, refundPaymentInput, confirmPaymentInput } from "../../payments/payments.contracts";
 import { pushSubscriptionInput, pushUnsubscribeInput } from "../../push/push.contracts";
 import { symptomDescriptionInput } from "../../recommendations/recommendations.contracts";
 import { createConsultationInput, byAppointmentInput, patientIdInput } from "../../records/records.contracts";
@@ -237,9 +237,16 @@ const appRouter = t.router({
     refund: publicProcedure
       .input(refundPaymentInput)
       .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["refund"]>>),
-    mockPay: publicProcedure
-      .input(mockPayInput)
-      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["mockPay"]>>)
+    reconcile: publicProcedure
+      .input(paymentIdInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["reconcile"]>>),
+    activeProvider: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["activeProvider"]>>),
+    providers: publicProcedure
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["providers"]>>),
+    confirm: publicProcedure
+      .input(confirmPaymentInput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as unknown as Awaited<ReturnType<PaymentsRouter["confirm"]>>)
     }),
   push: t.router({
     vapidPublicKey: publicProcedure

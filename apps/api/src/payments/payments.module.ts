@@ -2,26 +2,32 @@ import { Logger, Module, type OnModuleInit } from "@nestjs/common"
 import { AuditLogsModule } from "../audit-logs/audit-logs.module"
 import { PrismaModule } from "../prisma/prisma.module"
 import { TrpcModule } from "../trpc/trpc.module"
-import { MockPaymentProvider } from "./mock-payment.provider"
 import type { PaymentProvider } from "./payment-provider"
+import {
+  createPaymentProvider,
+  DEFAULT_PAYMENT_PROVIDER,
+  getPaymentProviderDefinition,
+} from "./payment-providers"
+import { PaymentProvidersService } from "./payment-providers.service"
 import { PaymentsController } from "./payments.controller"
 import { PaymentsRouter } from "./payments.router"
 import { PaymentsService } from "./payments.service"
-import { PayMongoPaymentProvider } from "./paymongo-payment.provider"
 
 /**
  * Payments module.
  *
- * The provider is chosen by configuration:
+ * The gateway is chosen by configuration and resolved through the provider
+ * registry (`payment-providers.ts`), so this module contains no
+ * gateway-specific code:
  *
  * - `mock`    (default) — local checkout page, no external calls. Handy for
  *              development and demos; refused in production unless the
  *              operator explicitly opts in with PAYMENTS_ALLOW_MOCK=true.
- * - `paymongo` — the Philippine gateway (GCash, Maya, cards) used in
- *              production. Requires PAYMONGO_SECRET_KEY.
+ * - `paymongo` — the Philippine gateway (GCash, Maya, cards).
+ * - `stripe`   — international cards and wallets.
  *
- * The provider is provided under the `PAYMENT_PROVIDER` token so the service
- * stays independent of the concrete gateway.
+ * Every provider is built through the registry, which refuses to build a
+ * provider whose credentials are missing.
  */
 @Module({
   imports: [PrismaModule, AuditLogsModule, TrpcModule],
@@ -29,62 +35,49 @@ import { PayMongoPaymentProvider } from "./paymongo-payment.provider"
   providers: [
     PaymentsService,
     PaymentsRouter,
-    MockPaymentProvider,
+    PaymentProvidersService,
     {
       // The gateway credentials are configuration, not injectable services —
-      // build the provider from the environment.
-      provide: PayMongoPaymentProvider,
-      useFactory: () =>
-        new PayMongoPaymentProvider(
-          process.env.PAYMONGO_SECRET_KEY ?? "",
-          process.env.PAYMONGO_WEBHOOK_SECRET ?? "",
-        ),
-    },
-    {
+      // build the provider from the environment through the registry.
       provide: "PAYMENT_PROVIDER",
-      inject: [MockPaymentProvider, PayMongoPaymentProvider],
-      useFactory: (
-        mock: MockPaymentProvider,
-        paymongo: PayMongoPaymentProvider,
-      ): PaymentProvider => {
-        const provider = (process.env.PAYMENTS_PROVIDER ?? "mock").toLowerCase()
+      useFactory: (): PaymentProvider => {
+        const id = (
+          process.env.PAYMENTS_PROVIDER ?? DEFAULT_PAYMENT_PROVIDER
+        ).toLowerCase()
+        const definition = getPaymentProviderDefinition(id)
+        if (!definition) {
+          throw new Error(
+            `Unknown PAYMENTS_PROVIDER "${id}" — see the provider registry`,
+          )
+        }
+
         const isProduction = process.env.NODE_ENV === "production"
         const allowMockInProduction =
           (process.env.PAYMENTS_ALLOW_MOCK ?? "false").toLowerCase() === "true"
 
-        if (provider === "paymongo") {
-          const secretKey = process.env.PAYMONGO_SECRET_KEY
-          if (!secretKey) {
-            throw new Error(
-              "PAYMONGO_SECRET_KEY is required when PAYMENTS_PROVIDER=paymongo",
-            )
-          }
-          return paymongo
-        }
-
-        if (provider !== "mock") {
-          throw new Error(
-            `Unknown PAYMENTS_PROVIDER "${provider}" — use "mock" or "paymongo"`,
-          )
-        }
-
-        if (isProduction && !allowMockInProduction) {
+        if (
+          definition.capabilities.testMode &&
+          isProduction &&
+          !allowMockInProduction
+        ) {
           // A production deployment must charge real money through a gateway;
-          // the mock provider would let anyone mark a payment as paid. Demo
+          // the test provider would let anyone mark a payment as paid. Demo
           // deployments can opt in explicitly (the UI labels those payments
           // as test mode).
           throw new Error(
-            "PAYMENTS_PROVIDER=mock is not allowed in production — configure PAYMENTS_PROVIDER=paymongo (or set PAYMENTS_ALLOW_MOCK=true for a demo deployment)",
+            `PAYMENTS_PROVIDER=${id} is not allowed in production — configure a real payment gateway (or set PAYMENTS_ALLOW_MOCK=true for a demo deployment)`,
           )
         }
 
-        return mock
+        return createPaymentProvider(id, process.env)
       },
     },
     {
-      provide: "PAYMENT_PROVIDER_NAME",
-      inject: ["PAYMENT_PROVIDER"],
-      useFactory: (provider: PaymentProvider) => provider.name,
+      provide: "PAYMENT_PROVIDER_ID",
+      useFactory: () =>
+        (
+          process.env.PAYMENTS_PROVIDER ?? DEFAULT_PAYMENT_PROVIDER
+        ).toLowerCase(),
     },
     {
       provide: "PAYMENT_CURRENCY",
@@ -98,7 +91,7 @@ import { PayMongoPaymentProvider } from "./paymongo-payment.provider"
         "http://localhost:3000",
     },
   ],
-  exports: [PaymentsService],
+  exports: [PaymentsService, PaymentProvidersService],
 })
 export class PaymentsModule implements OnModuleInit {
   private readonly logger = new Logger(PaymentsModule.name)
@@ -107,13 +100,15 @@ export class PaymentsModule implements OnModuleInit {
 
   onModuleInit() {
     // Log the active provider so an operator can see it in the boot log.
-    const provider = this.payments.paymentProvider.name
-    if (provider === "mock" && process.env.NODE_ENV === "production") {
+    const capabilities = this.payments.activeCapabilities
+    if (capabilities.testMode && process.env.NODE_ENV === "production") {
       this.logger.warn(
-        "Payments are running in TEST MODE (mock provider) — no real money is charged. Set PAYMENTS_PROVIDER=paymongo before taking real payments.",
+        "Payments are running in TEST MODE (local test provider) — no real money is charged. Configure a real payment gateway before taking payments.",
       )
       return
     }
-    this.logger.log(`Payments provider: ${provider}`)
+    this.logger.log(
+      `Payments provider: ${this.payments.listProviders().find((p) => p.active)?.label ?? "unknown"}`,
+    )
   }
 }

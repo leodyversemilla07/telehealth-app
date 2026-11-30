@@ -69,31 +69,31 @@ The application is designed as a **minimal viable product (MVP)** with two prima
 
 ### 1.2 Product Scope
 
-| Feature                    | Description                                                                                                   | Status                                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Patient Account            | Register using email and password                                                                             | ✅ Implemented                                  |
-| Patient Profile            | Name, birthday, weight, height, profile picture, contact details, basic medical history                       | ✅ Implemented                                  |
-| Doctor Discovery           | Browse doctors, view availability, filter by specialization                                                   | ✅ Implemented                                  |
-| AI Recommendation          | AI recommends doctors based on patient symptoms/needs via NVIDIA NIM                                          | ✅ Implemented                                  |
-| Appointment Booking        | Book, reschedule, cancel consultations online                                                                 | ✅ Implemented                                  |
-| Real-time Notifications    | Push notifications for booked, upcoming, and updated appointments                                             | ✅ Implemented                                  |
-| Consultation Session       | Join video call for virtual consultation (LiveKit)                                                            | ✅ Implemented (requires LIVEKIT_* credentials) |
-| Appointment History        | View past consultations and records                                                                           | ✅ Implemented                                  |
-| Medical Records            | View basic medical records and prescriptions                                                                  | ✅ Implemented                                  |
-| Doctor Account             | Register using email and password                                                                             | ✅ Implemented                                  |
-| Doctor Profile             | Add profile details, bio, and specialization                                                                  | ✅ Implemented                                  |
-| Schedule Management        | Manage consultation schedules, restrict unavailable time slots                                                | ✅ Implemented                                  |
-| Consultation Notes         | Add medical notes and/or prescriptions after appointments                                                     | ✅ Implemented                                  |
-| In-app Chat                | Secure real-time messaging between patient and doctor                                                         | ✅ Implemented                                  |
-| Doctor Reviews             | Rate and review doctors after consultations                                                                   | ✅ Implemented                                  |
-| Admin Dashboard            | Manage users, approve doctors, view audit logs                                                                | ✅ Implemented                                  |
-| Privacy Consent at Sign-up | Explicit consent checkbox + ConsentLog on registration (F-AUTH-07)                                            | ✅ Implemented                                  |
-| Consultation Consent       | Versioned, appointment-scoped data-sharing consent enforced server-side at booking (F-APPT-10)                | ✅ Implemented                                  |
-| Consent Withdrawal         | Patients can withdraw the consent of an upcoming appointment and export their consent history (F-APPT-11/12)  | ✅ Implemented                                  |
-| Consultation Payments      | Consultation fee collected through a payment gateway before the consultation (F-PAY)                          | ✅ Implemented (PayMongo + local mock)          |
-| Account Deletion           | DELETE /api/users/me + UI; deactivates user, removes direct identifiers, retains anonymized clinical records. | ✅ Implemented                                  |
-| Server-side Route Guard    | Next.js 16 proxy.ts session check on protected areas                                                          | ✅ Implemented                                  |
-| Standardized Error Codes   | SRS Appendix C codes in every error response (NFR-REL-03)                                                     | ✅ Implemented                                  |
+| Feature                    | Description                                                                                                   | Status                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Patient Account            | Register using email and password                                                                             | ✅ Implemented                                                   |
+| Patient Profile            | Name, birthday, weight, height, profile picture, contact details, basic medical history                       | ✅ Implemented                                                   |
+| Doctor Discovery           | Browse doctors, view availability, filter by specialization                                                   | ✅ Implemented                                                   |
+| AI Recommendation          | AI recommends doctors based on patient symptoms/needs via NVIDIA NIM                                          | ✅ Implemented                                                   |
+| Appointment Booking        | Book, reschedule, cancel consultations online                                                                 | ✅ Implemented                                                   |
+| Real-time Notifications    | Push notifications for booked, upcoming, and updated appointments                                             | ✅ Implemented                                                   |
+| Consultation Session       | Join video call for virtual consultation (LiveKit)                                                            | ✅ Implemented (requires LIVEKIT_* credentials)                  |
+| Appointment History        | View past consultations and records                                                                           | ✅ Implemented                                                   |
+| Medical Records            | View basic medical records and prescriptions                                                                  | ✅ Implemented                                                   |
+| Doctor Account             | Register using email and password                                                                             | ✅ Implemented                                                   |
+| Doctor Profile             | Add profile details, bio, and specialization                                                                  | ✅ Implemented                                                   |
+| Schedule Management        | Manage consultation schedules, restrict unavailable time slots                                                | ✅ Implemented                                                   |
+| Consultation Notes         | Add medical notes and/or prescriptions after appointments                                                     | ✅ Implemented                                                   |
+| In-app Chat                | Secure real-time messaging between patient and doctor                                                         | ✅ Implemented                                                   |
+| Doctor Reviews             | Rate and review doctors after consultations                                                                   | ✅ Implemented                                                   |
+| Admin Dashboard            | Manage users, approve doctors, view audit logs                                                                | ✅ Implemented                                                   |
+| Privacy Consent at Sign-up | Explicit consent checkbox + ConsentLog on registration (F-AUTH-07)                                            | ✅ Implemented                                                   |
+| Consultation Consent       | Versioned, appointment-scoped data-sharing consent enforced server-side at booking (F-APPT-10)                | ✅ Implemented                                                   |
+| Consent Withdrawal         | Patients can withdraw the consent of an upcoming appointment and export their consent history (F-APPT-11/12)  | ✅ Implemented                                                   |
+| Consultation Payments      | Consultation fee collected through a payment gateway before the consultation (F-PAY)                          | ✅ Implemented (provider-agnostic: PayMongo, Stripe, local test) |
+| Account Deletion           | DELETE /api/users/me + UI; deactivates user, removes direct identifiers, retains anonymized clinical records. | ✅ Implemented                                                   |
+| Server-side Route Guard    | Next.js 16 proxy.ts session check on protected areas                                                          | ✅ Implemented                                                   |
+| Standardized Error Codes   | SRS Appendix C codes in every error response (NFR-REL-03)                                                     | ✅ Implemented                                                   |
 
 ### 1.3 Definitions, Acronyms, and Abbreviations
 
@@ -362,16 +362,19 @@ booked ──→ confirmed ──→ in_progress ──→ completed
 
 #### Functional Requirements
 
-| ID       | Requirement                                                                                                                                             | Verification                                                                                       |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| F-PAY-01 | The system shall derive the payable amount from the Doctor's listed consultation fee. The client shall never send an amount.                            | Test: The checkout is created for the doctor's listed price; a client-supplied amount is ignored   |
-| F-PAY-02 | The system shall open a hosted checkout session with the configured payment provider and redirect the Patient to it.                                    | Test: `payments.createCheckout` returns the provider's checkout URL                                |
-| F-PAY-03 | The system shall mark a payment as settled only after the provider confirms it (signed webhook).                                                        | Test: An unsigned webhook is rejected; a signed webhook settles the matching payment               |
-| F-PAY-04 | The system shall apply webhook events idempotently (providers retry deliveries).                                                                        | Test: A repeated "paid" event does not change the payment again                                    |
-| F-PAY-05 | The system shall close pending payments when the appointment is cancelled so a cancelled consultation cannot be paid for.                               | Test: Cancelling the appointment moves the pending payment to `CANCELLED`                          |
-| F-PAY-06 | The system shall allow an administrator to refund a settled payment through the provider and record the refund in the audit log.                        | Test: `payments.refund` calls the provider, marks the payment `REFUNDED` and writes an audit entry |
-| F-PAY-07 | The system shall never expose clinical data to the payment provider. Only the amount, a description and the Patient's contact details leave the system. | Test: The checkout payload carries the reference, amount and billing details only                  |
-| F-PAY-08 | The system shall refuse the local mock payment flow outside development.                                                                                | Test: The API refuses to boot with `PAYMENTS_PROVIDER=mock` in production                          |
+| ID       | Requirement                                                                                                                                                                                       | Verification                                                                                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| F-PAY-01 | The system shall derive the payable amount from the Doctor's listed consultation fee. The client shall never send an amount.                                                                      | Test: The checkout is created for the doctor's listed price; a client-supplied amount is ignored                                  |
+| F-PAY-02 | The system shall open a hosted checkout session with the configured payment provider and redirect the Patient to it.                                                                              | Test: `payments.createCheckout` returns the provider's checkout URL                                                               |
+| F-PAY-03 | The system shall mark a payment as settled only after the provider confirms it (signed webhook).                                                                                                  | Test: An unsigned webhook is rejected; a signed webhook settles the matching payment                                              |
+| F-PAY-04 | The system shall apply webhook events idempotently (providers retry deliveries).                                                                                                                  | Test: A repeated "paid" event does not change the payment again                                                                   |
+| F-PAY-05 | The system shall close pending payments when the appointment is cancelled so a cancelled consultation cannot be paid for.                                                                         | Test: Cancelling the appointment moves the pending payment to `CANCELLED`                                                         |
+| F-PAY-06 | The system shall allow an administrator to refund a settled payment through the provider and record the refund in the audit log.                                                                  | Test: `payments.refund` calls the provider, marks the payment `REFUNDED` and writes an audit entry                                |
+| F-PAY-07 | The system shall never expose clinical data to the payment provider. Only the amount, a description and the Patient's contact details leave the system.                                           | Test: The checkout payload carries the reference, amount and billing details only                                                 |
+| F-PAY-08 | The system shall refuse the local test payment flow outside development.                                                                                                                          | Test: The API refuses to boot with `PAYMENTS_PROVIDER=mock` in production                                                         |
+| F-PAY-09 | The system shall integrate with payment providers through a provider-agnostic adapter layer: the booking flow, the webhook handling and the admin console shall not depend on a specific gateway. | Test: The provider contract suite passes for every registered gateway (local test, PayMongo, Stripe)                              |
+| F-PAY-10 | The system shall normalize each gateway's webhooks into a canonical event model and shall verify the gateway's signature over the unmodified request body before applying an event.               | Test: Each adapter translates its own payload into a canonical event; a broken signature is rejected                              |
+| F-PAY-11 | The system shall allow the payment provider to be replaced by configuration alone, without a code change to the booking or payment flow.                                                          | Test: `PAYMENTS_PROVIDER` selects the gateway; the configuration validation asks the provider registry which credentials it needs |
 
 #### Payment lifecycle
 
@@ -381,6 +384,43 @@ pending ──→ paid ──→ refunded
    ├──→ failed
    └──→ cancelled
 ```
+
+#### Provider integration (provider-agnostic)
+
+The consultation fee is collected through an **adapter layer** instead of a
+gateway-specific service. Every gateway implements one contract
+(`PaymentProvider`) and is registered in `apps/api/src/payments/payment-providers.ts`:
+
+```
+                 ┌──────────────────────────────┐
+  booking ─────▶ │ PaymentsService (canonical)  │ ─────▶ payments table
+                 └──────────────┬───────────────┘
+                                │  PaymentProvider contract
+              ┌─────────────────┼─────────────────┐
+              ▼                 ▼                 ▼
+        local test         PayMongo            Stripe
+        (test mode)      (GCash/Maya)      (cards/wallets)
+```
+
+| Layer                  | Responsibility                                                                                            |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| `payment-provider.ts`  | The canonical contract: checkout, refund, `fetchPayment`, canonical webhook events, declared capabilities |
+| `payment-providers.ts` | The registry: the only place that knows gateway ids, labels and required credentials                      |
+| `providers/*.ts`       | One adapter per gateway: API shape, signature scheme and event translation                                |
+| `payments.service.ts`  | Gateway-agnostic logic: amount, state transitions, idempotency, audit trail                               |
+
+Rules that keep the layer honest:
+
+- The service asks **capabilities** (`refunds`, `webhooks`, `manualConfirmation`,
+  `testMode`) instead of comparing gateway names.
+- Webhook payloads are translated into canonical events (`paid`, `failed`,
+  `refunded`, `pending`, `expired`); the service never parses a gateway's
+  own event names.
+- Signatures are verified over the unmodified raw body in constant time.
+- A missed webhook is recovered with `payments.reconcile`, which asks the
+  gateway for the current state (gateways rarely replay missed deliveries).
+- Every adapter must pass the shared provider contract suite
+  (`payment-provider.contract.spec.ts`) before it is accepted.
 
 ### 3.7 Consultation Session
 
@@ -870,21 +910,24 @@ POST /api/storage/upload               # Upload file (profile photo, etc.)
 
 ### Appendix C: Error Codes
 
-| Code                       | HTTP Status | Description                                                                   |
-| -------------------------- | ----------- | ----------------------------------------------------------------------------- |
-| `UNAUTHORIZED`             | 401         | Missing or invalid authentication token                                       |
-| `FORBIDDEN`                | 403         | Authenticated but insufficient permissions                                    |
-| `NOT_FOUND`                | 404         | Resource does not exist                                                       |
-| `VALIDATION_ERROR`         | 422         | Request body failed validation                                                |
-| `CONFLICT`                 | 409         | Resource conflict (e.g., double-booking)                                      |
-| `RATE_LIMITED`             | 429         | Too many requests                                                             |
-| `SLOT_UNAVAILABLE`         | 409         | Requested time slot is no longer available                                    |
-| `CANCELLATION_WINDOW`      | 422         | Cannot cancel outside allowed window                                          |
-| `LICENSE_EXPIRED`          | 403         | Doctor's PRC license is expired                                               |
-| `PRIVACY_CONSENT_REQUIRED` | 403         | Required privacy/consultation consent not granted                             |
-| `PAYMENT_NOT_CONFIGURED`   | 400         | The requested payment procedure is not available with the configured provider |
-| `PAYMENT_REFUND_REJECTED`  | 400         | The payment provider rejected the refund request                              |
-| `INTERNAL_ERROR`           | 500         | Unexpected server error                                                       |
+| Code                           | HTTP Status | Description                                                                   |
+| ------------------------------ | ----------- | ----------------------------------------------------------------------------- |
+| `UNAUTHORIZED`                 | 401         | Missing or invalid authentication token                                       |
+| `FORBIDDEN`                    | 403         | Authenticated but insufficient permissions                                    |
+| `NOT_FOUND`                    | 404         | Resource does not exist                                                       |
+| `VALIDATION_ERROR`             | 422         | Request body failed validation                                                |
+| `CONFLICT`                     | 409         | Resource conflict (e.g., double-booking)                                      |
+| `RATE_LIMITED`                 | 429         | Too many requests                                                             |
+| `SLOT_UNAVAILABLE`             | 409         | Requested time slot is no longer available                                    |
+| `CANCELLATION_WINDOW`          | 422         | Cannot cancel outside allowed window                                          |
+| `LICENSE_EXPIRED`              | 403         | Doctor's PRC license is expired                                               |
+| `PRIVACY_CONSENT_REQUIRED`     | 403         | Required privacy/consultation consent not granted                             |
+| `PAYMENT_NOT_CONFIGURED`       | 400         | The requested payment procedure is not available with the configured provider |
+| `PAYMENT_REFUND_REJECTED`      | 400         | The payment provider rejected the refund request                              |
+| `PAYMENT_REFUND_UNSUPPORTED`   | 400         | The payment provider that handled the payment does not support refunds        |
+| `PAYMENT_PROVIDER_UNKNOWN`     | 400         | The webhook names a payment provider that is not registered                   |
+| `PAYMENT_PROVIDER_UNAVAILABLE` | 400         | The payment provider could not be reached (reconcile failed)                  |
+| `INTERNAL_ERROR`               | 500         | Unexpected server error                                                       |
 
 ### Appendix D: Production Readiness
 
@@ -935,6 +978,7 @@ Formal privacy, regulatory, certification, and data-residency review remains out
 | 1.5     | 2026-11-28 | System | Added F-APPT-10 (appointment-scoped, versioned consultation data-sharing consent enforced server-side at booking) and extended the ConsentLog model with `appointmentId`/`policyVersion`.                                                                                     |
 | 1.7     | 2026-11-29 | System | Added F-APPT-11 (withdrawal of the consultation consent for an upcoming appointment) and F-APPT-12 (export of the consent history as JSON/CSV). Added `consent.revokeForAppointment` and `consent.export`, plus the notice-version bump tooling (`pnpm consent:notice:bump`). |
 | 1.6     | 2026-11-29 | System | Added §3.6 Consultation Payments (F-PAY-01…F-PAY-08): the consultation fee is collected through a payment gateway, settled by signed webhooks and refunded by administrators. Added the `payments` router and the Payment model.                                              |
+| 1.8     | 2026-11-30 | System | Made the payment layer provider-agnostic (F-PAY-09…F-PAY-11): a canonical provider contract, a provider registry, a shared adapter contract suite, a Stripe adapter, canonical webhook events, a webhook route per provider and a reconcile procedure for missed webhooks.    |
 
 ---
 

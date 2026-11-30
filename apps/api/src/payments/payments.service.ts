@@ -10,7 +10,13 @@ import type { PaymentStatus, Prisma } from "@telehealth/db"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { ERROR_CODES } from "../common/errors/error-codes"
 import { PrismaService } from "../prisma/prisma.service"
-import type { PaymentEvent, PaymentProvider } from "./payment-provider"
+import type {
+  PaymentEvent,
+  PaymentEventType,
+  PaymentState,
+} from "./payment-provider"
+import { capabilitiesForProvider, labelForProvider } from "./payment-providers"
+import { PaymentProvidersService } from "./payment-providers.service"
 
 /** A payment as exposed to the API clients. */
 export interface PaymentDto {
@@ -19,7 +25,12 @@ export interface PaymentDto {
   amount: number
   currency: string
   status: PaymentStatus
+  /** The provider that handles this payment ("mock", "paymongo", "stripe"). */
   provider: string
+  /** "live" — real money moves; "test" — no real money is charged. */
+  providerMode: "live" | "test"
+  /** Human-readable provider name. */
+  providerLabel: string
   reference: string
   checkoutUrl: string | null
   paidAt: string | null
@@ -56,8 +67,11 @@ type PaymentWithAppointment = Prisma.PaymentGetPayload<{
  * The fee is always the doctor's listed `pricePerVisit`; the client never
  * sends an amount. A payment row is created in PENDING state, the provider
  * checkout is opened, and the row moves to PAID when the provider confirms
- * the payment (webhook) or when the patient confirms it in the local mock
+ * the payment (webhook) or when the patient confirms it in the local test
  * flow.
+ *
+ * The service is provider-agnostic: it works against the canonical
+ * {@link PaymentProvider} contract, so it never mentions a concrete gateway.
  */
 @Injectable()
 export class PaymentsService {
@@ -66,13 +80,13 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
-    @Inject("PAYMENT_PROVIDER") private readonly provider: PaymentProvider,
-    @Inject("PAYMENT_CURRENCY") private readonly currency: string,
+    private readonly providers: PaymentProvidersService,
     @Inject("PAYMENT_WEB_URL") private readonly webUrl: string,
   ) {}
 
   /** Serialize a payment row for the API. */
   toDto(payment: PaymentWithAppointment): PaymentDto {
+    const capabilities = capabilitiesForProvider(payment.provider)
     return {
       id: payment.id,
       appointmentId: payment.appointmentId,
@@ -80,6 +94,8 @@ export class PaymentsService {
       currency: payment.currency,
       status: payment.status,
       provider: payment.provider,
+      providerMode: capabilities?.testMode ? "test" : "live",
+      providerLabel: labelForProvider(payment.provider),
       reference: payment.reference,
       checkoutUrl: payment.checkoutUrl,
       paidAt: payment.paidAt?.toISOString() ?? null,
@@ -151,11 +167,12 @@ export class PaymentsService {
 
     const reference = existing?.reference ?? this.buildReference(appointmentId)
     const amountInMinorUnits = Math.round(amount * 100)
+    const provider = this.providers.active
 
-    const checkout = await this.provider.createCheckout({
+    const checkout = await provider.createCheckout({
       reference,
       amount: amountInMinorUnits,
-      currency: this.currency,
+      currency: this.providers.paymentCurrency,
       description: `Consultation with Dr. ${appointment.doctor.user.name ?? "doctor"}`,
       successUrl: `${this.webUrl}/patient/appointments/${appointmentId}?payment=success`,
       cancelUrl: `${this.webUrl}/patient/appointments/${appointmentId}?payment=cancelled`,
@@ -172,8 +189,8 @@ export class PaymentsService {
         appointmentId,
         patientId,
         amount,
-        currency: this.currency,
-        provider: this.provider.name,
+        currency: this.providers.paymentCurrency,
+        provider: provider.name,
         reference,
         providerReference: checkout.id,
         checkoutUrl: checkout.checkoutUrl,
@@ -191,7 +208,7 @@ export class PaymentsService {
         patientId,
         "Opened payment checkout",
         appointmentId,
-        `Provider: ${this.provider.name}; Amount: ${amount} ${this.currency}`,
+        `Provider: ${provider.name}; Amount: ${amount} ${this.providers.paymentCurrency}`,
       )
     } catch (err) {
       this.logger.error("Failed to create payment audit log:", err)
@@ -258,14 +275,15 @@ export class PaymentsService {
   }
 
   /**
-   * Mark a pending payment as paid.
+   * Confirm a payment in the local test flow.
    *
-   * This is the local mock flow: the patient confirms the payment in the app.
-   * It is only reachable while the mock provider is configured — the router
-   * refuses the procedure otherwise, so a production deployment cannot be
-   * tricked into marking payments as paid without the gateway.
+   * The patient confirms the payment in the app. It is only reachable while
+   * the active provider supports manual confirmation (the local test
+   * provider) — the router refuses the procedure for real gateways, so a
+   * production deployment cannot be tricked into marking payments as paid
+   * without the gateway.
    */
-  async markPaid(patientId: string, reference: string) {
+  async confirmPayment(patientId: string, reference: string) {
     const payment = await this.prisma.payment.findUnique({
       where: { reference },
       include: PAYMENT_INCLUDE,
@@ -309,7 +327,8 @@ export class PaymentsService {
    *
    * Webhooks are delivered at least once, so applying the same event twice
    * must not change the outcome: transitions are only applied from the
-   * states they are valid for.
+   * states they are valid for, and an event id that was already applied is
+   * skipped.
    */
   async applyWebhookEvents(events: PaymentEvent[]) {
     const results: { reference: string; applied: boolean; status?: string }[] =
@@ -327,11 +346,17 @@ export class PaymentsService {
         continue
       }
 
-      let status: PaymentStatus | null = null
-      if (event.paid && payment.status === "PENDING") status = "PAID"
-      else if (event.refunded && payment.status === "PAID") status = "REFUNDED"
-      else if (event.failed && payment.status === "PENDING") status = "FAILED"
+      if (payment.lastEventId && payment.lastEventId === event.id) {
+        // The gateway delivered the same event twice — nothing to do.
+        results.push({
+          reference: event.reference,
+          applied: false,
+          status: payment.status,
+        })
+        continue
+      }
 
+      const status = this.nextStatus(payment.status, event.type)
       if (!status) {
         results.push({
           reference: event.reference,
@@ -348,6 +373,7 @@ export class PaymentsService {
           paidAt: status === "PAID" ? new Date() : payment.paidAt,
           refundedAt: status === "REFUNDED" ? new Date() : payment.refundedAt,
           failureReason: status === "FAILED" ? event.type : null,
+          lastEventId: event.id,
         },
       })
 
@@ -377,6 +403,25 @@ export class PaymentsService {
   }
 
   /**
+   * The status a provider event moves a payment to.
+   *
+   * Only the transitions that make sense are allowed: a payment can be paid
+   * once and refunded once, and a late "failed" event can never undo a
+   * settled payment.
+   */
+  private nextStatus(
+    current: PaymentStatus,
+    event: PaymentEventType,
+  ): PaymentStatus | null {
+    if (event === "paid" && current === "PENDING") return "PAID"
+    if (event === "refunded" && current === "PAID") return "REFUNDED"
+    if ((event === "failed" || event === "expired") && current === "PENDING") {
+      return "FAILED"
+    }
+    return null
+  }
+
+  /**
    * Refund a settled payment.
    *
    * The provider performs the refund; the row is only marked REFUNDED when
@@ -399,7 +444,17 @@ export class PaymentsService {
       throw new BadRequestException("This payment has no provider reference")
     }
 
-    const result = await this.provider.refund({
+    // Refund through the provider that handled the payment — not through
+    // whichever provider happens to be active now.
+    const provider = this.providers.resolve(payment.provider)
+    if (!provider.capabilities.refunds) {
+      throw new BadRequestException({
+        code: ERROR_CODES.PAYMENT_REFUND_UNSUPPORTED,
+        message: `The ${provider.name} provider does not support refunds`,
+      })
+    }
+
+    const result = await provider.refund({
       providerReference: payment.providerReference,
       amount: Math.round(Number(payment.amount) * 100),
       reason,
@@ -433,6 +488,65 @@ export class PaymentsService {
   }
 
   /**
+   * Reconcile a payment with the provider.
+   *
+   * Gateways usually do not replay missed webhooks, so an operator can ask
+   * the provider for the current state of a payment and apply it.
+   */
+  async reconcile(paymentId: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: PAYMENT_INCLUDE,
+    })
+    if (!payment) throw new NotFoundException("Payment not found")
+    if (!payment.providerReference) {
+      throw new BadRequestException("This payment has no provider reference")
+    }
+
+    const provider = this.providers.resolve(payment.provider)
+    const details = await provider.fetchPayment(payment.providerReference)
+    if (!details) {
+      throw new BadRequestException({
+        code: ERROR_CODES.PAYMENT_PROVIDER_UNAVAILABLE,
+        message: `The ${provider.name} provider could not be reached`,
+      })
+    }
+
+    const state: PaymentState = details.state
+    const status = this.nextStatus(payment.status, stateToEventType(state))
+    if (!status) {
+      return { reconciled: false, payment: this.toDto(payment) }
+    }
+
+    const updated = await this.prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        status,
+        paidAt: status === "PAID" ? new Date() : payment.paidAt,
+        refundedAt: status === "REFUNDED" ? new Date() : payment.refundedAt,
+      },
+      include: PAYMENT_INCLUDE,
+    })
+
+    try {
+      await this.auditLogs.createLog(
+        payment.patientId,
+        status === "PAID"
+          ? "Paid consultation fee"
+          : status === "REFUNDED"
+            ? "Refunded consultation fee"
+            : "Payment failed",
+        payment.appointmentId,
+        `Provider: ${payment.provider}; Reconciled from the provider`,
+      )
+    } catch (err) {
+      this.logger.error("Failed to create payment audit log:", err)
+    }
+
+    return { reconciled: true, payment: this.toDto(updated) }
+  }
+
+  /**
    * Cancel the pending payments of an appointment.
    *
    * Called when the appointment is cancelled: an unfinished payment must not
@@ -446,12 +560,52 @@ export class PaymentsService {
     return count
   }
 
-  /** The provider instance in use (exposed for the webhook route). */
-  get paymentProvider(): PaymentProvider {
-    return this.provider
+  /** The providers available to this deployment (admin console). */
+  listProviders() {
+    return this.providers.describe()
+  }
+
+  /**
+   * The active provider, without any credentials.
+   *
+   * Public on purpose: the patient must know which gateway and payment
+   * methods they will use before they start a checkout.
+   */
+  getActiveProvider() {
+    const provider = this.providers.active
+    return {
+      id: provider.name,
+      label: this.providers
+        .describe()
+        .find((entry) => entry.id === provider.name)?.label,
+      testMode: provider.capabilities.testMode,
+      manualConfirmation: provider.capabilities.manualConfirmation,
+      supportedMethods: provider.capabilities.supportedMethods,
+      supportedCurrencies: provider.capabilities.supportedCurrencies,
+    }
+  }
+
+  /** The capabilities of the active provider. */
+  get activeCapabilities() {
+    return this.providers.active.capabilities
   }
 
   private buildReference(appointmentId: string): string {
     return `pay_${appointmentId.replace(/-/g, "").slice(0, 24)}_${Date.now().toString(36)}`
+  }
+}
+
+/** Translate a canonical provider state into an event type. */
+function stateToEventType(state: PaymentState): PaymentEventType {
+  switch (state) {
+    case "paid":
+      return "paid"
+    case "refunded":
+      return "refunded"
+    case "failed":
+    case "cancelled":
+      return "failed"
+    default:
+      return "pending"
   }
 }

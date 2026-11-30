@@ -181,7 +181,28 @@ describe("env.validation", () => {
         PAYMONGO_WEBHOOK_SECRET: "whsec_test",
         PAYMENTS_ALLOW_MOCK: "true",
       }),
-    ).toThrow(/PAYMENTS_ALLOW_MOCK=true only applies to PAYMENTS_PROVIDER=mock/)
+    ).toThrow(/PAYMENTS_ALLOW_MOCK=true only applies to a test-mode provider/)
+  })
+
+  it("rejects an unknown payment provider", () => {
+    expect(() =>
+      validate({ ...baseDev, PAYMENTS_PROVIDER: "not-a-gateway" }),
+    ).toThrow(/unknown PAYMENTS_PROVIDER/)
+  })
+
+  it("requires the credentials of the selected provider", () => {
+    expect(() => validate({ ...baseDev, PAYMENTS_PROVIDER: "stripe" })).toThrow(
+      /PAYMENTS_PROVIDER=stripe requires STRIPE_SECRET_KEY/,
+    )
+
+    expect(() =>
+      validate({
+        ...baseDev,
+        PAYMENTS_PROVIDER: "stripe",
+        STRIPE_SECRET_KEY: "sk_test",
+        STRIPE_WEBHOOK_SECRET: "whsec_test",
+      }),
+    ).not.toThrow()
   })
 
   it("allows the mock provider in production only when explicitly enabled", () => {

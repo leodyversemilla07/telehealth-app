@@ -8,11 +8,15 @@ import type { INestApplication } from "@nestjs/common"
  *
  * The webhook endpoint is the only way a payment becomes PAID in a real
  * deployment, so it must (a) reject unsigned payloads and (b) accept a
- * correctly signed one. The PayMongo provider is wired here (instead of the
- * mock) so the signature verification is exercised end to end.
+ * correctly signed one.
+ *
+ * The spec is provider-agnostic: it exercises the PayMongo signature scheme
+ * on the active-provider route and the Stripe signature scheme on the
+ * named-provider route — the same endpoint serves every gateway.
  */
 
 const WEBHOOK_SECRET = "whsec-e2e-secret"
+const STRIPE_WEBHOOK_SECRET = "whsec-stripe-e2e"
 
 const fallback = (key: string, value: string) => {
   if (!process.env[key]) {
@@ -30,6 +34,8 @@ fallback("API_URL", "http://localhost:3001")
 process.env.PAYMENTS_PROVIDER = "paymongo"
 process.env.PAYMONGO_SECRET_KEY = "sk_test_e2e"
 process.env.PAYMONGO_WEBHOOK_SECRET = WEBHOOK_SECRET
+process.env.STRIPE_SECRET_KEY = "sk_test_e2e"
+process.env.STRIPE_WEBHOOK_SECRET = STRIPE_WEBHOOK_SECRET
 
 type RawResponse = {
   status: number
@@ -116,6 +122,17 @@ describe("API (e2e) — payment webhook", () => {
     expect(response.body.toString()).toMatch(/signature is invalid/i)
   })
 
+  it("rejects a webhook for an unknown provider", async () => {
+    const body = JSON.stringify({
+      id: "evt_1",
+      type: "checkout.session.completed",
+    })
+
+    const response = await post("/api/payments/webhook/not-a-gateway", body)
+    expect(response.status).toBe(400)
+    expect(response.body.toString()).toMatch(/unknown payment provider/i)
+  })
+
   it("accepts a correctly signed webhook and reports the applied events", async () => {
     const body = JSON.stringify({
       data: {
@@ -146,5 +163,50 @@ describe("API (e2e) — payment webhook", () => {
       reference: "pay_e2e_reference",
       applied: false,
     })
+  })
+
+  it("accepts a Stripe webhook on the named-provider route", async () => {
+    const body = JSON.stringify({
+      id: "evt_stripe_1",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: "cs_1",
+          metadata: { reference: "pay_stripe_reference" },
+        },
+      },
+    })
+    const timestamp = Math.floor(Date.now() / 1000)
+    const signature = createHmac("sha256", STRIPE_WEBHOOK_SECRET)
+      .update(`${timestamp}.${body}`, "utf8")
+      .digest("hex")
+
+    const response = await post("/api/payments/webhook/stripe", body, {
+      "stripe-signature": `t=${timestamp},v1=${signature}`,
+    })
+
+    expect(response.status).toBe(200)
+    const payload = JSON.parse(response.body.toString())
+    expect(payload.received).toBe(1)
+    expect(payload.results[0]).toMatchObject({
+      reference: "pay_stripe_reference",
+      applied: false,
+    })
+  })
+
+  it("rejects a Stripe webhook with a broken signature", async () => {
+    const body = JSON.stringify({
+      id: "evt_stripe_2",
+      type: "checkout.session.completed",
+      data: {
+        object: { id: "cs_2", metadata: { reference: "pay_stripe_reference" } },
+      },
+    })
+
+    const response = await post("/api/payments/webhook/stripe", body, {
+      "stripe-signature": `t=${Math.floor(Date.now() / 1000)},v1=deadbeef`,
+    })
+    expect(response.status).toBe(400)
+    expect(response.body.toString()).toMatch(/signature is invalid/i)
   })
 })

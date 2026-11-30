@@ -1,5 +1,10 @@
 import { Logger } from "@nestjs/common"
 import { z } from "zod"
+import {
+  getPaymentProviderDefinition,
+  listPaymentProviderIds,
+  requiredEnvForProvider,
+} from "../payments/payment-providers"
 
 const logger = new Logger("Config")
 
@@ -126,23 +131,33 @@ export const envSchema = z.object({
     "LIVEKIT_API_SECRET is required for video consultations",
   ),
 
-  // ── Payments (optional; the mock provider is used when unconfigured) ─────
+  // ── Payments (optional; the local test provider is used when unconfigured) ─
+  // The provider id is validated against the provider registry, so adding a
+  // gateway does not mean touching this schema.
   PAYMENTS_PROVIDER: z
-    .enum(["mock", "paymongo"])
+    .string()
     .default("mock")
-    .describe("payment gateway: mock (local checkout) or paymongo"),
+    .describe(
+      `payment gateway: ${listPaymentProviderIds().join(", ")} (mock = local test checkout)`,
+    ),
   PAYMENTS_CURRENCY: z.string().min(3).max(3).default("PHP"),
   PAYMENTS_ALLOW_MOCK: z
     .enum(["true", "false"])
     .default("false")
     .describe(
-      "allow the mock (test-mode) payment provider in production; only for demos",
+      "allow the local test payment provider in production; only for demos",
     ),
   PAYMONGO_SECRET_KEY: optionalString(
     "PAYMONGO_SECRET_KEY is required when PAYMENTS_PROVIDER=paymongo",
   ),
   PAYMONGO_WEBHOOK_SECRET: optionalString(
     "PAYMONGO_WEBHOOK_SECRET is required to verify PayMongo webhooks",
+  ),
+  STRIPE_SECRET_KEY: optionalString(
+    "STRIPE_SECRET_KEY is required when PAYMENTS_PROVIDER=stripe",
+  ),
+  STRIPE_WEBHOOK_SECRET: optionalString(
+    "STRIPE_WEBHOOK_SECRET is required to verify Stripe webhooks",
   ),
 
   // ── Web app origin (used for payment return URLs) ────────────────────────
@@ -200,22 +215,30 @@ export function validate(config: Record<string, unknown>) {
 
   // Payments coherence: a partially-configured gateway is silently ignored by
   // the payments module, so fail fast instead of shipping a provider that
-  // never activates.
-  if (env.PAYMENTS_PROVIDER === "paymongo") {
-    const missingPayments: string[] = []
-    if (!env.PAYMONGO_SECRET_KEY) missingPayments.push("PAYMONGO_SECRET_KEY")
-    if (!env.PAYMONGO_WEBHOOK_SECRET)
-      missingPayments.push("PAYMONGO_WEBHOOK_SECRET")
-    if (missingPayments.length > 0) {
-      throw new Error(
-        `Invalid payments configuration: PAYMENTS_PROVIDER=paymongo requires ${missingPayments.join(", ")}`,
-      )
-    }
+  // never activates. The rules live with the providers themselves.
+  const providerId = env.PAYMENTS_PROVIDER.toLowerCase()
+  const providerDefinition = getPaymentProviderDefinition(providerId)
+  if (!providerDefinition) {
+    throw new Error(
+      `Invalid payments configuration: unknown PAYMENTS_PROVIDER "${env.PAYMENTS_PROVIDER}" — available: ${listPaymentProviderIds().join(", ")}`,
+    )
   }
 
-  if (env.PAYMENTS_ALLOW_MOCK === "true" && env.PAYMENTS_PROVIDER !== "mock") {
+  const missingPayments = requiredEnvForProvider(providerId).filter(
+    (key) => !env[key as keyof typeof env],
+  )
+  if (missingPayments.length > 0) {
     throw new Error(
-      "Invalid payments configuration: PAYMENTS_ALLOW_MOCK=true only applies to PAYMENTS_PROVIDER=mock",
+      `Invalid payments configuration: PAYMENTS_PROVIDER=${providerId} requires ${missingPayments.join(", ")}`,
+    )
+  }
+
+  if (
+    env.PAYMENTS_ALLOW_MOCK === "true" &&
+    providerDefinition.capabilities.testMode === false
+  ) {
+    throw new Error(
+      `Invalid payments configuration: PAYMENTS_ALLOW_MOCK=true only applies to a test-mode provider (PAYMENTS_PROVIDER=${providerId} is a real gateway)`,
     )
   }
 

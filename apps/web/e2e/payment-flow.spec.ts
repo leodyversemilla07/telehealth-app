@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 import { loginAs } from "./helpers"
 
 /**
- * Consultation payment flow (mock provider).
+ * Consultation payment flow (local test provider).
  *
  * The seed creates one appointment for Alice ("seed-appointment-1"). This
  * spec walks the whole money path in the browser:
@@ -10,9 +10,10 @@ import { loginAs } from "./helpers"
  *   appointment page → "Pay now" → checkout page → paid → receipt on the
  *   appointment page
  *
- * The mock provider is the default in development/CI (PAYMENTS_PROVIDER=mock);
- * the flow is identical to a gateway checkout, only the checkout page lives
- * inside the app.
+ * The local test provider is the default in development/CI
+ * (PAYMENTS_PROVIDER=mock); the flow is identical to a gateway checkout,
+ * only the checkout page lives inside the app. The spec therefore never
+ * names a gateway — it only exercises the app's own behaviour.
  */
 
 test.describe("Consultation payment", () => {
@@ -32,6 +33,10 @@ test.describe("Consultation payment", () => {
     // The amount comes from the doctor (₱500.00 in the seed).
     await expect(page.getByText(/₱500\.00/).first()).toBeVisible()
     await expect(page.getByRole("button", { name: /pay now/i })).toBeVisible()
+    // The app states plainly that this deployment does not charge money.
+    await expect(page.getByText(/test mode/i).first()).toBeVisible({
+      timeout: 15_000,
+    })
   })
 
   test("2 - the patient pays through the checkout page", async ({ page }) => {
@@ -43,7 +48,7 @@ test.describe("Consultation payment", () => {
       .first()
       .click({ timeout: 15_000 })
 
-    // The mock checkout is an internal page.
+    // The local test checkout is an internal page.
     await expect(page).toHaveURL(/\/patient\/payments\/checkout\//, {
       timeout: 15_000,
     })

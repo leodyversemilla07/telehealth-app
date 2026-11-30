@@ -12,6 +12,19 @@ import type { RouterOutputs } from "@/lib/trpc/types"
  */
 export type Payment = RouterOutputs["payments"]["myPayments"][number]
 
+/**
+ * The active payment provider.
+ *
+ * Public on purpose: the patient sees which gateway and payment methods
+ * they will use before they start a checkout.
+ */
+export function useActivePaymentProvider() {
+  const trpc = useTRPC()
+  return useQuery({
+    ...trpc.payments.activeProvider.queryOptions(),
+  })
+}
+
 /** The patient's payments, newest first. */
 export function useMyPayments() {
   const trpc = useTRPC()
@@ -50,17 +63,17 @@ export function useCreateCheckout() {
 }
 
 /**
- * Confirm a payment in the local mock flow.
+ * Confirm a payment in the local test flow.
  *
  * The API refuses this procedure when a real gateway is configured, so the
- * button is only rendered for the mock checkout page.
+ * button is only rendered for the local test checkout page.
  */
-export function useMockPay() {
+export function useConfirmPayment() {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
 
   return useMutation({
-    ...trpc.payments.mockPay.mutationOptions(),
+    ...trpc.payments.confirm.mutationOptions(),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: trpc.payments.myPayments.queryKey(),

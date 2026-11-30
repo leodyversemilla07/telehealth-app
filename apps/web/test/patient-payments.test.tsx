@@ -30,6 +30,8 @@ const paidPayment = {
   currency: "PHP",
   status: "PAID",
   provider: "mock",
+  providerMode: "test",
+  providerLabel: "Local test checkout",
   reference: "pay_ref",
   checkoutUrl: "/patient/payments/checkout/pay_ref",
   paidAt: "2026-11-29T11:00:00.000Z",

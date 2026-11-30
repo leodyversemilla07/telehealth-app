@@ -135,6 +135,9 @@ model Payment {
   paidAt            DateTime?     @map("paid_at")
   refundedAt        DateTime?     @map("refunded_at")
   failureReason     String?       @map("failure_reason")
+  /// Id of the last provider event applied to this payment (webhook
+  /// deliveries are at-least-once, so a repeated event id is skipped).
+  lastEventId        String?       @map("last_event_id")
   metadata          Json?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt

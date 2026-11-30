@@ -28,17 +28,23 @@ import {
   TableRow,
 } from "@workspace/ui/components/table"
 import { toast } from "@workspace/ui/components/toast"
-import { CreditCard, Receipt, RotateCcw } from "lucide-react"
+import { CreditCard, Receipt, RefreshCw, RotateCcw } from "lucide-react"
 import { useState } from "react"
 import { ErrorAlert } from "@/components/error-alert"
-import { useAdminPayments, useRefundPayment } from "@/hooks/use-payments-admin"
+import {
+  useAdminPayments,
+  usePaymentProviders,
+  useReconcilePayment,
+  useRefundPayment,
+} from "@/hooks/use-payments-admin"
 
 /**
  * Payment console for admins.
  *
  * Shows every consultation payment and allows refunding a settled one (the
  * provider performs the refund; the row is only marked refunded when the
- * provider accepted it).
+ * provider accepted it). A pending payment can be reconciled with the
+ * provider, which is how a missed webhook is recovered.
  */
 export default function AdminPaymentsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("")
@@ -49,6 +55,9 @@ export default function AdminPaymentsPage() {
     refetch,
   } = useAdminPayments(statusFilter || undefined)
   const refund = useRefundPayment()
+  const reconcile = useReconcilePayment()
+  const { data: providers } = usePaymentProviders()
+  const activeProvider = providers?.find((provider) => provider.active)
 
   const [refundTarget, setRefundTarget] = useState<{
     id: string
@@ -56,6 +65,27 @@ export default function AdminPaymentsPage() {
     currency: string
   } | null>(null)
   const [reason, setReason] = useState("")
+
+  const handleReconcile = async (id: string) => {
+    try {
+      const result = await reconcile.mutateAsync({ id })
+      toast.add({
+        title: result.reconciled
+          ? "The payment was reconciled with the provider."
+          : "The provider reports no change for this payment.",
+        type: result.reconciled ? "success" : "info",
+      })
+      refetch()
+    } catch (err) {
+      toast.add({
+        title:
+          err instanceof Error
+            ? err.message
+            : "The payment could not be reconciled.",
+        type: "error",
+      })
+    }
+  }
 
   const handleRefund = async () => {
     if (!refundTarget) return
@@ -79,8 +109,14 @@ export default function AdminPaymentsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Payments</h1>
           <p className="text-sm text-muted-foreground">
-            Consultation fees collected through the payment gateway.
+            Consultation fees collected through the payment gateway
+            {activeProvider ? ` — ${activeProvider.label}` : ""}.
           </p>
+          {activeProvider?.capabilities.testMode ? (
+            <p className="text-xs text-warning">
+              Test mode — this deployment does not charge real money.
+            </p>
+          ) : null}
         </div>
         <div className="w-48">
           <Label htmlFor="payment-status" className="sr-only">
@@ -145,29 +181,53 @@ export default function AdminPaymentsPage() {
                   <TableCell>
                     <PaymentStatusBadge status={payment.status} />
                   </TableCell>
-                  <TableCell>{payment.provider}</TableCell>
+                  <TableCell>
+                    <div className="flex flex-col gap-1">
+                      <span>{payment.providerLabel ?? payment.provider}</span>
+                      {payment.providerMode === "test" ? (
+                        <Badge variant="outline" className="w-fit">
+                          Test mode
+                        </Badge>
+                      ) : null}
+                    </div>
+                  </TableCell>
                   <TableCell>
                     {new Date(payment.createdAt).toLocaleDateString("en-PH")}
                   </TableCell>
                   <TableCell className="text-right">
-                    {payment.status === "PAID" ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setRefundTarget({
-                            id: payment.id,
-                            amount: payment.amount,
-                            currency: payment.currency,
-                          })
-                        }
-                      >
-                        <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-                        Refund
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
+                    <div className="flex justify-end gap-2">
+                      {payment.status === "PENDING" ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={reconcile.isPending}
+                          onClick={() => handleReconcile(payment.id)}
+                        >
+                          <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                          Reconcile
+                        </Button>
+                      ) : null}
+                      {payment.status === "PAID" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setRefundTarget({
+                              id: payment.id,
+                              amount: payment.amount,
+                              currency: payment.currency,
+                            })
+                          }
+                        >
+                          <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                          Refund
+                        </Button>
+                      ) : null}
+                      {payment.status !== "PENDING" &&
+                      payment.status !== "PAID" ? (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

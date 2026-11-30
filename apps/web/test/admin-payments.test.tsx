@@ -24,6 +24,8 @@ const PAID_PAYMENT = {
   currency: "PHP",
   status: "PAID",
   provider: "mock",
+  providerMode: "test",
+  providerLabel: "Local test checkout",
   reference: "pay_ref",
   checkoutUrl: "/patient/payments/checkout/pay_ref",
   paidAt: "2026-11-29T11:00:00.000Z",
@@ -47,8 +49,29 @@ async function renderAdminPayments(payments: unknown[] = [PAID_PAYMENT]) {
   setTrpcHandlers({
     payments: {
       list: { query: () => payments },
+      providers: {
+        query: () => [
+          {
+            id: "mock",
+            label: "Local test checkout",
+            active: true,
+            capabilities: {
+              hostedCheckout: true,
+              refunds: true,
+              webhooks: false,
+              manualConfirmation: true,
+              testMode: true,
+              supportedCurrencies: ["PHP"],
+              supportedMethods: ["test"],
+            },
+          },
+        ],
+      },
       refund: {
         mutation: () => ({ ...PAID_PAYMENT, status: "REFUNDED" }),
+      },
+      reconcile: {
+        mutation: () => ({ reconciled: true, payment: PAID_PAYMENT }),
       },
     },
   })
@@ -98,6 +121,32 @@ describe("AdminPaymentsPage", () => {
         path: "payments.refund",
         type: "mutation",
         input: { id: "pay-1", reason: "Doctor unavailable" },
+      })
+    })
+  })
+
+  it("shows the active provider and the test-mode notice", async () => {
+    await renderAdminPayments()
+
+    expect(await screen.findAllByText(/local test checkout/i)).not.toHaveLength(
+      0,
+    )
+    expect(screen.getAllByText(/test mode/i).length).toBeGreaterThan(0)
+  })
+
+  it("reconciles a pending payment with the provider", async () => {
+    const user = userEvent.setup()
+    await renderAdminPayments([
+      { ...PAID_PAYMENT, status: "PENDING", providerMode: "live" },
+    ])
+
+    await user.click(await screen.findByRole("button", { name: /reconcile/i }))
+
+    await waitFor(() => {
+      expect(getLastTrpcCall("payments.reconcile")).toEqual({
+        path: "payments.reconcile",
+        type: "mutation",
+        input: { id: "pay-1" },
       })
     })
   })
