@@ -39,6 +39,7 @@ type MockPrisma = {
 describe("RecordsService", () => {
   let service: RecordsService
   let prisma: MockPrisma
+  let auditLogs: { createLog: jest.Mock }
 
   function buildMock(): MockPrisma {
     const mock: MockPrisma = {
@@ -76,6 +77,7 @@ describe("RecordsService", () => {
 
   beforeEach(async () => {
     const prismaMock = buildMock()
+    auditLogs = { createLog: jest.fn() }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -86,7 +88,7 @@ describe("RecordsService", () => {
         },
         {
           provide: AuditLogsService,
-          useValue: { createLog: jest.fn() },
+          useValue: auditLogs,
         },
       ],
     }).compile()
@@ -397,6 +399,35 @@ describe("RecordsService", () => {
         data: expect.objectContaining({ instructions: "with food" }),
       }),
     )
+  })
+
+  it("addPrescription keeps the medication out of the audit trail", async () => {
+    // Privacy finding P-1: the audit trail is readable by every admin and
+    // retained for years, so it must record that a prescription was issued
+    // without copying the clinical payload into it.
+    prisma.consultation.findUnique.mockResolvedValue({
+      id: "cons-1",
+      appointment: { doctorId: "doc-1" },
+    })
+    prisma.doctorProfile.findUnique.mockResolvedValue({ id: "doc-1" })
+    prisma.prescription.create.mockResolvedValue({ id: "rx-1" })
+
+    await service.addPrescription("cons-1", "doctor-user", {
+      medicationName: "Amoxicillin",
+      dosage: "500mg",
+      frequency: "three times daily",
+      duration: "7 days",
+    })
+
+    expect(auditLogs.createLog).toHaveBeenCalledTimes(1)
+    const [, action, targetId, reason] = auditLogs.createLog.mock.calls[0]
+    expect(action).toBe("Added prescription")
+    expect(targetId).toBe("cons-1")
+    expect(reason).toContain("rx-1")
+    expect(reason).not.toContain("Amoxicillin")
+    expect(reason).not.toContain("500mg")
+    expect(reason).not.toContain("three times daily")
+    expect(reason).not.toContain("7 days")
   })
 
   it("addPrescription should throw when the doctor profile is missing", async () => {

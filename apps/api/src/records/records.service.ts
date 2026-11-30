@@ -256,12 +256,15 @@ export class RecordsService {
       },
     })
 
-    // Audit log
+    // Audit log. The medication and dosage are clinical data: the trail is
+    // readable by every admin and retained for years, so it records *that*
+    // a prescription was issued and points at the record, but never copies
+    // the clinical payload into it (privacy finding P-1).
     await this.auditLogs.createLog(
       doctorUserId,
       "Added prescription",
       consultationId,
-      `${dto.medicationName} ${dto.dosage}`,
+      `Prescription ${prescription.id}`,
     )
 
     return prescription
