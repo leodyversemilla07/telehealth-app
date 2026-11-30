@@ -92,7 +92,7 @@ The application is designed as a **minimal viable product (MVP)** with three pri
 | Consultation Consent       | Versioned, appointment-scoped data-sharing consent enforced server-side at booking (F-APPT-10)                | ✅ Implemented                                                   |
 | Consent Withdrawal         | Patients can withdraw the consent of an upcoming appointment and export their consent history (F-APPT-11/12)  | ✅ Implemented                                                   |
 | Consultation Payments      | Consultation fee collected through a payment gateway before the consultation (F-PAY)                          | ✅ Implemented (provider-agnostic: PayMongo, Stripe, local test) |
-| Account Deletion           | `users.deleteAccount` tRPC procedure + UI; deactivates user, removes direct identifiers, retains anonymized clinical records. | ✅ Implemented                                                   |
+| Account Deletion           | `users.deleteAccount` tRPC procedure; deactivates user, removes direct identifiers, retains clinical records. | ✅ Implemented                                                   |
 | Server-side Route Guard    | Next.js 16 proxy.ts session check on protected areas                                                          | ✅ Implemented                                                   |
 | Standardized Error Codes   | SRS Appendix C codes in every error response (NFR-REL-03)                                                     | ✅ Implemented                                                   |
 
@@ -1069,7 +1069,7 @@ Formal privacy, regulatory, certification, and data-residency review remains out
 | 1.7     | 2026-11-29 | System | Added §3.6 Consultation Payments (F-PAY-01…F-PAY-08): the consultation fee is collected through a payment gateway, settled by signed webhooks and refunded by administrators. Added the `payments` router and the Payment model.                                              |
 | 1.8     | 2026-11-29 | System | Added F-APPT-11 (withdrawal of the consultation consent for an upcoming appointment) and F-APPT-12 (export of the consent history as JSON/CSV). Added `consent.revokeForAppointment` and `consent.export`, plus the notice-version bump tooling (`pnpm consent:notice:bump`). |
 | 1.9     | 2026-11-30 | System | Made the payment layer provider-agnostic (F-PAY-09…F-PAY-11): a canonical provider contract, a provider registry, a shared adapter contract suite, a Stripe adapter, canonical webhook events, a webhook route per provider and a reconcile procedure for missed webhooks.    |
-| 1.10    | 2026-11-30 | System | Recorded the REST/tRPC boundary (Appendix B): tRPC is the domain surface — admin and audit logs included — while REST is limited to the edge surface (Better Auth, multipart/binary transfers, payment-provider webhooks, LiveKit tokens and the public directory). Rewrote the route map against the controllers as implemented, and recorded the known costs of the dual surface (B.6). |
+| 1.10    | 2026-11-30 | System | Recorded the REST/tRPC boundary (Appendix B): tRPC is the domain surface (admin and audit logs included); REST is limited to the edge surface (Better Auth, multipart/binary transfers, payment webhooks, LiveKit tokens, public directory). See B.6.                         |
 
 ---
 
