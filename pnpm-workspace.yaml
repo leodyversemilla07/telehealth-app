@@ -55,6 +55,16 @@ packages:
 #  - ACCEPTED (no patched release upstream, all dev-only): braces<=3.0.3
 #    (stack-exhaustion via shadcn tooling) and sprintf-js<=1.1.3 (DoS via
 #    unbounded precision). Revisit if a fix lands or they reach prod paths.
+#  - ACCEPTED (fix needs a major bump of shared tooling transitives, all
+#    dev-only): glob<=14.0.1 (DoS) and minimatch<11.0.1 (ReDoS). Both are
+#    pulled by jest's coverage stack (glob 10 / minimatch 9) and the shadcn
+#    CLI (glob 13 / minimatch 10); the patched releases are glob>=14.0.2 and
+#    minimatch>=11.0.1, i.e. a major bump under jest. `pnpm audit --prod`
+#    is clean — nothing here reaches a production dependency.
+#  - 2026-11-30 advisory refresh: fast-uri 3.1.9 (ajv/NestJS CLI tooling
+#    trails the <3.1.9 advisory set), ip-address 10.7.7 (socks/shadcn
+#    tooling, <=10.7.3 vulnerable) and @prisma/config>effect 3.22.1
+#    (<=3.22.0 vulnerable; the Prisma CLI still generates the client).
 #  - 2026-10-31 advisory refresh (all patch-level, verified by pnpm audit):
 #    next 16.4.3 (use-cache + image-optimizer RCE), body-parser 2.4.0
 #    (trailing-bytes DoS), multer 2.5.0 (async fileFilter DoS), qs 6.17.1
@@ -66,7 +76,7 @@ overrides:
   shadcn>undici: 7.30.1
   '@dotenvx/dotenvx>undici': 7.30.1
   '@shadcn/registry>undici': 7.30.1
-  fast-uri: 3.1.8
+  fast-uri: 3.1.9
   multer: 2.5.0
   mysql2: 3.23.1
   qs: 6.17.1
@@ -89,10 +99,11 @@ overrides:
   source-map-js: 1.2.2
   sharp: 0.35.5
   '@modelcontextprotocol/sdk': 1.31.0
-  ip-address: 10.7.1
+  ip-address: 10.7.7
   fast-copy: 4.1.0
   postcss-selector-parser: 7.1.6
   isomorphic-dompurify>dompurify: 3.4.17
+  '@prisma/config>effect': 3.22.1
 allowBuilds:
   '@nestjs/core': true
   '@parcel/watcher': true
