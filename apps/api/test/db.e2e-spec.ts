@@ -116,13 +116,11 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
     })
 
     const { AppModule } = await import("../src/app.module")
-    const { buildValidationPipe } = await import("../src/create-app")
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile()
 
     app = moduleFixture.createNestApplication({ bodyParser: false })
-    app.useGlobalPipes(buildValidationPipe())
     await app.init()
   })
 
@@ -167,7 +165,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
     })
     const res = await request(app.getHttpServer())
       .get(
-        "/api/trpc/admin.listUsers?input=" + encodeURIComponent('{"limit":50}'),
+        `/api/trpc/admin.listUsers?input=${encodeURIComponent('{"limit":50}')}`,
       )
       .expect(200)
 

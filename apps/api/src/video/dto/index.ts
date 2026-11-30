@@ -1,1 +1,1 @@
-export { JoinRoomDto } from "./join-room.dto.js"
+export { type JoinRoomDto, joinRoomSchema } from "./join-room.dto.js"

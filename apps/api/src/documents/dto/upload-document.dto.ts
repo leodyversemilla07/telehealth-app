@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsUUID } from "class-validator"
+import { z } from "zod"
 
 export const DOCUMENT_TYPES = [
   "LAB_RESULT",
@@ -9,11 +9,16 @@ export const DOCUMENT_TYPES = [
 
 export type DocumentType = (typeof DOCUMENT_TYPES)[number]
 
-export class UploadDocumentDto {
-  @IsUUID()
-  appointmentId!: string
+/**
+ * Body of the multipart upload (`POST /api/documents`). The values arrive
+ * as strings, so the appointment id is checked as a uuid string and the
+ * document type as an optional enum.
+ */
+export const uploadDocumentSchema = z
+  .object({
+    appointmentId: z.uuid(),
+    type: z.enum(DOCUMENT_TYPES).optional(),
+  })
+  .strict()
 
-  @IsOptional()
-  @IsIn(DOCUMENT_TYPES)
-  type?: DocumentType
-}
+export type UploadDocumentDto = z.infer<typeof uploadDocumentSchema>

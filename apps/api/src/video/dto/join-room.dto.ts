@@ -1,11 +1,13 @@
-import { ApiProperty } from "@nestjs/swagger"
-import { IsString } from "class-validator"
+import { z } from "zod"
 
-export class JoinRoomDto {
-  @ApiProperty({
-    description: "Appointment ID to join the video room for",
-    example: "clx1abc2d0003f7x9ghij",
+/**
+ * Body of the LiveKit token endpoints (`POST /api/video/join` and
+ * `/end`): the appointment whose room is being joined or closed.
+ */
+export const joinRoomSchema = z
+  .object({
+    appointmentId: z.string().min(1),
   })
-  @IsString()
-  appointmentId!: string
-}
+  .strict()
+
+export type JoinRoomDto = z.infer<typeof joinRoomSchema>

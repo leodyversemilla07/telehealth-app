@@ -35,16 +35,12 @@ describe("API (e2e) — full AppModule", () => {
     // Imported dynamically too: create-app pulls in the Better Auth
     // instance, which reads the env at module scope — the fallbacks above
     // have to be in place first.
-    const { buildValidationPipe } = await import("../src/create-app")
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile()
 
     app = moduleFixture.createNestApplication({ bodyParser: false })
-    // Install the same validation contract the app factory uses, so the
-    // e2e sees the same transformed values a real request gets.
-    app.useGlobalPipes(buildValidationPipe())
     prisma = moduleFixture.get(PrismaService)
     await app.init()
   })

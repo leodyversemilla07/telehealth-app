@@ -4,7 +4,7 @@
 // tests without opening a port (mirrors the reference crm create-app.ts).
 import { existsSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
-import { type INestApplication, Logger, ValidationPipe } from "@nestjs/common"
+import { type INestApplication, Logger } from "@nestjs/common"
 import { NestFactory, Reflector } from "@nestjs/core"
 import compression from "compression"
 import type { NextFunction, Request, Response } from "express"
@@ -27,23 +27,6 @@ import { StorageService } from "./storage/storage.service"
 export interface CreatedApp {
   app: INestApplication
   io: SocketIOServer
-}
-
-/**
- * The validation contract for every REST route.
- *
- * Exported so the e2e suites can install the exact same pipe the app
- * factory uses. An e2e app that skips validation silently accepts
- * malformed input the production app would reject (and, conversely, sees
- * raw query strings instead of the transformed values a real request gets).
- */
-export function buildValidationPipe(): ValidationPipe {
-  return new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
-    transform: true,
-    transformOptions: { enableImplicitConversion: true },
-  })
 }
 
 export async function createApp(): Promise<CreatedApp> {
@@ -302,7 +285,6 @@ export async function createApp(): Promise<CreatedApp> {
     credentials: true,
     methods: "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
   })
-  app.useGlobalPipes(buildValidationPipe())
 
   // Swagger / OpenAPI docs
   if (process.env.NODE_ENV !== "production") {

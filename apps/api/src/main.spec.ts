@@ -270,12 +270,14 @@ describe("main bootstrap", () => {
     expect(res.status).toHaveBeenCalledWith(503)
   })
 
-  it("registers global prefix, shutdown hooks, filters, interceptors and pipes", () => {
+  it("registers global prefix, shutdown hooks, filters and interceptors", () => {
     expect(mockApp.setGlobalPrefix).toHaveBeenCalledWith("api")
     expect(mockApp.enableShutdownHooks).toHaveBeenCalled()
     expect(mockApp.useGlobalFilters).toHaveBeenCalledTimes(1)
     expect(mockApp.useGlobalInterceptors).toHaveBeenCalledTimes(2)
-    expect(mockApp.useGlobalPipes).toHaveBeenCalledTimes(1)
+    // REST bodies are validated by the Zod pipe on the route itself, so
+    // there is no global class-validator pipe any more.
+    expect(mockApp.useGlobalPipes).not.toHaveBeenCalled()
   })
 
   it("mounts the response compression middleware", () => {

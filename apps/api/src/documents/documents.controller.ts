@@ -12,6 +12,7 @@ import { FileInterceptor } from "@nestjs/platform-express"
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiConsumes,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -23,8 +24,13 @@ import {
 import type { UserSession } from "@thallesp/nestjs-better-auth"
 import { Roles, Session } from "@thallesp/nestjs-better-auth"
 import type { Response } from "express"
+import { ZodValidationPipe } from "../common/validation/zod-validation.pipe"
 import { DocumentsService, type UserRole } from "./documents.service"
-import { UploadDocumentDto } from "./dto/upload-document.dto"
+import {
+  DOCUMENT_TYPES,
+  type UploadDocumentDto,
+  uploadDocumentSchema,
+} from "./dto/upload-document.dto"
 
 /** Medical documents: allow up to 10MB (matches StorageService.MAX_FILE_SIZE). */
 const MAX_MEDICAL_FILE_SIZE = 10 * 1024 * 1024
@@ -44,6 +50,25 @@ export class DocumentsController {
   )
   @ApiOperation({ summary: "Upload a medical document for an appointment" })
   @ApiConsumes("multipart/form-data")
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["file", "appointmentId"],
+      properties: {
+        file: { type: "string", format: "binary" },
+        appointmentId: {
+          type: "string",
+          format: "uuid",
+          description: "Appointment the document belongs to",
+        },
+        type: {
+          type: "string",
+          enum: [...DOCUMENT_TYPES],
+          description: "Document type (defaults to OTHER)",
+        },
+      },
+    },
+  })
   @ApiCreatedResponse({ description: "Document uploaded" })
   @ApiBadRequestResponse({ description: "No file, invalid type, or too large" })
   @ApiForbiddenResponse({
@@ -52,7 +77,7 @@ export class DocumentsController {
   async upload(
     @Session() session: UserSession,
     @UploadedFile() file: Express.Multer.File,
-    @Body() dto: UploadDocumentDto,
+    @Body(new ZodValidationPipe(uploadDocumentSchema)) dto: UploadDocumentDto,
   ) {
     return this.documentsService.upload(
       session.user.id,
