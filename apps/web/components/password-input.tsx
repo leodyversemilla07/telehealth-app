@@ -10,6 +10,9 @@ import * as React from "react"
  * Keeps `h-8` input sizing consistent with the rest of the form, adds
  * right padding so the toggle never overlaps the typed value, and mirrors
  * the input's disabled state onto the toggle button.
+ *
+ * The toggle stays in the tab order: a keyboard-only user has to be able
+ * to reveal what they typed (WCAG 2.1.1 Keyboard, Level A).
  */
 function PasswordInput({ className, ...props }: React.ComponentProps<"input">) {
   const [visible, setVisible] = React.useState(false)
@@ -23,7 +26,6 @@ function PasswordInput({ className, ...props }: React.ComponentProps<"input">) {
       />
       <button
         type="button"
-        tabIndex={-1}
         disabled={props.disabled}
         onClick={() => setVisible((v) => !v)}
         aria-label={visible ? "Hide password" : "Show password"}
