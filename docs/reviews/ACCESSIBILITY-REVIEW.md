@@ -1,7 +1,7 @@
 # Accessibility review brief (WCAG 2.2 AA)
 
 **Reviewer:** product / engineering
-**Status:** ⬜ Not started
+**Status:** ⬜ Not started (brief refreshed 2026-11-30)
 **Blocks launch:** yes
 
 The app is used by patients who are unwell, by doctors working between
@@ -44,20 +44,24 @@ conform to WCAG 2.2 Level AA, and produces the remediation plan.
 
 ## 2. Verified controls
 
-Confirmed by reading the code on 2026-11-23. These are the baseline; the
-reviewer confirms them by testing.
+Confirmed by reading the code on 2026-11-23 and re-checked on 2026-11-30.
+These are the baseline; the reviewer confirms them by testing.
 
-| Control                               | Evidence                                                                                                                                                                                              |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Document language declared            | `<html lang="en">` (`apps/web/app/layout.tsx:81`)                                                                                                                                                     |
-| Visible focus ring                    | The button base includes `focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50` (`packages/ui/src/components/button.tsx`), and the same pattern is applied across the UI package |
-| Dark theme is a first-class mode      | `next-themes` with a `.dark` variant (`packages/ui/src/styles/globals.css`); the theme toggle is in the sidebar                                                                                       |
-| Dialogs come from Base UI             | `packages/ui/src/components/{dialog,alert-dialog,sheet}.tsx` — focus trapping, restoration and `aria-modal` come from the primitive                                                                   |
-| Form fields use a field primitive     | `packages/ui/src/components/field.tsx` — `FieldLabel` / `FieldDescription` / `FieldError` are associated with the control by `htmlFor` (`apps/web/components/sign-in-form.tsx:358`)                   |
-| Decorative icons are hidden           | The icon set marks icons `aria-hidden` where they are decorative (e.g. `apps/web/components/password-input.tsx:41`)                                                                                   |
-| Admin pagination is keyboard-operable | The pagination widget renders real `<button>` elements with a `disabled` attribute at the ends of the range (`packages/ui/src/components/pagination.tsx`, fixed 2026-11-23)                           |
-| Admin search fields are labelled      | Each admin search input has a visually hidden `<label>` (`apps/web/app/admin/users/page.tsx`, `.../doctors/page.tsx`, `.../audit-logs/page.tsx`)                                                      |
-| Result counts are announced           | The pagination summary is a polite live region (`aria-live="polite"`) so the new total is announced when a server-driven result set changes                                                           |
+| Control                               | Evidence                                                                                                                                                                                                                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Document language declared            | `<html lang="en">` (`apps/web/app/layout.tsx:81`)                                                                                                                                                                                                                |
+| Visible focus ring                    | The button base includes `focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50` (`packages/ui/src/components/button.tsx`), and the same pattern is applied across the UI package                                                            |
+| Dark theme is a first-class mode      | `next-themes` with a `.dark` variant (`packages/ui/src/styles/globals.css`); the theme toggle is in the sidebar                                                                                                                                                  |
+| Dialogs come from Base UI             | `packages/ui/src/components/{dialog,alert-dialog,sheet}.tsx` — focus trapping, restoration and `aria-modal` come from the primitive                                                                                                                              |
+| Form fields use a field primitive     | `packages/ui/src/components/field.tsx` — `FieldLabel` / `FieldDescription` / `FieldError` are associated with the control by `htmlFor` (`apps/web/components/sign-in-form.tsx:358`)                                                                              |
+| Decorative icons are hidden           | The icon set marks icons `aria-hidden` where they are decorative (e.g. `apps/web/components/password-input.tsx:41`)                                                                                                                                              |
+| Admin pagination is keyboard-operable | The pagination widget renders real `<button>` elements with a `disabled` attribute at the ends of the range (`packages/ui/src/components/pagination.tsx`, fixed 2026-11-23)                                                                                      |
+| Admin search fields are labelled      | Each admin search input has a visually hidden `<label>` (`apps/web/app/admin/users/page.tsx`, `.../doctors/page.tsx`, `.../audit-logs/page.tsx`)                                                                                                                 |
+| Result counts are announced           | The pagination summary is a polite live region (`aria-live="polite"`) so the new total is announced when a server-driven result set changes                                                                                                                      |
+| Skip link and main landmark           | The root layout renders a visually hidden "Skip to main content" link (`apps/web/components/skip-to-content.tsx`); every layout and public page renders its content in `<main id="main-content">` (fixed 2026-11-30)                                             |
+| Every form input has a name           | An audit of every `<Input>` in `apps/web` finds no unnamed field: each carries a `<label htmlFor>`, `FieldLabel` or `aria-label` (fixed 2026-11-30)                                                                                                              |
+| Reduced motion is honoured            | `packages/ui/src/styles/globals.css` overrides animations, transitions and scroll behaviour under `prefers-reduced-motion: reduce` (fixed 2026-11-30)                                                                                                            |
+| Automated check in CI                 | The web suite runs axe-core over the sign-in, sign-up, admin users, admin doctors, admin audit logs, admin reports, doctor patients and patient chat screens (`apps/web/test/a11y.test.tsx`, `vitest.a11y.config.ts`) — it fails the build on any A/AA violation |
 
 ---
 
@@ -65,14 +69,24 @@ reviewer confirms them by testing.
 
 Surfaced while preparing this brief. Each needs a reviewer decision —
 these are static findings, and the reviewer confirms them with a keyboard
-and a screen reader.
+and a screen reader. Re-checked against the current code on 2026-11-30: a
+**Status** line states what changed since the brief was written, and a
+finding without one still holds.
 
 ### A-1 — The password visibility toggle cannot be reached by keyboard
 
-**Severity: high (Level A)** · `apps/web/components/password-input.tsx:26`
+**Status: ✅ Fixed (2026-11-30, `38dfea1`)** — the `tabIndex={-1}` is gone and
+the toggle is covered by `apps/web/test/password-input.test.tsx`. The reviewer
+confirms the behaviour with a keyboard and a screen reader.
+
+**Severity: high (Level A)** · `apps/web/components/password-input.tsx`
 
 ```tsx
+// before
 <button type="button" tabIndex={-1} … aria-label={visible ? "Hide password" : "Show password"}>
+
+// after
+<button type="button" … aria-label={visible ? "Hide password" : "Show password"}>
 ```
 
 `tabIndex={-1}` removes the button from the tab order. A keyboard-only user
@@ -81,7 +95,7 @@ revealed without a mouse. `aria-label` on an unreachable control provides
 no access. WCAG 2.1.1 Keyboard (Level A) and 4.1.2 Name, Role, Value
 (Level A).
 
-It is also the only `tabIndex={-1}` in the web app, so it is an isolated
+It was also the only `tabIndex={-1}` in the web app, so it was an isolated
 mistake rather than a pattern.
 
 **Suggested fix:** remove `tabIndex={-1}`. The button is already inside
@@ -89,33 +103,44 @@ the field and `type="button"`, so it will not submit the form.
 
 ### A-2 — No skip-to-content link
 
+**Status: ✅ Fixed (2026-11-30, `d96a9ff`)** — the root layout renders the
+skip link and every layout and public page has a `main` landmark for it to
+target. The reviewer confirms that focus lands on the content and that the
+link is visible when focused.
+
 **Severity: high (Level A)** · `apps/web/app/layout.tsx`
 
-There is no mechanism to bypass the repeated navigation (sidebar, header,
-breadcrumbs) and jump to the main content. A keyboard user must tab
+There was no mechanism to bypass the repeated navigation (sidebar, header,
+breadcrumbs) and jump to the main content. A keyboard user had to tab
 through the entire navigation on every page. WCAG 2.4.1 Bypass Blocks
 (Level A).
 
 **Suggested fix:** add a visually hidden "Skip to main content" link that
 becomes visible on focus, and give the `<main>` element an `id` to target.
 
-### A-3 — Eleven form inputs have no programmatic label
+### A-3 — Form inputs without a programmatic label
+
+**Status: ✅ Fixed (2026-11-30, `158d791`)** — the fields listed below now
+carry an `aria-label`, as do the three sign-up name inputs that the original
+audit counted as labelled only because a group label sat above them. An
+audit of every `<Input>` in `apps/web` now finds no unnamed field.
 
 **Severity: high (Level AA / Level A)** · see the table below
 
 An audit of every `<Input>` in `apps/web` found 60 inputs, of which **49
 are correctly associated** with a `<label htmlFor>`, `FieldLabel` or an
-`aria-label`. Eleven are not:
+`aria-label`. The rest were not:
 
 | File                                                  | Input                                                             |
 | ----------------------------------------------------- | ----------------------------------------------------------------- |
-| `apps/web/components/chat-page.tsx`                   | The message composer (placeholder only)                           |
+| `apps/web/components/chat-page.tsx`                   | The message composer and the conversation/contact search          |
 | `apps/web/components/settings/two-factor-content.tsx` | Password to confirm disabling 2FA; current password; 6-digit code |
-| `apps/web/app/doctor/schedule/page.tsx`               | Two `type="time"` inputs (schedule start and end)                 |
+| `apps/web/app/doctor/schedule/page.tsx`               | Two `type="time"` inputs (schedule start and end) — now labelled  |
 | `apps/web/app/doctor/patients/page.tsx`               | Patient search                                                    |
 | `apps/web/app/doctors/page.tsx`                       | Doctor search                                                     |
 | `apps/web/app/page.tsx`                               | Homepage doctor search                                            |
-| `apps/web/components/password-input.tsx`              | The password field itself (used in the forms above)               |
+| `apps/web/components/password-input.tsx`              | The password field itself (labelled by its callers' `htmlFor`)    |
+| `apps/web/components/sign-up-form.tsx`                | First, middle and last name (group label was not associated)      |
 
 A placeholder is not a label: it disappears when the field has content and
 is not reliably announced. WCAG 3.3.2 Labels or Instructions (Level AA)
@@ -126,12 +151,17 @@ and 4.1.2 Name, Role, Value (Level A).
 
 ### A-4 — No response to `prefers-reduced-motion`
 
+**Status: ✅ Fixed (2026-11-30, `1e3e2ac`)** — a global override in the UI
+stylesheet stops animations and transitions and shows the scroll-reveal
+sections in their end state. The reviewer confirms with the OS preference
+enabled.
+
 **Severity: medium (Level A, if anything auto-animates)** · whole app
 
-There is no `prefers-reduced-motion` handling anywhere in `apps/web` or
+There was no `prefers-reduced-motion` handling anywhere in `apps/web` or
 `packages/ui`, while the UI layer imports `tw-animate-css` and uses Base
 UI's animated primitives (dialogs, popovers, toasts, accordions). A user
-with vestibular sensitivity has no way to suppress the motion. WCAG 2.3.3
+with vestibular sensitivity had no way to suppress the motion. WCAG 2.3.3
 Animation from Interactions is Level AAA, but WCAG 2.2.2 Pause, Stop,
 Hide (Level A) applies to anything that moves for more than five seconds —
 the reviewer must determine whether anything does.
@@ -140,6 +170,11 @@ the reviewer must determine whether anything does.
 the animation-heavy surfaces (toasts, dialogs, the consultation room).
 
 ### A-5 — Colour contrast has not been measured
+
+**Status: ✅ Fixed (2026-11-30, before this refresh)** — the light palette
+was rebuilt to WCAG AA and the token pairs are now measured in CI
+(`apps/web/test/design-tokens-contrast.test.ts`). The reviewer confirms the
+measured ratios and the dark theme.
 
 **Severity: medium (Level AA)** · `packages/ui/src/styles/globals.css`
 
@@ -181,10 +216,16 @@ screen reader, including mute, camera, screen-share and leave.
 
 ### A-8 — No automated accessibility check in CI
 
+**Status: ✅ Fixed (2026-11-30, before this refresh)** — axe-core runs over
+the auth, admin, doctor and patient screens as part of the web test suite
+(`apps/web/test/a11y.test.tsx`, `vitest.a11y.config.ts`) and fails the
+build on any Level A/AA violation. The reviewer decides whether the covered
+screens are enough.
+
 **Severity: medium** · `apps/web/package.json`
 
-There is no axe-core or equivalent in the toolchain. The web test suite
-covers behaviour, not accessibility. A regression like the pagination
+There was no axe-core or equivalent in the toolchain. The web test suite
+covered behaviour, not accessibility. A regression like the pagination
 `<a>`-without-`href` defect (fixed 2026-11-23) would not have been caught
 by any existing check.
 

@@ -27,20 +27,25 @@ preparing the brief, and the questions only the reviewer can answer.
 These are formal human-expert reviews; the code-level controls assessed in
 Section 2 provide a baseline, not a substitute.
 
-The briefs already carry the findings that surfaced from the code review
-on 2026-11-23. The ones most likely to change the launch date:
+The briefs were refreshed against the current code on 2026-11-30; each
+finding now carries a status line saying whether it still holds. The ones
+most likely to change the launch date:
 
-- **Prescription medication and dosage are written into the audit trail**
-  (privacy finding P-1) — readable by any admin and retained for seven
-  years.
 - **Symptom data is sent to an external model provider** (data-residency
   finding D-1) — identifiers are stripped, but the symptoms are health
-  data and the provider is offshore with no pinned region.
+  data and the provider is offshore with no pinned region. The call is
+  opt-in, gated on the account-wide `data_sharing` consent.
 - **There is no consent to the remote consultation itself**, and no
   emergency or out-of-scope escalation path (regulatory findings R-1, R-2).
-- **The password visibility toggle cannot be reached by keyboard**, and
-  eleven form inputs have no programmatic label (accessibility findings
-  A-1, A-3 — both Level A failures).
+  The appointment-scoped data-sharing consent now exists; the remote-care
+  acknowledgement does not.
+- **The audit trail is readable by every admin, with no scoping**
+  (privacy finding P-2).
+
+The findings that were fixed in code on 2026-11-30 — the audit trail no
+longer copies prescription data (P-1), and the accessibility failures A-1,
+A-2, A-3 and A-4 are closed — still need the reviewers' sign-off, but they
+no longer wait on engineering.
 
 ## 2. Current security posture (verified from code)
 
@@ -93,6 +98,8 @@ not lost. None of them blocks a launch.
 | Shared Zod response contracts for the admin surface (`admin.listUsers`, `admin.listAllDoctors`, `auditLogs.list`) | The web used to hand-write the response shapes (`PagedUsers`, `PagedDoctors`, `PagedAuditLogs`) while the API returned un-annotated Prisma results, so nothing failed the build when the two drifted. The pagination bug fixed on 2026-11-23 was exactly that class of drift. The admin procedures now declare their inputs and response shapes as Zod contracts in the API (`admin.contracts.ts`, `audit-logs.contracts.ts`), so the web infers them. See SRS Appendix B.6. | ✅ Done |
 | Convert the remaining REST `class-validator` DTOs to Zod                                                          | Two validation paradigms coexisted (REST used `class-validator` for Swagger; tRPC uses Zod as the contract source of truth). The multipart document upload and the LiveKit token request now validate through `ZodValidationPipe`, the dead pagination and profile DTOs are gone, and `class-validator`/`class-transformer` are no longer dependencies. The OpenAPI schema for the two REST bodies is hand-written with `@ApiBody` instead of derived from a DTO class.      | ✅ Done |
 | Raise the web test-coverage thresholds toward API parity                                                          | The API enforces coverage gates; the web's thresholds were lower, which hid regressions in the admin pages that are now server-driven. The web gate now sits at 71/60/68/72 against the API's 60/55/62/60 — above it on every metric — with measured coverage of 75.9/64.9/72.7/76.8 (web) and 77.2/71.2/66.9/78.3 (API). Both gates run in CI.                                                                                                                              | ✅ Done |
+| Keyboard, labelling and motion accessibility remediation (A-1 … A-4)                                              | The accessibility brief found the password visibility toggle unreachable by keyboard (Level A), no skip-to-content link (Level A), form inputs without a programmatic label (Level A/AA) and no response to `prefers-reduced-motion`. All four are fixed with regression tests (`apps/web/test/password-input.test.tsx`, `skip-to-content.test.tsx`, `reduced-motion.test.ts`); the formal review still has to sign them off.                                                | ✅ Done |
+| Prescription data minimisation in the audit trail (P-1)                                                           | Adding a prescription copied the medication and dosage into the audit log's free-text reason — readable by every admin and retained for seven years. The trail now records the prescription id only, with a regression test (`apps/api/src/records/records.service.spec.ts`); every other audit call site was checked for the same pattern.                                                                                                                                  | ✅ Done |
 
 ## 6. How to track progress
 

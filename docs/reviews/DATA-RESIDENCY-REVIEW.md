@@ -1,7 +1,7 @@
 # Data residency review brief
 
 **Reviewer:** operations + legal
-**Status:** ⬜ Not started
+**Status:** ⬜ Not started (brief refreshed 2026-11-30)
 **Blocks launch:** yes
 
 The app stores patient data in a PostgreSQL database and an object store,
@@ -44,7 +44,7 @@ configuration is what matters here.
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Database is operator-chosen                                      | `DATABASE_URL` (`apps/api/src/config/env.validation.ts:8`); TLS is auto-enabled for non-localhost hosts or `sslmode=require`, and `DATABASE_SSL_CA` supplies a PEM CA for managed certs (`packages/db/src/client.ts`) |
 | Object store is operator-chosen                                  | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (`apps/api/src/config/env.validation.ts:77-79`); local disk is the default (`apps/api/src/storage/local.storage.ts`)                                       |
-| Files are private by default                                     | Files are served only through the authenticated `GET /api/documents/:id/file` stream (`apps/api/src/documents/documents.controller.ts:89`); the static mount is dev-only and gated                                    |
+| Files are private by default                                     | Files are served only through the authenticated `GET /api/documents/:id/file` stream (`apps/api/src/documents/documents.controller.ts:94`); the static mount is dev-only and gated                                    |
 | Identifiers stripped before the AI call                          | `stripPII` (`apps/api/src/common/utils/sanitize.ts:39`) redacts emails, labelled names, addresses and Philippine mobile numbers before the request to the model provider                                              |
 | Uploads are validated server-side                                | MIME allowlist, magic-byte check, 10 MB cap (`apps/api/src/documents/documents.service.ts`)                                                                                                                           |
 | Cross-origin requests are restricted                             | CORS allowlist from `CORS_ORIGIN` (`packages/auth/src/server.ts`); `trust proxy` is set to exactly one hop (`apps/api/src/create-app.ts`)                                                                             |
@@ -55,10 +55,21 @@ configuration is what matters here.
 ## 3. Findings from the code review
 
 Surfaced while preparing this brief. Each needs a reviewer decision.
+Re-checked against the current code on 2026-11-30: a **Status** line states
+what changed since the brief was written, and a finding without one still
+holds.
 
 ### D-1 — Health data is sent to an external model provider in another jurisdiction
 
-**Severity: high** · `apps/api/src/recommendations/recommendations.service.ts:37,219-238`
+**Status: ⬜ Open (re-checked 2026-11-30)** — the finding still holds. One
+nuance is worth the reviewer's attention: the AI path is **opt-in**, gated
+on the account-wide `data_sharing` consent
+(`requireDataSharingConsent`, `apps/api/src/recommendations/recommendations.service.ts`),
+so no symptom leaves the country without an explicit consent event. That
+event does not, however, constrain the transfer itself — no region, no
+contract and no minimisation beyond the identifier scrubber.
+
+**Severity: high** · `apps/api/src/recommendations/recommendations.service.ts`
 
 ```ts
 const NIM_BASE_URL = "https://integrate.api.nvidia.com/v1"
@@ -79,8 +90,13 @@ The endpoint is a global SaaS API; the code sets no region or residency
 constraint on it, and there is no data-processing agreement referenced in
 the repository.
 
-The fallback path behaves the same way (`:329-345`) and uses a different
-model, so there is no configuration in which the request stays in-region.
+The request only happens for a patient who granted the account-wide
+`data_sharing` consent, so the transfer is opt-in — but the consent covers
+optional AI processing in general, not a specific cross-border transfer to
+a specific provider.
+
+The fallback path behaves the same way and uses a different model, so there
+is no configuration in which the request stays in-region.
 
 **Open for the reviewer:** is a cross-border transfer of symptom data
 acceptable, and on what legal basis and contractual terms? If not, the

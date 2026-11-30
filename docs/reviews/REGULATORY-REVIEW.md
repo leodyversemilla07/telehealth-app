@@ -1,7 +1,7 @@
 # Regulatory review brief (Philippine practice and licensing)
 
 **Reviewer:** compliance / legal
-**Status:** ⬜ Not started
+**Status:** ⬜ Not started (brief refreshed 2026-11-30)
 **Blocks launch:** yes
 
 The app lets patients book and hold video consultations with physicians,
@@ -47,24 +47,42 @@ the deployed environment and decides whether they satisfy the rules.
 | Control                                         | Evidence                                                                                                                                                                                     |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Doctor registration requires a PRC number       | `prcLicenseNumber` is required at registration (`apps/api/src/doctors/doctors.service.ts`, `packages/db/prisma/schema.prisma`); the PRC number is unique                                     |
-| Approval is manual and admin-gated              | A registered doctor is not bookable until an administrator approves them (`isApproved`); `PATCH /api/admin/doctors/:id/approve` (`apps/api/src/admin/admin.controller.ts:205`)               |
+| Approval is manual and admin-gated              | A registered doctor is not bookable until an administrator approves them (`isApproved`); the `admin.approveDoctor` mutation (`apps/api/src/admin/admin.router.ts`)                           |
 | PRC details are not public                      | The public doctor listing uses an allowlist that excludes the PRC number and email (`apps/api/src/doctors/doctors.service.ts`)                                                               |
 | Expired licences deactivate the doctor          | Daily 2 AM cron (`apps/api/src/retention/retention.service.ts:17`) deactivates doctors whose `prcLicenseExpiry` has passed and cancels their future appointments (`:58-103`)                 |
-| Verification is a separate state                | `isVerified` / `verifiedAt` are distinct from `isApproved`; an administrator can revoke verification (`PATCH /api/admin/doctors/:id/unverify`)                                               |
+| Verification is a separate state                | `isVerified` / `verifiedAt` are distinct from `isApproved`; an administrator can revoke verification (`admin.unverifyDoctor`)                                                                |
 | Doctors cannot act on another doctor's patients | The tRPC role middleware restricts `records.create` to DOCTOR; record access is scoped by the doctor–appointment relationship (`apps/api/src/records/records.service.ts`)                    |
 | Patients cannot write clinical records          | `records.create` is DOCTOR-only; `records.myRecords` / `myPrescriptions` are PATIENT-only read paths                                                                                         |
 | Appointment status is enforced                  | A transition map governs status changes (`apps/api/src/appointments/appointments.service.ts`); tRPC `records`/`appointments` procedures carry `meta.roles`                                   |
 | 2FA is required for privileged roles            | `RolesMiddleware` on tRPC and `Require2FaInterceptor` on REST; the web role layouts force 2FA setup for DOCTOR and ADMIN (`apps/web/app/admin/layout.tsx`, `apps/web/app/doctor/layout.tsx`) |
 | Clinical records survive account deletion       | Deliberate — see [PRIVACY-REVIEW.md](./PRIVACY-REVIEW.md) finding P-4                                                                                                                        |
-| Document access is appointment-scoped           | `GET /api/documents/appointment/:appointmentId` and `GET /api/documents/:id/file` are authenticated and never public (`apps/api/src/documents/documents.controller.ts`)                      |
+| Document access is appointment-scoped           | The `documents.byAppointment` query and the `GET /api/documents/:id/file` stream are authenticated and never public (`apps/api/src/documents/`)                                              |
 
 ---
 
 ## 3. Findings from the code review
 
 Surfaced while preparing this brief. Each needs a reviewer decision.
+Re-checked against the current code on 2026-11-30: a **Status** line states
+what changed since the brief was written, and a finding without one still
+holds.
 
 ### R-1 — There is no in-platform consent to the remote consultation
+
+**Status: 🟡 Partly addressed (2026-11-30)** — a versioned, appointment-scoped
+data-sharing consent now gates the booking: the patient sees the notice and
+toggles an explicit consent switch on the booking dialog
+(`apps/web/app/patient/appointments/book/page.tsx`), the API refuses a
+booking without it (`requireConsultationDataSharingConsent`,
+`apps/api/src/appointments/appointments.service.ts`) and records a
+`ConsentLog` row scoped to the appointment in the same transaction as the
+booking. The consent can be withdrawn and exported afterwards.
+
+What is still missing is the part this finding is actually about: an
+acknowledgement of the **remote consultation itself** — that the patient
+understands the limits of a video consultation, and that a video
+consultation is appropriate for their situation. The current notice covers
+information sharing, not remote care. See also R-8.
 
 **Severity: high** · `apps/api/src/appointments/appointments.service.ts`
 
@@ -72,12 +90,12 @@ A patient books a consultation by choosing a slot and entering a reason.
 Nothing in the flow asks the patient to confirm that they consent to
 receiving care remotely, that they understand the limitations of a video
 consultation, or that they are in a state where a video consultation is
-appropriate. The `ConsentLog` model and `POST /api/consent` exist, but
-they are not wired into the booking path.
+appropriate. The `ConsentLog` model and the consent endpoints exist, but
+they were not wired into the booking path.
 
 The platform already records a consent event for the privacy policy at
 sign-up. A separate, consultation-scoped consent event is a different
-thing, and it does not currently exist.
+thing, and it did not exist when this brief was written.
 
 **Suggested fix:** add an explicit consent step to the booking flow,
 recorded as a `ConsentLog` row scoped to the appointment, with a version
@@ -168,7 +186,9 @@ that must be captured, and it becomes the schema.
 `Appointment.type` records the visit modality (`VIDEO`, and any others),
 which is good, but nothing records _how_ the consultation was consented
 to, who was present, or whether the consultation was within the doctor's
-authorisation to treat that patient remotely.
+authorisation to treat that patient remotely. The appointment-scoped
+consent added for R-1 covers information sharing; the modality and its
+limitations are still not acknowledged.
 
 ---
 

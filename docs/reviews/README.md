@@ -28,6 +28,15 @@ Each brief has the same shape:
 4. **Open questions** — decisions only the reviewer can make.
 5. **Deliverable** — what to file, and where.
 
+## Finding status
+
+The briefs were written against the pre-migration code and refreshed on
+2026-11-30. Each finding now carries a **Status** line saying whether it
+still holds, has partly been addressed, or was fixed in code since the
+brief was written; a finding without a status line was re-checked and
+still holds. The status lines are the code's state, not the reviewer's
+decision — the reviewer still signs off on each one.
+
 ## Rules for the reviewers
 
 - **Verify against the deployed environment, not only the repository.**
