@@ -588,7 +588,11 @@ export default function AdminDoctorsPage() {
                   setPage(0)
                 }}
               >
-                <SelectTrigger id="rows-per-page" className="h-7 w-20 text-xs">
+                <SelectTrigger
+                  id="rows-per-page"
+                  aria-label="Rows per page"
+                  className="h-7 w-20 text-xs"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent align="start">
