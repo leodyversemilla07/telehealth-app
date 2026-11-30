@@ -306,6 +306,9 @@ export function ChatPage({
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label={
+                  showContacts ? "Search contacts" : "Search conversations"
+                }
                 placeholder={
                   showContacts
                     ? contactSearchPlaceholder
@@ -407,6 +410,7 @@ export function ChatPage({
               <div className="p-3">
                 <div className="flex gap-2">
                   <Input
+                    aria-label="Message"
                     placeholder="Type a message..."
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}

@@ -118,7 +118,9 @@ export function TwoFactorContent() {
                 <AlertTriangle className="h-4 w-4" /> Confirm disabling 2FA
               </p>
               <Input
+                id="disable-2fa-password"
                 type="password"
+                aria-label="Password to confirm disabling two-factor authentication"
                 placeholder="Enter password to confirm"
                 value={disablePassword}
                 onChange={(e) => setDisablePassword(e.target.value)}
@@ -175,7 +177,9 @@ export function TwoFactorContent() {
                     Step 1: Enter your password
                   </p>
                   <Input
+                    id="enable-2fa-password"
                     type="password"
+                    aria-label="Current password"
                     placeholder="Current password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -203,6 +207,10 @@ export function TwoFactorContent() {
                     </div>
                   )}
                   <Input
+                    id="enable-2fa-code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    aria-label="Six-digit authentication code"
                     placeholder="Enter 6-digit code"
                     value={code}
                     onChange={(e) => setCode(e.target.value)}

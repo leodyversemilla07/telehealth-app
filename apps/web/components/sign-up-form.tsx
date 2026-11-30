@@ -232,6 +232,7 @@ export function SignUpForm({
                   id="firstName"
                   name="firstName"
                   type="text"
+                  aria-label="First name"
                   placeholder="First"
                   disabled={isPending}
                   required
@@ -243,6 +244,7 @@ export function SignUpForm({
                   id="middleName"
                   name="middleName"
                   type="text"
+                  aria-label="Middle name"
                   placeholder="Middle"
                   disabled={isPending}
                   className="w-full"
@@ -253,6 +255,7 @@ export function SignUpForm({
                   id="lastName"
                   name="lastName"
                   type="text"
+                  aria-label="Last name"
                   placeholder="Last"
                   disabled={isPending}
                   required
