@@ -22,14 +22,14 @@ export default defineConfig({
       reporter: ["text", "json-summary"],
       reportsDirectory: "./coverage",
       // Anti-regression gate, not aspirational: thresholds sit ~5pt under
-      // today's numbers (75.9/64.5/71.2/76.6) so unrelated PRs can't dip
-      // the suite. This now clears API parity (60/55/62/60) on every metric;
+      // today's numbers (75.9/64.9/72.7/76.8) so unrelated PRs can't dip
+      // the suite. This clears API parity (60/55/62/60) on every metric;
       // the remaining depth is in the symptom-checker and booking pages.
       thresholds: {
         statements: 71,
         branches: 60,
-        functions: 66,
-        lines: 71,
+        functions: 68,
+        lines: 72,
       },
     },
   },
