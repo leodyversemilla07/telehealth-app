@@ -5,6 +5,7 @@ import "@workspace/ui/globals.css"
 import { Toaster } from "@workspace/ui/components/toast"
 import { TooltipProvider } from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
+import { SkipToContent } from "@/components/skip-to-content"
 import { ThemeProvider } from "@/components/theme-provider"
 import { TRPCReactProvider } from "@/lib/trpc/client"
 
@@ -90,6 +91,11 @@ export default function RootLayout({
       )}
     >
       <body>
+        {/* WCAG 2.4.1 Bypass Blocks (Level A): the first focusable element
+            on every page, so a keyboard user can jump past the repeated
+            navigation (sidebar, header, breadcrumbs) straight to the
+            content. It stays visually hidden until it takes focus. */}
+        <SkipToContent />
         <ThemeProvider>
           <TRPCReactProvider>
             <TooltipProvider>{children}</TooltipProvider>

@@ -9,7 +9,10 @@ interface AuthLayoutProps {
 export function AuthLayout({ children, variant = "sign-in" }: AuthLayoutProps) {
   if (variant === "center") {
     return (
-      <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10">
+      <main
+        id="main-content"
+        className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10"
+      >
         <div className="w-full max-w-sm">{children}</div>
       </main>
     )
@@ -19,7 +22,7 @@ export function AuthLayout({ children, variant = "sign-in" }: AuthLayoutProps) {
     <div className="grid min-h-svh lg:grid-cols-2">
       {/* The form column is the page's main landmark; the image column is
           decorative, so it is hidden from assistive technology. */}
-      <main className="flex flex-col gap-4 p-6 md:p-10">
+      <main id="main-content" className="flex flex-col gap-4 p-6 md:p-10">
         <div className="flex justify-center gap-2 md:justify-start">
           <Link href="/" className="flex items-center gap-2 font-medium">
             <Image

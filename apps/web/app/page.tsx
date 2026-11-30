@@ -120,7 +120,11 @@ export default function Page() {
   const scrollRef = useScrollReveal()
 
   return (
-    <main ref={scrollRef} className="min-h-svh bg-background text-foreground">
+    <main
+      id="main-content"
+      ref={scrollRef}
+      className="min-h-svh bg-background text-foreground"
+    >
       {/* Fixed global nav */}
       <Header
         isAuthenticated={Boolean(session)}
@@ -173,7 +177,9 @@ export default function Page() {
               <div className="relative flex-1">
                 <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  id="homepage-doctor-search"
                   type="text"
+                  aria-label="Search doctors by name, specialty, or condition"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search doctor name, specialty, or condition..."

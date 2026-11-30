@@ -38,7 +38,10 @@ export default function TermsOfServicePage() {
         onDashboard={() => router.push(workspacePath)}
       />
 
-      <main className="pt-10 pb-16 sm:pt-14 sm:pb-20 md:pt-16">
+      <main
+        id="main-content"
+        className="pt-10 pb-16 sm:pt-14 sm:pb-20 md:pt-16"
+      >
         <section className="mx-auto max-w-4xl px-5 sm:px-8">
           <Badge className="rounded-full border-primary/25 bg-primary/[0.08] px-3.5 py-1 text-xs font-semibold text-primary">
             Terms & Conditions
