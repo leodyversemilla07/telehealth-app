@@ -1,6 +1,13 @@
 import { Logger } from "@nestjs/common"
 import { z } from "zod"
 import {
+  envForProvider,
+  getLlmProviderDefinition,
+  listLlmProviderIds,
+  requiredEnvForProvider as requiredEnvForLlmProvider,
+  resolveConfiguredProviderId,
+} from "../ai/llm-providers"
+import {
   getPaymentProviderDefinition,
   listPaymentProviderIds,
   requiredEnvForProvider,
@@ -165,7 +172,66 @@ export const envSchema = z.object({
     "http://localhost:3000",
   ),
 
-  // ── AI Recommendations (optional; endpoint returns 503 when absent) ───────
+  // ── AI Recommendations (optional; the AI endpoints answer 503 when off) ──
+  // The model provider is configuration, not code: any endpoint that speaks
+  // the OpenAI chat API works (NVIDIA NIM, OpenAI, Azure OpenAI,
+  // OpenRouter, Groq, DeepSeek, Mistral, vLLM, Ollama, LiteLLM, …), plus
+  // Anthropic's Messages API.
+  AI_PROVIDER: optionalString().describe(
+    `model provider: ${listLlmProviderIds().join(", ")} (omit to switch the AI features off)`,
+  ),
+  AI_BASE_URL: optionalUrl(
+    "AI_BASE_URL must be a valid URL (the OpenAI-compatible base URL, ending in /v1)",
+  ),
+  AI_API_KEY: optionalString(
+    "AI_API_KEY is required when AI_PROVIDER is configured",
+  ),
+  AI_MODEL: optionalString(
+    "AI_MODEL is required when AI_PROVIDER is configured",
+  ),
+  AI_FALLBACK_MODELS: optionalString().describe(
+    "comma-separated model ids to try when the primary model fails",
+  ),
+  AI_FALLBACK_PROVIDERS: optionalString().describe(
+    "comma-separated provider ids to try when the active provider fails",
+  ),
+  AI_ALLOWED_REGIONS: optionalString().describe(
+    "comma-separated ISO country codes; the deployment refuses to start when the provider processes data outside them",
+  ),
+  AI_PROVIDER_RESIDENCY: optionalString().describe(
+    "comma-separated ISO country codes where the configured endpoint runs (for self-hosted models)",
+  ),
+  AI_REQUIRE_PHI_ELIGIBLE: z
+    .enum(["true", "false"])
+    .default("false")
+    .describe(
+      "refuse to start unless the provider can sign an agreement covering health data",
+    ),
+  AI_STRUCTURED_OUTPUT: optionalString().describe(
+    "how the provider constrains JSON: json_schema, json_object or prompt_only",
+  ),
+  AI_PROVIDER_PHI_ELIGIBLE: z
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "declare that the configured provider is eligible for health data",
+    ),
+  AI_PROVIDER_ZERO_RETENTION: z
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "declare that the configured provider offers zero data retention",
+    ),
+  AI_ALLOW_MOCK: z
+    .enum(["true", "false"])
+    .default("false")
+    .describe("allow the local test model in production; only for demos"),
+  AI_TIMEOUT_MS: optionalPositiveInt(),
+  AI_EXTRA_HEADERS: optionalString().describe(
+    "extra request headers, one 'Name: value' per line (e.g. an Azure OpenAI api-version)",
+  ),
+  // Legacy: a deployment that still carries only this key keeps working —
+  // it is treated as an OpenAI-compatible endpoint pointing at NVIDIA NIM.
   NIM_API_KEY: optionalString(),
 
   // ── Web Push (VAPID) ─────────────────────────────────────────────────────
@@ -240,6 +306,43 @@ export function validate(config: Record<string, unknown>) {
     throw new Error(
       `Invalid payments configuration: PAYMENTS_ALLOW_MOCK=true only applies to a test-mode provider (PAYMENTS_PROVIDER=${providerId} is a real gateway)`,
     )
+  }
+
+  // AI coherence: the model provider is optional (the AI features answer
+  // "not configured" when it is absent), but a half-configured provider must
+  // not be silently ignored — that would leave the features answering 503
+  // in production with no hint why.
+  const llmProviderId = resolveConfiguredProviderId(
+    env as unknown as NodeJS.ProcessEnv,
+  )
+  if (llmProviderId) {
+    const llmDefinition = getLlmProviderDefinition(llmProviderId)
+    if (!llmDefinition) {
+      throw new Error(
+        `Invalid AI configuration: unknown AI_PROVIDER "${llmProviderId}" — available: ${listLlmProviderIds().join(", ")}`,
+      )
+    }
+
+    // The legacy NVIDIA settings are mapped onto the generic variables
+    // first, so a deployment that only carries NIM_API_KEY still validates.
+    const llmEnv = envForProvider(
+      llmProviderId,
+      env as unknown as NodeJS.ProcessEnv,
+    )
+    const missingLlm = requiredEnvForLlmProvider(llmProviderId).filter(
+      (key) => !llmEnv[key],
+    )
+    if (missingLlm.length > 0) {
+      throw new Error(
+        `Invalid AI configuration: AI_PROVIDER=${llmProviderId} requires ${missingLlm.join(", ")}`,
+      )
+    }
+
+    if (env.AI_ALLOW_MOCK === "true" && llmProviderId !== "mock") {
+      throw new Error(
+        `Invalid AI configuration: AI_ALLOW_MOCK=true only applies to the mock model (AI_PROVIDER=${llmProviderId} is a real provider)`,
+      )
+    }
   }
 
   // OAuth coherence: a partially-configured provider is silently ignored by

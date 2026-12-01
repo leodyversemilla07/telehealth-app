@@ -214,4 +214,47 @@ describe("env.validation", () => {
     })
     expect(ok.success).toBe(true)
   })
+
+  it("keeps the AI features optional", () => {
+    const ok = envSchema.safeParse({ ...baseDev })
+    expect(ok.success).toBe(true)
+    expect(ok.success && ok.data.AI_PROVIDER).toBeUndefined()
+  })
+
+  it("rejects an unknown AI provider", () => {
+    expect(() =>
+      validate({ ...baseDev, AI_PROVIDER: "not-a-provider" }),
+    ).toThrow(/unknown AI_PROVIDER/)
+  })
+
+  it("requires the credentials of the selected AI provider", () => {
+    expect(() =>
+      validate({ ...baseDev, AI_PROVIDER: "openai-compatible" }),
+    ).toThrow(/AI_PROVIDER=openai-compatible requires AI_API_KEY, AI_MODEL/)
+
+    expect(() =>
+      validate({
+        ...baseDev,
+        AI_PROVIDER: "openai-compatible",
+        AI_API_KEY: "key",
+        AI_MODEL: "model-a",
+      }),
+    ).not.toThrow()
+  })
+
+  it("accepts a legacy NVIDIA-only deployment", () => {
+    expect(() => validate({ ...baseDev, NIM_API_KEY: "legacy" })).not.toThrow()
+  })
+
+  it("rejects AI_ALLOW_MOCK for a real provider", () => {
+    expect(() =>
+      validate({
+        ...baseDev,
+        AI_PROVIDER: "openai-compatible",
+        AI_API_KEY: "key",
+        AI_MODEL: "model-a",
+        AI_ALLOW_MOCK: "true",
+      }),
+    ).toThrow(/AI_ALLOW_MOCK=true only applies to the mock model/)
+  })
 })

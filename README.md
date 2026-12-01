@@ -78,7 +78,7 @@ The monorepo is organized around a typed tRPC/REST API, a Next.js application, a
 | Backend      | NestJS 12, Express 5, tRPC 11, Zod, Pino, Socket.IO                                                                          |
 | Data         | PostgreSQL 16, Prisma 7 with `@prisma/adapter-pg`, Redis (optional for shared rate limits, cache, and Socket.IO rooms)       |
 | Auth         | Better Auth 1.7 — email/password, email verification, TOTP 2FA, account lockout, RBAC                                        |
-| Integrations | LiveKit (video), Resend (email), NVIDIA NIM (AI recommendations), S3-compatible storage, Web Push (VAPID)                    |
+| Integrations | LiveKit (video), Resend (email), a configurable model provider (AI recommendations), S3-compatible storage, Web Push (VAPID) |
 | Tooling      | pnpm 12.23.0, Turborepo 2.11, Biome 2, TypeScript 6, Jest 30, Vitest 5, Playwright 1.65.1                                    |
 
 ## Architecture
@@ -90,7 +90,7 @@ flowchart LR
   API --> Redis[("Redis<br/>optional")]
   API --> LiveKit["LiveKit"]
   API --> Resend["Resend"]
-  API --> NIM["NVIDIA NIM"]
+  API --> LLM["Model provider<br/>(configurable)"]
   API --> Storage["Local uploads / S3"]
   API -->|"Socket.IO"| Web
 ```
@@ -129,7 +129,7 @@ telehealth-app/
 - **Node.js 24 or newer**
 - **pnpm 12.23.0** (`corepack enable` is the simplest way to get the pinned version)
 - **PostgreSQL 16** running locally or reachable over the network
-- Optional: Redis, a LiveKit project, a Resend account and verified sender domain, an NVIDIA NIM API key, and an S3-compatible bucket
+- Optional: Redis, a LiveKit project, a Resend account and verified sender domain, a model provider key for the AI features, and an S3-compatible bucket
 
 ### 1. Install dependencies
 
@@ -200,26 +200,26 @@ The web app proxies `/api/*` to `API_URL`, so browser requests stay same-origin 
 
 The full validated schema lives in `apps/api/src/config/env.validation.ts`. The most important variables are:
 
-| Variable                                                                   | Required   | Purpose                                                                         |
-| -------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                                             | Yes        | PostgreSQL connection string                                                    |
-| `BETTER_AUTH_SECRET`                                                       | Yes        | Auth signing secret, minimum 32 characters                                      |
-| `BETTER_AUTH_URL`                                                          | No         | Public API base URL, defaults to `http://localhost:3001`                        |
-| `CORS_ORIGIN`                                                              | No         | Comma-separated allowed origins                                                 |
-| `API_URL`                                                                  | No         | API origin used by Next.js rewrites and server-side session checks              |
-| `WEB_URL`                                                                  | No         | Web origin used by Playwright and cross-origin links                            |
-| `NEXT_PUBLIC_API_URL`                                                      | No         | Client-side API URL; leave empty for same-origin rewrites                       |
-| `RESEND_API_KEY`                                                           | Production | Resend key for verification, reset, and notification emails                     |
-| `EMAIL_FROM`                                                               | No         | Verified sender address for outbound email                                      |
-| `REDIS_URL`                                                                | No         | Shared rate limits, cache, and Socket.IO adapter for multi-instance deployments |
-| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`                   | No         | Enables video consultations                                                     |
-| `NIM_API_KEY`                                                              | No         | Enables AI symptom analysis and doctor recommendations                          |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`                                   | No         | Web push notifications                                                          |
-| `AWS_REGION` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `S3_BUCKET` | No         | Switches uploads from local disk to private S3 storage                          |
-| `SESSION_EXPIRY_SECONDS`                                                   | No         | Session lifetime, defaults to 7 days                                            |
-| `CANCELLATION_WINDOW_HOURS`                                                | No         | Minimum patient cancellation notice, defaults to 24                             |
-| `THROTTLE_LIMIT`                                                           | No         | API requests per 60-second window, defaults to 30                               |
-| `COOKIE_DOMAIN`                                                            | Production | Cookie domain for cross-subdomain sessions                                      |
+| Variable                                                                   | Required   | Purpose                                                                                              |
+| -------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                             | Yes        | PostgreSQL connection string                                                                         |
+| `BETTER_AUTH_SECRET`                                                       | Yes        | Auth signing secret, minimum 32 characters                                                           |
+| `BETTER_AUTH_URL`                                                          | No         | Public API base URL, defaults to `http://localhost:3001`                                             |
+| `CORS_ORIGIN`                                                              | No         | Comma-separated allowed origins                                                                      |
+| `API_URL`                                                                  | No         | API origin used by Next.js rewrites and server-side session checks                                   |
+| `WEB_URL`                                                                  | No         | Web origin used by Playwright and cross-origin links                                                 |
+| `NEXT_PUBLIC_API_URL`                                                      | No         | Client-side API URL; leave empty for same-origin rewrites                                            |
+| `RESEND_API_KEY`                                                           | Production | Resend key for verification, reset, and notification emails                                          |
+| `EMAIL_FROM`                                                               | No         | Verified sender address for outbound email                                                           |
+| `REDIS_URL`                                                                | No         | Shared rate limits, cache, and Socket.IO adapter for multi-instance deployments                      |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`                   | No         | Enables video consultations                                                                          |
+| `AI_PROVIDER` / `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL`                  | No         | Enables AI symptom analysis and doctor recommendations (any OpenAI-compatible endpoint or Anthropic) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`                                   | No         | Web push notifications                                                                               |
+| `AWS_REGION` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `S3_BUCKET` | No         | Switches uploads from local disk to private S3 storage                                               |
+| `SESSION_EXPIRY_SECONDS`                                                   | No         | Session lifetime, defaults to 7 days                                                                 |
+| `CANCELLATION_WINDOW_HOURS`                                                | No         | Minimum patient cancellation notice, defaults to 24                                                  |
+| `THROTTLE_LIMIT`                                                           | No         | API requests per 60-second window, defaults to 30                                                    |
+| `COOKIE_DOMAIN`                                                            | Production | Cookie domain for cross-subdomain sessions                                                           |
 
 Data-retention windows for notifications, security alerts, and audit logs can also be overridden with the `RETENTION_*_DAYS` variables documented in `.env.example`.
 
@@ -362,7 +362,7 @@ curl -fsS http://localhost:3001/health   # readiness (includes database latency)
 > [!WARNING]
 > This MVP has not undergone formal regulatory, privacy, or security review. Do not use it with real patient data until those reviews, data-residency decisions, and production hardening are complete.
 - Video requires `LIVEKIT_*`; without it the video endpoints return `403 Video consultation is not configured`.
-- AI recommendations require `NIM_API_KEY`; without it the endpoint returns `503`.
+- AI recommendations require a model provider (`AI_PROVIDER` plus its key and model); without one the endpoint returns `503`. Any OpenAI-compatible endpoint or Anthropic's Messages API works.
 - Local file storage is the default in development. Set the `AWS_*` and `S3_BUCKET` variables to use private S3 storage.
 - Redis is optional for a single API instance. Configure `REDIS_URL` before running multiple instances so rate limits, Socket.IO rooms, and scheduled-job locks are shared.
 - Swagger is only served outside production.

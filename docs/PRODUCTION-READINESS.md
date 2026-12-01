@@ -34,7 +34,9 @@ most likely to change the launch date:
 - **Symptom data is sent to an external model provider** (data-residency
   finding D-1) — identifiers are stripped, but the symptoms are health
   data and the provider is offshore with no pinned region. The call is
-  opt-in, gated on the account-wide `data_sharing` consent.
+  opt-in, gated on the account-wide `data_sharing` consent. The provider
+  is now configuration (`AI_PROVIDER`), so the decision can be implemented
+  as an in-region or self-hosted endpoint without a code change.
 - **There is no consent to the remote consultation itself**, and no
   emergency or out-of-scope escalation path (regulatory findings R-1, R-2).
   The appointment-scoped data-sharing consent now exists; the remote-care
@@ -101,6 +103,7 @@ not lost. None of them blocks a launch.
 | Keyboard, labelling and motion accessibility remediation (A-1 … A-4)                                              | The accessibility brief found the password visibility toggle unreachable by keyboard (Level A), no skip-to-content link (Level A), form inputs without a programmatic label (Level A/AA) and no response to `prefers-reduced-motion`. All four are fixed with regression tests (`apps/web/test/password-input.test.tsx`, `skip-to-content.test.tsx`, `reduced-motion.test.ts`); the formal review still has to sign them off.                                                | ✅ Done                       |
 | Prescription data minimisation in the audit trail (P-1)                                                           | Adding a prescription copied the medication and dosage into the audit log's free-text reason — readable by every admin and retained for seven years. The trail now records the prescription id only, with a regression test (`apps/api/src/records/records.service.spec.ts`); every other audit call site was checked for the same pattern.                                                                                                                                  | ✅ Done                       |
 | Remote-consultation consent at booking (R-1, SRS F-APPT-13)                                                       | The regulatory review asks for the patient's explicit acknowledgement that the consultation takes place remotely and that a video consultation cannot replace an in-person examination. The booking flow now collects a separately versioned consent (notice text in `packages/shared`), the API enforces it (`REMOTE_CONSENT_REQUIRED`) and records it against the appointment. The reviewer approves the wording.                                                          | ✅ Done (text pending review) |
+| Model-provider-agnostic AI layer (D-1, SRS F-DISCOVERY-06/07)                                                     | The AI features were tied to one hosted provider, so the data-residency decision could not be implemented without a code change. The provider, endpoint, model and fallback chain are now configuration; any OpenAI-compatible endpoint or Anthropic works, identifiers are stripped centrally, and the deployment can refuse to start when the provider processes data outside `AI_ALLOWED_REGIONS` or cannot sign an agreement covering health data.                       | ✅ Done (decision pending)    |
 
 ## 6. How to track progress
 

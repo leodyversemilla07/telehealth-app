@@ -61,47 +61,69 @@ holds.
 
 ### D-1 — Health data is sent to an external model provider in another jurisdiction
 
-**Status: ⬜ Open (re-checked 2026-11-30)** — the finding still holds. One
-nuance is worth the reviewer's attention: the AI path is **opt-in**, gated
-on the account-wide `data_sharing` consent
-(`requireDataSharingConsent`, `apps/api/src/recommendations/recommendations.service.ts`),
-so no symptom leaves the country without an explicit consent event. That
-event does not, however, constrain the transfer itself — no region, no
-contract and no minimisation beyond the identifier scrubber.
+**Status: 🟡 Mitigated in code, still needs a decision (2026-12-01)** — the
+finding still holds for the current deployment, but the app is no longer
+tied to one provider. The AI layer is now model-provider agnostic
+(SRS F-DISCOVERY-06/07): the provider, endpoint, model and fallback chain
+are configuration, and the app can be pointed at a self-hosted or
+in-region model without a code change.
 
-**Severity: high** · `apps/api/src/recommendations/recommendations.service.ts`
+What that buys the reviewer:
+
+- **The provider is a decision, not a dependency.** `AI_PROVIDER` selects
+  `openai-compatible` (NVIDIA NIM, OpenAI, Azure OpenAI, OpenRouter, Groq,
+  DeepSeek, Mistral, vLLM, Ollama, LiteLLM, …) or `anthropic`; a
+  self-hosted endpoint is one base URL away.
+- **The region can be enforced.** `AI_ALLOWED_REGIONS` makes the
+  deployment refuse to start when the provider processes data outside the
+  allowed countries; a self-hosted endpoint declares its own country with
+  `AI_PROVIDER_RESIDENCY`.
+- **The contract can be checked.** `AI_REQUIRE_PHI_ELIGIBLE=true` refuses
+  to start unless the provider can sign an agreement covering health data.
+  Public evidence of who can (as of late 2026): OpenAI API, Anthropic API,
+  and the cloud platforms' HIPAA-eligible services (Bedrock, Vertex AI,
+  Azure OpenAI is partial/sales-gated). NVIDIA's hosted NIM is not among
+  the offerings with published BAA evidence.
+- **Minimisation is centralised.** Direct identifiers are stripped in the
+  provider layer, so every current and future call site benefits.
+
+What did **not** change: the symptoms themselves are still health data, and
+the current deployment still sends them to a foreign endpoint. Only the
+patient's explicit `data_sharing` consent covers that transfer, and the
+consent does not name a provider or a jurisdiction.
+
+**Severity: high** · `apps/api/src/ai/` (was `apps/api/src/recommendations/`)
 
 ```ts
+// before — the provider was hard-coded into the feature
 const NIM_BASE_URL = "https://integrate.api.nvidia.com/v1"
-…
-body: JSON.stringify({
-  model,
-  messages: [
-    { role: "system", content: SYMPTOM_CHECKER_PROMPT },
-    { role: "user", content: `Patient symptoms: ${symptoms}` },
-  ],
+
+// after — the provider is configuration; the feature asks for JSON and
+// validates it itself
+const provider = await this.llm.completeJson({
+  system: SYMPTOM_CHECKER_PROMPT,
+  user: `Patient symptoms: ${symptoms}`,
+  schema: symptomResponseSchema,
 })
 ```
 
-A patient's free-text symptoms are sent to NVIDIA's hosted inference API.
+A patient's free-text symptoms are sent to the configured model provider.
 `stripPII` removes **identifiers** — names, emails, addresses, phone
 numbers — but the symptoms themselves remain. Symptoms are health data.
-The endpoint is a global SaaS API; the code sets no region or residency
-constraint on it, and there is no data-processing agreement referenced in
-the repository.
+The provider's own terms and region decide where they land, and the
+repository references no data-processing agreement.
 
 The request only happens for a patient who granted the account-wide
 `data_sharing` consent, so the transfer is opt-in — but the consent covers
 optional AI processing in general, not a specific cross-border transfer to
 a specific provider.
 
-The fallback path behaves the same way and uses a different model, so there
-is no configuration in which the request stays in-region.
-
 **Open for the reviewer:** is a cross-border transfer of symptom data
-acceptable, and on what legal basis and contractual terms? If not, the
-AI recommendation feature has to be disabled in production or replaced with
-a self-hosted or in-region model.
+acceptable, and on what legal basis and contractual terms? The code now
+offers three ways to answer "no": point `AI_BASE_URL` at an in-region or
+self-hosted model, set `AI_ALLOWED_REGIONS` so the deployment refuses to
+start with a foreign provider, or turn the AI features off entirely
+(`AI_PROVIDER=none`) and keep the rest of the app.
 
 ### D-2 — Every other processor also receives patient data
 

@@ -47,7 +47,7 @@ flowchart TB
   Services --> Redis[("Redis<br/>optional")]
   Services --> LiveKit["LiveKit"]
   Services --> Resend["Resend"]
-  Services --> NIM["NVIDIA NIM"]
+  Services --> LLM["Model provider<br/>(configurable)"]
   Services --> Storage["Local uploads / S3"]
 ```
 
@@ -152,29 +152,30 @@ needs to re-compress the payload.
 
 ## Tech stack
 
-| Area                         | Technology                                                              |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| Framework                    | NestJS 12, Express 5                                                    |
-| Language                     | TypeScript 6                                                            |
-| RPC                          | tRPC 11 via `nestjs-trpc`                                               |
-| Validation                   | Zod (tRPC contracts, REST bodies, environment)                          |
-| Database                     | PostgreSQL 16, Prisma 7 with `@prisma/adapter-pg`                       |
-| Auth                         | Better Auth 1.7 — email/password, verification, TOTP 2FA, lockout, RBAC |
-| Real-time                    | Socket.IO with an optional Redis adapter                                |
-| Video                        | LiveKit server SDK                                                      |
-| Email                        | Resend                                                                  |
-| AI                           | NVIDIA NIM                                                              |
-| Storage                      | Local filesystem or private S3                                          |
-| Cache, limits, and job locks | Redis (optional in development, required for multiple instances)        |
-| Observability                | Pino, request IDs, health check                                         |
-| Docs                         | Swagger / OpenAPI in non-production                                     |
-| Testing                      | Jest 30, Supertest, real-Postgres e2e                                   |
+| Area                         | Technology                                                                 |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| Framework                    | NestJS 12, Express 5                                                       |
+| Language                     | TypeScript 6                                                               |
+| RPC                          | tRPC 11 via `nestjs-trpc`                                                  |
+| Validation                   | Zod (tRPC contracts, REST bodies, environment)                             |
+| Database                     | PostgreSQL 16, Prisma 7 with `@prisma/adapter-pg`                          |
+| Auth                         | Better Auth 1.7 — email/password, verification, TOTP 2FA, lockout, RBAC    |
+| Real-time                    | Socket.IO with an optional Redis adapter                                   |
+| Video                        | LiveKit server SDK                                                         |
+| Email                        | Resend                                                                     |
+| AI                           | Model-provider agnostic — any OpenAI-compatible chat endpoint or Anthropic |
+| Storage                      | Local filesystem or private S3                                             |
+| Cache, limits, and job locks | Redis (optional in development, required for multiple instances)           |
+| Observability                | Pino, request IDs, health check                                            |
+| Docs                         | Swagger / OpenAPI in non-production                                        |
+| Testing                      | Jest 30, Supertest, real-Postgres e2e                                      |
 
 ## Project structure
 
 ```text
 apps/api/
 ├── src/
+│   ├── ai/                     # Model-provider contract, registry and adapters
 │   ├── app.controller.ts       # GET /api health check with database latency
 │   ├── app.module.ts           # Root module and global providers
 │   ├── app.service.ts          # Health payload
@@ -195,7 +196,7 @@ apps/api/
 │   ├── patients/               # Patient profile
 │   ├── prisma/                 # PrismaService over @telehealth/db
 │   ├── push/                   # Web Push subscriptions
-│   ├── recommendations/        # NVIDIA NIM specialty and symptom analysis
+│   ├── recommendations/        # Model-driven specialty and symptom analysis
 │   ├── records/                # Consultations, records, prescriptions
 │   ├── redis/                  # Throttler storage, cache, Socket.IO adapter
 │   ├── retention/              # Daily retention purge and PRC re-verification
@@ -348,16 +349,55 @@ Uploads are limited to JPEG, PNG, WebP, and PDF, validated by extension, declare
 | Integration | Behavior when unconfigured                                                                |
 | ----------- | ----------------------------------------------------------------------------------------- |
 | LiveKit     | `POST /api/video/join` returns `403 Video consultation is not configured`                 |
-| NVIDIA NIM  | Recommendation endpoints return `503`                                                     |
+| AI provider | Recommendation endpoints return `503`                                                     |
 | Resend      | The API boots, but verification and reset emails fail                                     |
 | Web Push    | The VAPID public key is `null` and push delivery is disabled                              |
 | Redis       | In-process rate limits, cache, and Socket.IO adapter; suitable for a single instance only |
 
 AI recommendations require the patient's `data_sharing` consent before symptoms
-are sent to NVIDIA NIM. Input is still minimized with best-effort PII stripping,
-and symptom analysis is informational only, not a diagnosis. Public doctor
-profiles use an explicit field allowlist and never expose license credentials.
-Chat messages are sanitized with `isomorphic-dompurify` before storage.
+are sent to the model provider. Input is still minimized with best-effort PII
+stripping, and symptom analysis is informational only, not a diagnosis. Public
+doctor profiles use an explicit field allowlist and never expose license
+credentials. Chat messages are sanitized with `isomorphic-dompurify` before
+storage.
+
+### Model providers
+
+The model provider is configuration, not code. The app asks for JSON that
+matches a schema it owns and validates the answer itself, so the provider can
+be swapped without touching the feature code:
+
+| Provider id         | Covers                                                                                                               | Required env             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `openai-compatible` | NVIDIA NIM, OpenAI, Azure OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Together, Fireworks, vLLM, Ollama, LiteLLM, … | `AI_API_KEY`, `AI_MODEL` |
+| `anthropic`         | Anthropic's Messages API                                                                                             | `AI_API_KEY`, `AI_MODEL` |
+| `mock`              | A local model with no external call (development and demos; refused in production)                                   | —                        |
+
+```bash
+# Any OpenAI-compatible endpoint
+AI_PROVIDER=openai-compatible
+AI_BASE_URL=https://integrate.api.nvidia.com/v1
+AI_API_KEY=…
+AI_MODEL=nvidia/nemotron-3-super-120b-a12b
+AI_FALLBACK_MODELS=qwen/qwen3.5-122b-a10b
+
+# Anthropic
+AI_PROVIDER=anthropic
+AI_API_KEY=…
+AI_MODEL=claude-sonnet-5
+```
+
+Two guards protect patient data at boot time:
+
+- `AI_ALLOWED_REGIONS` (e.g. `PH,SG`) — the deployment refuses to start when
+  the provider processes data outside those countries. A self-hosted endpoint
+  declares its own country with `AI_PROVIDER_RESIDENCY`.
+- `AI_REQUIRE_PHI_ELIGIBLE=true` — the deployment refuses to start unless the
+  provider can sign an agreement covering health data.
+
+A deployment that still carries only `NIM_API_KEY` keeps working: it is
+treated as an OpenAI-compatible endpoint pointing at NVIDIA NIM with the
+models this app used before.
 
 Booking a consultation requires a separate, appointment-scoped
 `consultation_data_sharing` consent: the client must send
@@ -413,7 +453,10 @@ The API loads the workspace-root `.env` and `.env.local` through `@telehealth/en
 | `PAYMONGO_SECRET_KEY` / `PAYMONGO_WEBHOOK_SECRET`                          | PayMongo   | —                                             | Gateway API key and webhook signing secret       |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`                              | Stripe     | —                                             | Gateway API key and webhook signing secret       |
 | `WEB_APP_URL`                                                              | No         | `http://localhost:3000`                       | Return URL sent to the payment provider          |
-| `NIM_API_KEY`                                                              | No         | —                                             | AI recommendations                               |
+| `AI_PROVIDER` / `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL`                  | No         | —                                             | AI model provider                                |
+| `AI_FALLBACK_MODELS` / `AI_FALLBACK_PROVIDERS`                             | No         | —                                             | Fallback chain for the AI provider               |
+| `AI_ALLOWED_REGIONS` / `AI_PROVIDER_RESIDENCY` / `AI_REQUIRE_PHI_ELIGIBLE` | No         | —                                             | Data-residency and health-data guards            |
+| `NIM_API_KEY`                                                              | No         | —                                             | Legacy alias for the NVIDIA NIM deployment       |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`                 | No         | —                                             | Web Push                                         |
 | `AWS_REGION` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `S3_BUCKET` | No         | —                                             | Private S3 storage                               |
 | `RETENTION_NOTIFICATIONS_DAYS`                                             | No         | `90`                                          | Notification retention                           |
