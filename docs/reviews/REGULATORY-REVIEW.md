@@ -69,28 +69,32 @@ holds.
 
 ### R-1 — There is no in-platform consent to the remote consultation
 
-**Status: 🟡 Partly addressed (2026-11-30)** — a versioned, appointment-scoped
-data-sharing consent now gates the booking: the patient sees the notice and
-toggles an explicit consent switch on the booking dialog
-(`apps/web/app/patient/appointments/book/page.tsx`), the API refuses a
-booking without it (`requireConsultationDataSharingConsent`,
-`apps/api/src/appointments/appointments.service.ts`) and records a
-`ConsentLog` row scoped to the appointment in the same transaction as the
-booking. The consent can be withdrawn and exported afterwards.
+**Status: ✅ Addressed in code (2026-12-01, SRS F-APPT-13)** — the booking
+flow now collects a second, separately versioned consent: the patient reads
+the remote-consultation notice and toggles an explicit acknowledgement on
+the booking dialog, the API refuses a booking without it
+(`requireRemoteConsultationConsent`,
+`apps/api/src/appointments/appointments.service.ts` returns
+`REMOTE_CONSENT_REQUIRED`) and records a `ConsentLog` row of type
+`remote_consultation` against the appointment, in the same transaction as
+the booking. Withdrawing the consent withdraws this one too, because the
+appointment is cancelled with it.
 
-What is still missing is the part this finding is actually about: an
-acknowledgement of the **remote consultation itself** — that the patient
-understands the limits of a video consultation, and that a video
-consultation is appropriate for their situation. The current notice covers
-information sharing, not remote care. See also R-8.
+**What the reviewer still has to do:** approve the wording. The notice text
+is versioned in the repository next to its version
+(`REMOTE_CONSULTATION_NOTICE_TEXT`,
+`packages/shared/src/constants/consent.ts`) and is a draft — the reviewer
+confirms or replaces it, and the version is bumped when the text changes.
+The appointment-scoped data-sharing consent (F-APPT-10) is a separate
+decision and remains in place.
 
 **Severity: high** · `apps/api/src/appointments/appointments.service.ts`
 
 A patient books a consultation by choosing a slot and entering a reason.
-Nothing in the flow asks the patient to confirm that they consent to
+Nothing in the flow asked the patient to confirm that they consent to
 receiving care remotely, that they understand the limitations of a video
 consultation, or that they are in a state where a video consultation is
-appropriate. The `ConsentLog` model and the consent endpoints exist, but
+appropriate. The `ConsentLog` model and the consent endpoints existed, but
 they were not wired into the booking path.
 
 The platform already records a consent event for the privacy policy at
@@ -184,11 +188,11 @@ that must be captured, and it becomes the schema.
 **Severity: medium** · `packages/db/prisma/schema.prisma`
 
 `Appointment.type` records the visit modality (`VIDEO`, and any others),
-which is good, but nothing records _how_ the consultation was consented
-to, who was present, or whether the consultation was within the doctor's
-authorisation to treat that patient remotely. The appointment-scoped
-consent added for R-1 covers information sharing; the modality and its
-limitations are still not acknowledged.
+which is good, and the remote-consultation consent added for R-1 now
+records _that_ the patient acknowledged the limits of a remote
+consultation. What is still not recorded: who was present, and whether the
+consultation was within the doctor's authorisation to treat that patient
+remotely.
 
 ---
 
