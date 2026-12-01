@@ -466,22 +466,35 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         prisma.appointment.findUniqueOrThrow({ where: { id: appt.id } }),
       ).resolves.toMatchObject({ status: "CANCELLED" })
 
-      // … and the revocation is recorded next to the original grant.
+      // … and the revocation is recorded next to the original grant. Both
+      // appointment-scoped consents (data sharing and remote consultation)
+      // are revoked with the appointment.
       const logs = await prisma.consentLog.findMany({
         where: { appointmentId: appt.id },
         orderBy: { createdAt: "asc" },
       })
-      expect(logs).toHaveLength(2)
+      expect(logs).toHaveLength(4)
       expect(logs[0]).toMatchObject({
         granted: true,
         consentType: "consultation_data_sharing",
         policyVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
       })
       expect(logs[1]).toMatchObject({
+        granted: true,
+        consentType: "remote_consultation",
+        policyVersion: REMOTE_CONSULTATION_NOTICE_VERSION,
+      })
+      expect(logs[2]).toMatchObject({
         granted: false,
         consentType: "consultation_data_sharing",
         appointmentId: appt.id,
         policyVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+      })
+      expect(logs[3]).toMatchObject({
+        granted: false,
+        consentType: "remote_consultation",
+        appointmentId: appt.id,
+        policyVersion: REMOTE_CONSULTATION_NOTICE_VERSION,
       })
     })
 
@@ -717,25 +730,34 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         ...slot(10),
         ...consultationConsent,
       })
-      const consentBefore = await prisma.consentLog.findFirstOrThrow({
+      const consentBefore = await prisma.consentLog.findMany({
         where: { appointmentId: appt.id },
+        orderBy: { createdAt: "asc" },
       })
+      expect(consentBefore).toHaveLength(2)
 
       await caller.appointments.reschedule({
         id: appt.id,
         ...slot(11),
       })
 
-      const consentAfter = await prisma.consentLog.findFirstOrThrow({
+      const consentAfter = await prisma.consentLog.findMany({
         where: { appointmentId: appt.id },
+        orderBy: { createdAt: "asc" },
       })
-      expect(consentAfter.id).toBe(consentBefore.id)
-      expect(consentAfter.policyVersion).toBe(
+      // Rescheduling changes neither consent, and adds none.
+      expect(consentAfter.map((log) => log.id)).toEqual(
+        consentBefore.map((log) => log.id),
+      )
+      expect(consentAfter[0].policyVersion).toBe(
         CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+      )
+      expect(consentAfter[1].policyVersion).toBe(
+        REMOTE_CONSULTATION_NOTICE_VERSION,
       )
       await expect(
         prisma.consentLog.count({ where: { appointmentId: appt.id } }),
-      ).resolves.toBe(1)
+      ).resolves.toBe(2)
     })
 
     it("blocks patient cancellation inside the 24h window", async () => {
