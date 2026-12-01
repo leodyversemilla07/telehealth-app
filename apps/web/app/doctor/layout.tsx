@@ -79,7 +79,7 @@ export default function DoctorLayout({
           router.replace("/sign-in")
         }}
       />
-      <SidebarInset>
+      <SidebarInset id="main-content">
         <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border/50 px-4 md:px-6">
           <div className="flex items-center gap-2 flex-1">
             <SidebarTrigger className="-ml-1 size-9" />
@@ -91,9 +91,7 @@ export default function DoctorLayout({
           </div>
           <NotificationBell />
         </header>
-        <main id="main-content" className="flex-1">
-          {children}
-        </main>
+        <div className="flex-1">{children}</div>
       </SidebarInset>
     </SidebarProvider>
   )
