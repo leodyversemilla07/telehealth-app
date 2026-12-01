@@ -1,7 +1,11 @@
 "use client"
 
 import type { AvailableSlotDto } from "@workspace/shared"
-import { CONSULTATION_DATA_SHARING_NOTICE_VERSION } from "@workspace/shared/constants/consent"
+import {
+  CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+  REMOTE_CONSULTATION_NOTICE_TEXT,
+  REMOTE_CONSULTATION_NOTICE_VERSION,
+} from "@workspace/shared/constants/consent"
 
 /**
  * The subset of a doctor record the booking modal needs. The tRPC doctor list
@@ -70,6 +74,7 @@ import {
   Sparkles,
   Star,
   Stethoscope,
+  Video,
 } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
@@ -118,6 +123,7 @@ export default function BookAppointmentPage() {
   const [visitReason, setVisitReason] = useState("")
   const [visitSymptoms, setVisitSymptoms] = useState(initialSymptom)
   const [dpaConsent, setDpaConsent] = useState(false)
+  const [remoteConsent, setRemoteConsent] = useState(false)
 
   // 1. Fetch Doctors Directory (react-query)
   const { data: doctors = [], isPending: doctorsLoading } = useDoctors({
@@ -197,6 +203,7 @@ export default function BookAppointmentPage() {
     setVisitReason("")
     setVisitSymptoms("")
     setDpaConsent(false)
+    setRemoteConsent(false)
   }
 
   // Handle Booking Execution Transaction
@@ -216,6 +223,13 @@ export default function BookAppointmentPage() {
       })
       return
     }
+    if (!remoteConsent) {
+      toast.add({
+        title: "You must consent to the remote consultation notice",
+        type: "error",
+      })
+      return
+    }
 
     bookMutation.mutate(
       {
@@ -231,6 +245,10 @@ export default function BookAppointmentPage() {
         consultationDataSharingConsent: {
           granted: dpaConsent,
           version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+        },
+        remoteConsultationConsent: {
+          granted: remoteConsent,
+          version: REMOTE_CONSULTATION_NOTICE_VERSION,
         },
       },
       {
@@ -741,6 +759,37 @@ export default function BookAppointmentPage() {
                 </Label>
               </div>
             </div>
+
+            {/* Remote-consultation consent */}
+            <div className="bg-muted/30 border border-border/20 rounded-xl p-3.5 space-y-3">
+              <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <Video className="h-3.5 w-3.5 text-primary shrink-0" />
+                Remote consultation consent
+              </h4>
+              <p className="text-xs text-muted-foreground leading-normal">
+                {REMOTE_CONSULTATION_NOTICE_TEXT}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Remote consultation notice version{" "}
+                {REMOTE_CONSULTATION_NOTICE_VERSION}
+              </p>
+              <div className="flex items-center gap-3 pt-1">
+                <Switch
+                  id="remote-consent"
+                  size="sm"
+                  checked={remoteConsent}
+                  onCheckedChange={(checked) =>
+                    setRemoteConsent(Boolean(checked))
+                  }
+                />
+                <Label
+                  htmlFor="remote-consent"
+                  className="text-xs font-medium leading-tight text-foreground/80 cursor-pointer select-none"
+                >
+                  I consent to this consultation taking place remotely.
+                </Label>
+              </div>
+            </div>
           </div>
 
           <DialogFooter className="border-t border-border/15 pt-4">
@@ -756,7 +805,12 @@ export default function BookAppointmentPage() {
             <Button
               type="button"
               size="sm"
-              disabled={bookMutation.isPending || !selectedSlot || !dpaConsent}
+              disabled={
+                bookMutation.isPending ||
+                !selectedSlot ||
+                !dpaConsent ||
+                !remoteConsent
+              }
               onClick={handleConfirmBooking}
               className="h-8 text-xs font-semibold shadow-sm"
             >

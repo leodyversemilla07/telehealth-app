@@ -827,7 +827,8 @@ export default function AppointmentDetailPage() {
                 symptoms with <strong>{appt.doctor?.user?.name}</strong> for
                 this consultation. Withdrawing it ends the consultation: the
                 appointment will be cancelled, the doctor will be notified and
-                the appointment will no longer be payable.
+                the appointment will no longer be payable. The remote-
+                consultation consent for this appointment is withdrawn with it.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter className="gap-2 sm:gap-0">

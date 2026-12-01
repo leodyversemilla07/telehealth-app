@@ -2,7 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from "@jest/globals"
 import type { INestApplication } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
 import type { PrismaClient } from "@telehealth/db"
-import { CONSULTATION_DATA_SHARING_NOTICE_VERSION } from "@workspace/shared"
+import {
+  CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+  REMOTE_CONSULTATION_NOTICE_VERSION,
+} from "@workspace/shared"
 import { AppRouterHost } from "nestjs-trpc"
 import request from "supertest"
 import type { App } from "supertest/types"
@@ -246,6 +249,10 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       consultationDataSharingConsent: {
         granted: true,
         version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+      },
+      remoteConsultationConsent: {
+        granted: true,
+        version: REMOTE_CONSULTATION_NOTICE_VERSION,
       },
     }
 

@@ -13,6 +13,8 @@ import {
   CONSULTATION_DATA_SHARING_CONSENT_TYPE,
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
   formatPHTFull,
+  REMOTE_CONSULTATION_CONSENT_TYPE,
+  REMOTE_CONSULTATION_NOTICE_VERSION,
 } from "@workspace/shared"
 import type { z } from "zod"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
@@ -115,6 +117,32 @@ export class AppointmentsService {
           "Explicit consent is required before a consultation can be booked",
         details: {
           requiredVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+        },
+      })
+    }
+    return consent
+  }
+
+  /**
+   * Require the patient to acknowledge the remote-consultation notice.
+   *
+   * This is deliberately separate from the data-sharing consent: agreeing to
+   * share information with a doctor is a different decision from agreeing to
+   * be examined and treated over video, and the regulatory review asks for
+   * both.
+   */
+  private requireRemoteConsultationConsent(dto: CreateAppointmentDto) {
+    const consent = dto.remoteConsultationConsent
+    if (
+      !consent?.granted ||
+      consent.version !== REMOTE_CONSULTATION_NOTICE_VERSION
+    ) {
+      throw new ForbiddenException({
+        code: ERROR_CODES.REMOTE_CONSENT_REQUIRED,
+        message:
+          "Consent to the remote consultation is required before a consultation can be booked",
+        details: {
+          requiredVersion: REMOTE_CONSULTATION_NOTICE_VERSION,
         },
       })
     }
@@ -279,9 +307,11 @@ export class AppointmentsService {
     dto: CreateAppointmentDto,
     clientIp?: string | null,
   ) {
-    // Validate consent before any database work. The accepted notice and its
-    // version are persisted in the same transaction as the appointment.
+    // Validate both consents before any database work. The accepted notices
+    // and their versions are persisted in the same transaction as the
+    // appointment.
     const consent = this.requireConsultationDataSharingConsent(dto)
+    const remoteConsent = this.requireRemoteConsultationConsent(dto)
 
     const profile = await this.prisma.patientProfile.findUnique({
       where: { userId },
@@ -401,6 +431,19 @@ export class AppointmentsService {
           },
         })
 
+        // The remote-consultation acknowledgement is a separate decision and
+        // a separate notice, so it gets its own consent record.
+        await tx.consentLog.create({
+          data: {
+            userId,
+            consentType: REMOTE_CONSULTATION_CONSENT_TYPE,
+            granted: true,
+            appointmentId: appointment.id,
+            policyVersion: remoteConsent.version,
+            ipAddress: clientIp ?? null,
+          },
+        })
+
         return appointment
       }),
     )
@@ -427,6 +470,17 @@ export class AppointmentsService {
       )
     } catch (err) {
       this.logger.error("Failed to create consent audit log:", err)
+    }
+
+    try {
+      await this.auditLogs.createLog(
+        userId,
+        "Granted remote consultation consent",
+        appointment.id,
+        `Notice version: ${remoteConsent.version}; Modality: ${appointment.type}`,
+      )
+    } catch (err) {
+      this.logger.error("Failed to create remote consent audit log:", err)
     }
 
     // Trigger push notifications
@@ -788,6 +842,32 @@ export class AppointmentsService {
             policyVersion:
               granted?.policyVersion ??
               CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+            ipAddress: clientIp ?? null,
+          },
+        })
+
+        // The appointment is cancelled, so the remote-consultation
+        // acknowledgement for it cannot stand either — record the withdrawal
+        // rather than leave a live consent behind.
+        const remoteGranted = await tx.consentLog.findFirst({
+          where: {
+            userId: patientId,
+            appointmentId,
+            consentType: REMOTE_CONSULTATION_CONSENT_TYPE,
+            granted: true,
+          },
+          orderBy: { createdAt: "desc" },
+        })
+
+        await tx.consentLog.create({
+          data: {
+            userId: patientId,
+            consentType: REMOTE_CONSULTATION_CONSENT_TYPE,
+            granted: false,
+            appointmentId,
+            policyVersion:
+              remoteGranted?.policyVersion ??
+              REMOTE_CONSULTATION_NOTICE_VERSION,
             ipAddress: clientIp ?? null,
           },
         })

@@ -1,5 +1,8 @@
 import { AppointmentStatus, VisitType } from "@telehealth/db"
-import { consultationDataSharingConsentSchema } from "@workspace/shared"
+import {
+  consultationDataSharingConsentSchema,
+  remoteConsultationConsentSchema,
+} from "@workspace/shared"
 import { z } from "zod"
 import { isIsoDate, paginationInput } from "./../trpc/contracts.util"
 
@@ -32,6 +35,9 @@ export const createAppointmentInput = z.object({
   // was accepted against an outdated patient-facing notice.
   consultationDataSharingConsent:
     consultationDataSharingConsentSchema.optional(),
+  // Same reasoning for the remote-consultation acknowledgement: the service
+  // returns REMOTE_CONSENT_REQUIRED rather than a generic validation error.
+  remoteConsultationConsent: remoteConsultationConsentSchema.optional(),
 })
 
 export const updateAppointmentStatusInput = z.object({

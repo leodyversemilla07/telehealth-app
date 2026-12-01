@@ -11,6 +11,7 @@ import { loginAs } from "./helpers"
  */
 
 const NOTICE_VERSION = "1.0"
+const REMOTE_NOTICE_VERSION = "1.0"
 
 type TrpcResponse<T> = {
   result?: { data?: T }
@@ -105,6 +106,10 @@ test.describe("Consent withdrawal and export", () => {
         consultationDataSharingConsent: {
           granted: true,
           version: NOTICE_VERSION,
+        },
+        remoteConsultationConsent: {
+          granted: true,
+          version: REMOTE_NOTICE_VERSION,
         },
       },
     )

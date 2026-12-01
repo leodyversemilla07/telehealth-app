@@ -9,6 +9,8 @@ import { Test, TestingModule } from "@nestjs/testing"
 import {
   CONSULTATION_DATA_SHARING_CONSENT_TYPE,
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+  REMOTE_CONSULTATION_CONSENT_TYPE,
+  REMOTE_CONSULTATION_NOTICE_VERSION,
 } from "@workspace/shared"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { EmailService } from "../common/services/email.service"
@@ -192,6 +194,10 @@ describe("AppointmentsService", () => {
         granted: true,
         version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
       },
+      remoteConsultationConsent: {
+        granted: true,
+        version: REMOTE_CONSULTATION_NOTICE_VERSION,
+      },
     }
 
     it("rejects booking without explicit consultation data-sharing consent", async () => {
@@ -234,6 +240,34 @@ describe("AppointmentsService", () => {
       ).rejects.toMatchObject({
         status: 403,
         response: { code: "PRIVACY_CONSENT_REQUIRED" },
+      })
+    })
+
+    it("rejects booking without consent to the remote consultation", async () => {
+      await expect(
+        service.create(userId, {
+          ...dto,
+          remoteConsultationConsent: undefined,
+        }),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: "REMOTE_CONSENT_REQUIRED" },
+      })
+      expect(prisma.patientProfile.findUnique).not.toHaveBeenCalled()
+    })
+
+    it("rejects remote consent accepted against an outdated notice version", async () => {
+      await expect(
+        service.create(userId, {
+          ...dto,
+          remoteConsultationConsent: {
+            granted: true,
+            version: "0.9",
+          },
+        }),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: "REMOTE_CONSENT_REQUIRED" },
       })
     })
 
@@ -449,6 +483,19 @@ describe("AppointmentsService", () => {
           ipAddress: "203.0.113.10",
         },
       })
+      // The remote-consultation acknowledgement is a separate decision and
+      // gets its own consent record.
+      expect(prisma.consentLog.create).toHaveBeenCalledWith({
+        data: {
+          userId,
+          consentType: REMOTE_CONSULTATION_CONSENT_TYPE,
+          granted: true,
+          appointmentId: createdApt.id,
+          policyVersion: REMOTE_CONSULTATION_NOTICE_VERSION,
+          ipAddress: "203.0.113.10",
+        },
+      })
+      expect(prisma.consentLog.create).toHaveBeenCalledTimes(2)
       expect(auditLogs.createLog).toHaveBeenCalledWith(
         userId,
         "Granted consultation data sharing consent",
@@ -715,6 +762,18 @@ describe("AppointmentsService", () => {
           granted: false,
           appointmentId: "apt-1",
           policyVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+          ipAddress: "1.2.3.4",
+        },
+      })
+      // The cancelled appointment cannot keep a live remote-consultation
+      // consent either.
+      expect(prisma.consentLog.create).toHaveBeenCalledWith({
+        data: {
+          userId: "user-1",
+          consentType: REMOTE_CONSULTATION_CONSENT_TYPE,
+          granted: false,
+          appointmentId: "apt-1",
+          policyVersion: REMOTE_CONSULTATION_NOTICE_VERSION,
           ipAddress: "1.2.3.4",
         },
       })

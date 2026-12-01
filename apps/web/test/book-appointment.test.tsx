@@ -1,7 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { CONSULTATION_DATA_SHARING_NOTICE_VERSION } from "@workspace/shared"
+import {
+  CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+  REMOTE_CONSULTATION_NOTICE_VERSION,
+} from "@workspace/shared"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 import BookAppointmentPage from "@/app/patient/appointments/book/page"
@@ -220,7 +223,7 @@ describe("BookAppointmentPage - booking flow", () => {
     await screen.findByText("Schedule Appointment")
   }
 
-  it("keeps Confirm Booking disabled until a slot and consent are chosen", async () => {
+  it("keeps Confirm Booking disabled until a slot and both consents are chosen", async () => {
     slotsHolder.slots = [SLOT]
     await openBookingDialog()
 
@@ -231,9 +234,17 @@ describe("BookAppointmentPage - booking flow", () => {
     await userEvent
       .setup()
       .click(screen.getByRole("button", { name: "12:00 PM" }))
-    // still disabled without DPA consent
+    // still disabled without the data-sharing consent
     const noConsent = screen.getByText("Confirm Booking").closest("button")
     expect(noConsent?.hasAttribute("disabled")).toBe(true)
+
+    // the data-sharing consent alone is not enough: the remote-consultation
+    // acknowledgement is a separate decision.
+    await userEvent
+      .setup()
+      .click(screen.getByRole("switch", { name: /data sharing/i }))
+    const oneConsent = screen.getByText("Confirm Booking").closest("button")
+    expect(oneConsent?.hasAttribute("disabled")).toBe(true)
   })
 
   it("books the appointment and navigates to the appointments list", async () => {
@@ -244,7 +255,12 @@ describe("BookAppointmentPage - booking flow", () => {
     await userEvent
       .setup()
       .click(screen.getByRole("button", { name: "12:00 PM" }))
-    await userEvent.setup().click(screen.getByRole("switch"))
+    await userEvent
+      .setup()
+      .click(screen.getByRole("switch", { name: /data sharing/i }))
+    await userEvent
+      .setup()
+      .click(screen.getByRole("switch", { name: /taking place remotely/i }))
 
     const confirm = screen.getByText("Confirm Booking").closest("button")
     if (!confirm) {
@@ -268,6 +284,10 @@ describe("BookAppointmentPage - booking flow", () => {
         consultationDataSharingConsent: {
           granted: true,
           version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+        },
+        remoteConsultationConsent: {
+          granted: true,
+          version: REMOTE_CONSULTATION_NOTICE_VERSION,
         },
       }),
     )

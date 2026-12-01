@@ -25,3 +25,15 @@ export const consultationDataSharingConsentSchema = z.object({
   granted: z.boolean(),
   version: z.string().min(1).max(32),
 })
+
+export const REMOTE_CONSULTATION_NOTICE_VERSION = "1.0"
+
+export const REMOTE_CONSULTATION_CONSENT_TYPE = "remote_consultation"
+
+export const REMOTE_CONSULTATION_NOTICE_TEXT =
+  "I understand that this consultation is conducted remotely over a secure video call."
+
+export const remoteConsultationConsentSchema = z.object({
+  granted: z.boolean(),
+  version: z.string().min(1).max(32),
+})

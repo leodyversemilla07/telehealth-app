@@ -4,7 +4,10 @@ import {
   NotFoundException,
 } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
-import { CONSULTATION_DATA_SHARING_NOTICE_VERSION } from "@workspace/shared"
+import {
+  CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+  REMOTE_CONSULTATION_NOTICE_VERSION,
+} from "@workspace/shared"
 import { AppointmentsService } from "../appointments/appointments.service"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { EmailService } from "../common/services/email.service"
@@ -97,6 +100,10 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
             granted: true,
             version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
           },
+          remoteConsultationConsent: {
+            granted: true,
+            version: REMOTE_CONSULTATION_NOTICE_VERSION,
+          },
         }),
       ).rejects.toThrow(NotFoundException)
     })
@@ -114,6 +121,10 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
           consultationDataSharingConsent: {
             granted: true,
             version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+          },
+          remoteConsultationConsent: {
+            granted: true,
+            version: REMOTE_CONSULTATION_NOTICE_VERSION,
           },
         }),
       ).rejects.toThrow(NotFoundException)
@@ -135,6 +146,10 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
           consultationDataSharingConsent: {
             granted: true,
             version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+          },
+          remoteConsultationConsent: {
+            granted: true,
+            version: REMOTE_CONSULTATION_NOTICE_VERSION,
           },
         }),
       ).rejects.toThrow(ForbiddenException)
@@ -185,6 +200,10 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
           consultationDataSharingConsent: {
             granted: true,
             version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+          },
+          remoteConsultationConsent: {
+            granted: true,
+            version: REMOTE_CONSULTATION_NOTICE_VERSION,
           },
         }),
       ).rejects.toThrow(ConflictException)
