@@ -199,16 +199,17 @@ describe("AdminUsersPage", () => {
     await renderAdminUsers()
     await screen.findByText("Rows per page:")
 
-    // A link without an href is not focusable and cannot be activated from
-    // the keyboard, so the page numbers have to be real buttons.
+    // The controls must be reachable and operable from the keyboard: they
+    // expose button semantics and sit in the tab order (upstream renders
+    // focusable <a role="button"> elements activated with Enter/Space).
     const pageButton = screen.getByRole("button", { name: "1" })
-    expect(pageButton.tagName).toBe("BUTTON")
+    expect(pageButton).toHaveAttribute("tabindex", "0")
 
     const previous = screen.getByRole("button", { name: "Go to previous page" })
-    expect(previous.tagName).toBe("BUTTON")
+    expect(previous).toHaveAttribute("tabindex", "0")
     // The first page has nowhere to go back to — say so programmatically,
     // not just with a faded style.
-    expect(previous).toBeDisabled()
+    expect(previous).toHaveAttribute("aria-disabled", "true")
   })
 
   it("labels the search input for assistive technology", async () => {

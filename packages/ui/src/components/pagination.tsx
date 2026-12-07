@@ -1,16 +1,13 @@
-import { Button } from "@workspace/ui/components/button"
+import * as React from "react"
+import { cn } from "cn"
 
-import { cn } from "@workspace/ui/lib/utils"
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  MoreHorizontalIcon,
-} from "lucide-react"
-import type * as React from "react"
+import { Button } from "@workspace/ui/components/button"
+import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react"
 
 function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
   return (
     <nav
+      role="navigation"
       aria-label="pagination"
       data-slot="pagination"
       className={cn("mx-auto flex w-full justify-center", className)}
@@ -38,81 +35,27 @@ function PaginationItem({ ...props }: React.ComponentProps<"li">) {
 
 type PaginationLinkProps = {
   isActive?: boolean
-  /** Renders a real link instead of a button — omit for in-page paging. */
-  href?: string
-  disabled?: boolean
-  className?: string
-  children?: React.ReactNode
-  onClick?: React.MouseEventHandler
-  title?: string
-  target?: string
-  rel?: string
-  "aria-label"?: string
-  "aria-describedby"?: string
-} & Pick<React.ComponentProps<typeof Button>, "size">
+} & Pick<React.ComponentProps<typeof Button>, "size"> &
+  React.ComponentProps<"a">
 
-/**
- * A single pagination control.
- *
- * Renders a `<button>` unless an `href` is supplied. An `<a>` without an
- * `href` is neither focusable nor keyboard-activatable and carries no
- * role, so paging with it would put the whole control out of reach of
- * keyboard and screen-reader users (WCAG 2.1.1, 4.1.2).
- */
 function PaginationLink({
   className,
   isActive,
   size = "icon",
-  href,
-  disabled,
-  onClick,
-  title,
-  target,
-  rel,
-  ...aria
+  ...props
 }: PaginationLinkProps) {
-  const shared = {
-    "aria-current": isActive ? ("page" as const) : undefined,
-    "data-slot": "pagination-link",
-    "data-active": isActive,
-  }
-
-  if (href) {
-    return (
-      <Button
-        variant={isActive ? "outline" : "ghost"}
-        size={size}
-        className={cn(className)}
-        nativeButton={false}
-        render={
-          <a
-            href={href}
-            title={title}
-            target={target}
-            rel={rel}
-            onClick={onClick}
-            {...aria}
-            {...shared}
-          />
-        }
-      />
-    )
-  }
-
   return (
     <Button
       variant={isActive ? "outline" : "ghost"}
       size={size}
       className={cn(className)}
-      nativeButton
-      disabled={disabled}
+      nativeButton={false}
       render={
-        <button
-          type="button"
-          title={title}
-          onClick={onClick}
-          {...aria}
-          {...shared}
+        <a
+          aria-current={isActive ? "page" : undefined}
+          data-slot="pagination-link"
+          data-active={isActive}
+          {...props}
         />
       }
     />
@@ -165,11 +108,12 @@ function PaginationEllipsis({
       data-slot="pagination-ellipsis"
       className={cn(
         "flex size-8 items-center justify-center [&_svg:not([class*='size-'])]:size-4",
-        className,
+        className
       )}
       {...props}
     >
-      <MoreHorizontalIcon />
+      <MoreHorizontalIcon
+      />
       <span className="sr-only">More pages</span>
     </span>
   )

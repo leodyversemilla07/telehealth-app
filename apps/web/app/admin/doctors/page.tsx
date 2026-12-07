@@ -622,7 +622,8 @@ export default function AdminDoctorsPage() {
                   <PaginationPrevious
                     text=""
                     onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    disabled={safePage === 0}
+                    aria-disabled={safePage === 0 || undefined}
+                    className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
                   />
                 </PaginationItem>
                 {pageItems.map((item) =>
@@ -647,7 +648,8 @@ export default function AdminDoctorsPage() {
                     onClick={() =>
                       setPage((p) => Math.min(totalPages - 1, p + 1))
                     }
-                    disabled={safePage >= totalPages - 1}
+                    aria-disabled={safePage >= totalPages - 1 || undefined}
+                    className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
                   />
                 </PaginationItem>
               </PaginationContent>
