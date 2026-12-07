@@ -254,6 +254,20 @@ export const envSchema = z.object({
   RETENTION_NOTIFICATIONS_DAYS: z.coerce.number().min(1).default(90),
   RETENTION_SECURITY_ALERTS_DAYS: z.coerce.number().min(1).default(730),
   RETENTION_AUDIT_LOGS_DAYS: z.coerce.number().min(1).default(2555),
+
+  // ── Local development: skip 2FA (never in production) ──────────────────────
+  // Escape hatch so local sign-in has no TOTP challenge: the seed creates
+  // privileged accounts without 2FA and the enforcement points (tRPC
+  // RolesMiddleware, Require2FaInterceptor, admin/doctor web layouts, the
+  // Playwright helper) read the same flag. validate() refuses it in production
+  // and refuses a pair where only one of the two names is set — the layouts
+  // are client components, so they need the NEXT_PUBLIC_ twin.
+  AUTH_DISABLE_2FA: z
+    .enum(["true", "false"])
+    .default("false")
+    .describe(
+      "skip 2FA seeding and enforcement for local development only; refused in production",
+    ),
 })
 
 export type Env = z.infer<typeof envSchema>
@@ -277,6 +291,28 @@ export function validate(config: Record<string, unknown>) {
         `Missing required environment variables in production: ${missing.join(", ")}`,
       )
     }
+  }
+
+  // 2FA escape hatch: production must never run without the second factor.
+  // The API gates read AUTH_DISABLE_2FA, while the admin/doctor web layouts
+  // are client components and read NEXT_PUBLIC_AUTH_DISABLE_2FA — a half-set
+  // pair would leave local dev half-broken (sign-in skips the challenge but
+  // the layout bounces to setup, or the API keeps 403-ing privileged routes),
+  // so fail fast on a mismatch instead.
+  const twoFactorDisabled = env.AUTH_DISABLE_2FA === "true"
+  const twoFactorDisabledClient = config.NEXT_PUBLIC_AUTH_DISABLE_2FA === "true"
+  if (
+    env.NODE_ENV === "production" &&
+    (twoFactorDisabled || twoFactorDisabledClient)
+  ) {
+    throw new Error(
+      "AUTH_DISABLE_2FA / NEXT_PUBLIC_AUTH_DISABLE_2FA must not be enabled in production",
+    )
+  }
+  if (twoFactorDisabled !== twoFactorDisabledClient) {
+    throw new Error(
+      'AUTH_DISABLE_2FA and NEXT_PUBLIC_AUTH_DISABLE_2FA must be set together (both "true" or both unset)',
+    )
   }
 
   // Payments coherence: a partially-configured gateway is silently ignored by

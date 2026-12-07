@@ -257,4 +257,49 @@ describe("env.validation", () => {
       }),
     ).toThrow(/AI_ALLOW_MOCK=true only applies to the mock model/)
   })
+
+  it("disables 2FA only when AUTH_DISABLE_2FA=true (default: enforced)", () => {
+    const ok = envSchema.safeParse(baseDev)
+    expect(ok.success && ok.data.AUTH_DISABLE_2FA).toBe("false")
+
+    expect(() =>
+      validate({
+        ...baseDev,
+        AUTH_DISABLE_2FA: "true",
+        NEXT_PUBLIC_AUTH_DISABLE_2FA: "true",
+      }),
+    ).not.toThrow()
+  })
+
+  it("refuses AUTH_DISABLE_2FA in production", () => {
+    expect(() =>
+      validate({
+        ...baseDev,
+        NODE_ENV: "production",
+        RESEND_API_KEY: "re_test",
+        AUTH_DISABLE_2FA: "true",
+        NEXT_PUBLIC_AUTH_DISABLE_2FA: "true",
+      }),
+    ).toThrow(/must not be enabled in production/)
+
+    // The web-only twin is refused too — it is inlined into the browser
+    // bundle, so it must never reach a production build either.
+    expect(() =>
+      validate({
+        ...baseDev,
+        NODE_ENV: "production",
+        RESEND_API_KEY: "re_test",
+        NEXT_PUBLIC_AUTH_DISABLE_2FA: "true",
+      }),
+    ).toThrow(/must not be enabled in production/)
+  })
+
+  it("requires the API and web 2FA flags to be set together", () => {
+    expect(() => validate({ ...baseDev, AUTH_DISABLE_2FA: "true" })).toThrow(
+      /must be set together/,
+    )
+    expect(() =>
+      validate({ ...baseDev, NEXT_PUBLIC_AUTH_DISABLE_2FA: "true" }),
+    ).toThrow(/must be set together/)
+  })
 })

@@ -104,4 +104,21 @@ describe("RolesMiddleware", () => {
     const result = await middleware.use(opts)
     expect(result.ok).toBe(true)
   })
+
+  it("skips the 2FA gate when AUTH_DISABLE_2FA is set (local dev)", async () => {
+    const saved = process.env.AUTH_DISABLE_2FA
+    process.env.AUTH_DISABLE_2FA = "true"
+    try {
+      const opts = makeOpts({
+        role: "ADMIN",
+        roles: ["ADMIN"],
+        twoFactorEnabled: false,
+      })
+      const result = await middleware.use(opts)
+      expect(result.ok).toBe(true)
+    } finally {
+      if (saved === undefined) delete process.env.AUTH_DISABLE_2FA
+      else process.env.AUTH_DISABLE_2FA = saved
+    }
+  })
 })

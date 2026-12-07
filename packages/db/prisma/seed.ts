@@ -33,6 +33,17 @@ import { PrismaClient } from "../generated/prisma/client.js"
  */
 const E2E_TWO_FACTOR_SECRET = "JBSWY3DPEHPK3PXP"
 
+/**
+ * Local-development escape hatch (documented in .env.example): when true the
+ * privileged accounts are seeded WITHOUT 2FA — and any 2FA a previous run
+ * enabled is torn down again — so local sign-in has no TOTP challenge.
+ *
+ * Every enforcement point reads the same flag (tRPC RolesMiddleware,
+ * Require2FaInterceptor, admin/doctor web layouts, the Playwright helper), so
+ * they switch together; apps/api env.validation.ts refuses it in production.
+ */
+const twoFactorDisabled = process.env.AUTH_DISABLE_2FA === "true"
+
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error("DATABASE_URL is not set")
 
@@ -78,7 +89,17 @@ async function upsertUserWithAccount(
     })
   }
 
-  if (twoFactorSecret) {
+  if (twoFactorSecret && twoFactorDisabled) {
+    // AUTH_DISABLE_2FA local-dev mode: privileged accounts are seeded without
+    // 2FA. A re-seed must also undo a previous run that enabled it — the user
+    // upsert's `update: {}` never touches twoFactorEnabled, and a leftover TOTP
+    // secret would keep sitting in the twoFactor table.
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { twoFactorEnabled: false },
+    })
+    await prisma.twoFactor.deleteMany({ where: { userId: user.id } })
+  } else if (twoFactorSecret) {
     // better-auth stores the TOTP secret (and backup codes) AES-encrypted
     // with the auth secret (symmetricEncrypt → rawEncrypt on a plain-string
     // secret). Replicate that here so the login challenge can decrypt it
@@ -112,7 +133,13 @@ async function upsertUserWithAccount(
         backupCodes: encryptedBackupCodes,
         verified: true,
       },
-      update: { secret: encryptedSecret, verified: true },
+      // Reset backupCodes too: better-auth deletes each code on use, so a
+      // re-seed must restore the full set or the printed codes won't verify.
+      update: {
+        secret: encryptedSecret,
+        backupCodes: encryptedBackupCodes,
+        verified: true,
+      },
     })
   }
 
@@ -121,6 +148,11 @@ async function upsertUserWithAccount(
 
 async function seed() {
   console.log("Seeding database ...")
+  if (twoFactorDisabled) {
+    console.log(
+      " AUTH_DISABLE_2FA=true — privileged accounts will be seeded WITHOUT 2FA",
+    )
+  }
 
   // Admin
   const admin = await upsertUserWithAccount(
@@ -130,7 +162,9 @@ async function seed() {
     "Admin123!",
     E2E_TWO_FACTOR_SECRET,
   )
-  console.log(` Admin: ${admin.email} / Admin123! (2FA enabled)`)
+  console.log(
+    ` Admin: ${admin.email} / Admin123! (${twoFactorDisabled ? "2FA disabled" : "2FA enabled"})`,
+  )
 
   // Doctor
   const doctor = await upsertUserWithAccount(
@@ -251,12 +285,27 @@ async function seed() {
   })
   console.log(" Appointment: Alice -> Dr. Santos")
 
+  const twoFactorNote = twoFactorDisabled
+    ? "2FA: disabled by AUTH_DISABLE_2FA"
+    : "2FA: JBSWY3DPEHPK3PXP"
+
   console.log("")
   console.log("Seed complete. Credentials:")
-  console.log("   admin@example.com  / Admin123!  (2FA: JBSWY3DPEHPK3PXP)")
-  console.log("   doctor@example.com / Doctor123!  (2FA: JBSWY3DPEHPK3PXP)")
+  console.log(`   admin@example.com  / Admin123!  (${twoFactorNote})`)
+  console.log(`   doctor@example.com / Doctor123!  (${twoFactorNote})`)
   console.log("   alice@example.com  / Patient123!")
   console.log("   bob@example.com    / Patient123!")
+  console.log("")
+  if (twoFactorDisabled) {
+    console.log(
+      "   2FA is off (AUTH_DISABLE_2FA) — no TOTP challenge at sign-in.",
+    )
+  } else {
+    console.log(
+      "   2FA backup codes (single-use, exact match incl. dash & case):",
+    )
+    console.log("      ABCD-EFGH   IJKL-MNOP   QRST-UVWX")
+  }
 }
 
 seed()

@@ -66,7 +66,11 @@ export class Require2FaInterceptor implements NestInterceptor {
     }
 
     const isPrivilegedUser = PRIVILEGED_ROLES.includes(user.role ?? "")
-    if (isPrivilegedUser && !user.twoFactorEnabled) {
+    // AUTH_DISABLE_2FA=true skips this gate for local development (the tRPC
+    // RolesMiddleware, the seed and the web layouts read the same flag);
+    // env.validation.ts refuses the flag in production.
+    const twoFactorDisabled = process.env.AUTH_DISABLE_2FA === "true"
+    if (isPrivilegedUser && !user.twoFactorEnabled && !twoFactorDisabled) {
       throw new ForbiddenException({
         code: "TWO_FACTOR_REQUIRED",
         message:

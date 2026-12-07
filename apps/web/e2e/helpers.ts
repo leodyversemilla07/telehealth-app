@@ -1,5 +1,10 @@
 import { createHmac } from "node:crypto"
 import { expect, type Page } from "@playwright/test"
+import { loadRootEnv } from "@telehealth/env"
+
+// The Playwright test process never loads the workspace-root .env files (only
+// the servers it spawns do), so load them before reading the local-dev flags.
+loadRootEnv()
 
 /**
  * Shared E2E helpers.
@@ -21,6 +26,13 @@ export type Role = keyof typeof CREDENTIALS
 
 // Mirrors packages/db/prisma/seed.ts — the seeded DOCTOR/ADMIN 2FA secret.
 export const E2E_TWO_FACTOR_SECRET = "JBSWY3DPEHPK3PXP"
+
+/**
+ * Mirrors AUTH_DISABLE_2FA (see .env.example): when true the seed leaves
+ * doctors/admins without 2FA, so sign-in must NOT raise a challenge. CI sets
+ * no flag and keeps asserting the full TOTP flow.
+ */
+const twoFactorEnforcementDisabled = process.env.AUTH_DISABLE_2FA === "true"
 
 /**
  * RFC 6238-style TOTP (SHA-1, 30s step, 6 digits) matching better-auth.
@@ -65,7 +77,13 @@ export async function loginAs(page: Page, role: Role): Promise<void> {
     .fill(CREDENTIALS[role].password)
   await page.getByRole("button", { name: /sign in/i }).click()
 
-  if (role === "doctor" || role === "admin") {
+  const privileged = role === "doctor" || role === "admin"
+  // AUTH_DISABLE_2FA local-dev mode: the seed leaves privileged accounts
+  // without 2FA, so better-auth must not raise a challenge — reaching the
+  // dashboard in a single hop is the expected behaviour (asserted below).
+  const expectChallenge = privileged && !twoFactorEnforcementDisabled
+
+  if (expectChallenge) {
     // 2FA is enforced for doctors/admins — complete the TOTP challenge
     // using the seed's known secret (packages/db/prisma/seed.ts).
     const codeInput = page.getByLabel("Security Verification Code")
@@ -97,6 +115,11 @@ export async function loginAs(page: Page, role: Role): Promise<void> {
   }
 
   await expect(page).toHaveURL(redirect, { timeout: 15_000 })
+
+  if (privileged && twoFactorEnforcementDisabled) {
+    // No TOTP step may have appeared anywhere on the way to the dashboard.
+    await expect(page.getByLabel("Security Verification Code")).toHaveCount(0)
+  }
 }
 
 /**

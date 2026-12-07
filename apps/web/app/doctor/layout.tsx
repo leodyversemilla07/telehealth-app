@@ -19,6 +19,7 @@ const NotificationBell = dynamic(
 )
 
 import { authClient } from "@/lib/auth-client"
+import { twoFactorEnforcementDisabled } from "@/lib/env"
 
 export default function DoctorLayout({
   children,
@@ -43,10 +44,12 @@ export default function DoctorLayout({
     } else if (
       role === "DOCTOR" &&
       !u.twoFactorEnabled &&
+      !twoFactorEnforcementDisabled &&
       pathname !== "/doctor/settings/two-factor" &&
       pathname !== "/doctor/register"
     ) {
       // 2FA is enforced for doctors (server also blocks privileged tRPC).
+      // AUTH_DISABLE_2FA local-dev mode skips the redirect too.
       router.replace("/doctor/settings/two-factor")
     }
   }, [session, isPending, pathname, router])

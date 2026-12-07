@@ -20,6 +20,7 @@ const NotificationBell = dynamic(
 )
 
 import { authClient } from "@/lib/auth-client"
+import { twoFactorEnforcementDisabled } from "@/lib/env"
 
 export default function AdminLayout({
   children,
@@ -50,9 +51,11 @@ export default function AdminLayout({
       } else if (
         user?.role === "ADMIN" &&
         !user.twoFactorEnabled &&
+        !twoFactorEnforcementDisabled &&
         pathname !== "/admin/settings/two-factor"
       ) {
         // 2FA is enforced for admins (server also blocks privileged tRPC).
+        // AUTH_DISABLE_2FA local-dev mode skips the redirect too.
         router.replace("/admin/settings/two-factor")
       }
     }

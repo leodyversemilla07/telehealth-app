@@ -105,4 +105,19 @@ describe("Require2FaInterceptor", () => {
   it("passes when no session is attached (route already guard-protected)", async () => {
     expect(await run(makeContext(["ADMIN"]))).toBe(true)
   })
+
+  it("skips the gate when AUTH_DISABLE_2FA is set (local dev)", async () => {
+    const saved = process.env.AUTH_DISABLE_2FA
+    process.env.AUTH_DISABLE_2FA = "true"
+    try {
+      expect(
+        await run(
+          makeContext(["ADMIN"], { role: "ADMIN", twoFactorEnabled: false }),
+        ),
+      ).toBe(true)
+    } finally {
+      if (saved === undefined) delete process.env.AUTH_DISABLE_2FA
+      else process.env.AUTH_DISABLE_2FA = saved
+    }
+  })
 })

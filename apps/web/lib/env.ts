@@ -42,3 +42,15 @@ export const env = {
 } as const
 
 export type Env = typeof env
+
+/**
+ * Local-development escape hatch (see .env.example): when true, the seed
+ * creates admin/doctor accounts WITHOUT 2FA and the API-side gates
+ * (AUTH_DISABLE_2FA) are skipped too, so sign-in has no TOTP challenge.
+ *
+ * Inlined at build time like every NEXT_PUBLIC_ var. Must be set together
+ * with AUTH_DISABLE_2FA — the API refuses a half-set pair, and refuses
+ * either flag in production.
+ */
+export const twoFactorEnforcementDisabled =
+  process.env.NEXT_PUBLIC_AUTH_DISABLE_2FA === "true"

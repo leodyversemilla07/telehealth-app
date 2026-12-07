@@ -34,13 +34,23 @@ export class RolesMiddleware implements TRPCMiddleware {
     // enabled is blocked. Shared/everyone procedures (which include PATIENT)
     // stay open so they can't brick essential UX. Defense in depth: the web
     // layouts also steer DOCTOR/ADMIN to their 2FA setup screen.
+    //
+    // AUTH_DISABLE_2FA=true skips this gate for local development (the seed,
+    // the REST interceptor and the web layouts read the same flag);
+    // env.validation.ts refuses the flag in production.
+    const twoFactorDisabled = process.env.AUTH_DISABLE_2FA === "true"
     const PRIVILEGED_ROLES: readonly string[] = ["DOCTOR", "ADMIN"]
     const privilegedOnly =
       !!required &&
       required.length > 0 &&
       required.every((r) => PRIVILEGED_ROLES.includes(r))
     const isPrivilegedUser = PRIVILEGED_ROLES.includes(ctx.user.role ?? "")
-    if (privilegedOnly && isPrivilegedUser && !ctx.user.twoFactorEnabled) {
+    if (
+      privilegedOnly &&
+      isPrivilegedUser &&
+      !ctx.user.twoFactorEnabled &&
+      !twoFactorDisabled
+    ) {
       throw new TRPCError({
         code: "FORBIDDEN",
         message:
