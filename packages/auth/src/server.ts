@@ -1,4 +1,5 @@
 import "@telehealth/env/load"
+import { CURRENT_PRIVACY_POLICY_VERSION } from "@workspace/shared"
 import { type Auth, betterAuth } from "better-auth"
 import { prismaAdapter } from "better-auth/adapters/prisma"
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
@@ -9,8 +10,6 @@ import {
   LOCKOUT_THRESHOLD,
   validatePasswordComplexity,
 } from "./password.js"
-
-const CURRENT_PRIVACY_POLICY_VERSION = "1.0"
 
 /**
  * Best-effort trusted client IP for audit/alert attribution.

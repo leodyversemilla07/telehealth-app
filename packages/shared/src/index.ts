@@ -1,5 +1,6 @@
 // Constants (no runtime dependencies — safe for the browser bundle)
 export * from "./constants/consent.js"
+export * from "./constants/privacy.js"
 // Schemas (Zod)
 export * from "./schemas/appointment.schema.js"
 export * from "./schemas/consent.schema.js"

@@ -29,6 +29,7 @@
   ],
   "dependencies": {
     "@telehealth/env": "workspace:*",
+    "@workspace/shared": "workspace:*",
     "better-auth": "^1.7.28"
   },
   "devDependencies": {

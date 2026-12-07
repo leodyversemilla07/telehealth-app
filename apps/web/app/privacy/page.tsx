@@ -1,6 +1,10 @@
 "use client"
 
 import type { UserDto } from "@workspace/shared"
+import {
+  CURRENT_PRIVACY_POLICY_VERSION,
+  PRIVACY_POLICY_LAST_UPDATED,
+} from "@workspace/shared"
 import { Badge } from "@workspace/ui/components/badge"
 import { useRouter } from "next/navigation"
 import { Footer } from "@/components/homepage/footer"
@@ -44,8 +48,9 @@ export default function PrivacyPolicyPage() {
             Privacy Policy
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Last Updated: August 2026 · Describes how we handle personal data
-            under the Philippine Data Privacy Act of 2012 (RA 10173)
+            Version {CURRENT_PRIVACY_POLICY_VERSION} · Last Updated:{" "}
+            {PRIVACY_POLICY_LAST_UPDATED} · Describes how we handle personal
+            data under the Philippine Data Privacy Act of 2012 (RA 10173)
           </p>
 
           <div className="mt-10 space-y-8 rounded-2xl border border-border/80 bg-card p-6 sm:p-10 shadow-sm text-muted-foreground leading-relaxed text-sm">
