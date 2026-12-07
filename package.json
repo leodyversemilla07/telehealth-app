@@ -24,10 +24,10 @@
     "consent:notice:bump": "node scripts/bump-consent-notice.mjs --bump"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
+    "@biomejs/biome": "^2.6.10",
     "@nestjs/cli": "^11.0.24",
     "@workspace/typescript-config": "workspace:*",
-    "concurrently": "^10.0.7",
+    "concurrently": "^10.1.0",
     "prisma": "^7.10.1",
     "turbo": "^2.11.13",
     "typescript": "^6.0.3"
