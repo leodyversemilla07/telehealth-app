@@ -2,11 +2,12 @@
 
 import { Button } from "@workspace/ui/components/button"
 import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@workspace/ui/components/field"
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+} from "@workspace/ui/components/card"
+import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { toast } from "@workspace/ui/components/toast"
@@ -88,77 +89,80 @@ function ResetPasswordForm() {
   if (state.success) {
     return (
       <AuthLayout variant="center">
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col items-center gap-2 text-center">
-            <div className="flex size-12 items-center justify-center rounded-full bg-success/10 text-success">
+        <Card>
+          <CardHeader className="text-center gap-2">
+            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-success/10 text-success">
               <CheckCircle2 className="size-6" />
             </div>
             <h1 className="text-xl font-bold">Password updated</h1>
-            <FieldDescription className="text-balance">
+            <CardDescription className="text-balance">
               Your password has been reset successfully.
-            </FieldDescription>
-          </div>
-          <Button
-            className="w-full"
-            nativeButton={false}
-            render={<Link href="/sign-in" />}
-          >
-            Sign in with new password
-          </Button>
-        </div>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button
+              className="w-full"
+              nativeButton={false}
+              render={<Link href="/sign-in" />}
+            >
+              Sign in with new password
+            </Button>
+          </CardContent>
+        </Card>
       </AuthLayout>
     )
   }
 
   return (
     <AuthLayout variant="center">
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col items-center gap-2 text-center">
+      <Card>
+        <CardHeader className="text-center gap-2">
           <h1 className="text-xl font-bold">Set new password</h1>
-          <FieldDescription className="text-balance">
+          <CardDescription className="text-balance">
             Enter your new password below.
-          </FieldDescription>
-        </div>
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form action={formAction}>
+            <FieldGroup>
+              <input type="hidden" name="token" value={token ?? ""} />
 
-        <form action={formAction}>
-          <FieldGroup>
-            <input type="hidden" name="token" value={token ?? ""} />
+              <Field>
+                <FieldLabel htmlFor="password">New Password</FieldLabel>
+                <Input
+                  id="password"
+                  name="password"
+                  type="password"
+                  placeholder="••••••••"
+                  required
+                />
+              </Field>
 
-            <Field>
-              <FieldLabel htmlFor="password">New Password</FieldLabel>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                placeholder="••••••••"
-                required
-              />
-            </Field>
+              <Field>
+                <FieldLabel htmlFor="confirmPassword">
+                  Confirm Password
+                </FieldLabel>
+                <Input
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type="password"
+                  placeholder="••••••••"
+                  required
+                />
+              </Field>
 
-            <Field>
-              <FieldLabel htmlFor="confirmPassword">
-                Confirm Password
-              </FieldLabel>
-              <Input
-                id="confirmPassword"
-                name="confirmPassword"
-                type="password"
-                placeholder="••••••••"
-                required
-              />
-            </Field>
+              {state.error && (
+                <div className="flex items-center gap-2 text-destructive text-sm bg-destructive/10 border border-destructive/20 p-3 rounded-xl">
+                  <ShieldAlert className="h-4 w-4 shrink-0" />
+                  <p>{state.error}</p>
+                </div>
+              )}
 
-            {state.error && (
-              <div className="flex items-center gap-2 text-destructive text-sm bg-destructive/10 border border-destructive/20 p-3 rounded-xl">
-                <ShieldAlert className="h-4 w-4 shrink-0" />
-                <p>{state.error}</p>
-              </div>
-            )}
-
-            <SubmitButton />
-          </FieldGroup>
-        </form>
-      </div>
+              <SubmitButton />
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
     </AuthLayout>
   )
 }
@@ -167,7 +171,7 @@ export default function ResetPasswordPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-svh items-center justify-center">
+        <div className="flex min-h-svh items-center justify-center bg-muted">
           <Spinner className="size-8 text-primary" />
         </div>
       }
