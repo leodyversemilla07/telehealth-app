@@ -90,9 +90,12 @@ export async function proxy(request: NextRequest) {
   const csp = buildCsp(nonce, isDev, wsOrigin, cspApiOrigin, livekitOrigin)
 
   // Forward the CSP on the *request* headers so Next.js reads the nonce during
-  // rendering and auto-applies it to its framework/inline scripts.
+  // rendering and auto-applies it to its framework/inline scripts. Also expose
+  // the nonce through a request header so the root layout can pass it to
+  // userland inline scripts (next-themes) that Next.js cannot annotate itself.
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set("Content-Security-Policy", csp)
+  requestHeaders.set("x-nonce", nonce)
 
   const withCsp = (res: NextResponse) => {
     res.headers.set("Content-Security-Policy", csp)

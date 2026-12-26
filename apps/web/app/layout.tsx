@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import localFont from "next/font/local"
+import { headers } from "next/headers"
 
 import "@workspace/ui/globals.css"
 import { Toaster } from "@workspace/ui/components/toast"
@@ -73,11 +74,15 @@ export const metadata: Metadata = {
   },
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // next-themes injects its own inline script to apply the stored theme before
+  // hydration; pass the per-request CSP nonce so it is not blocked.
+  const nonce = (await headers()).get("x-nonce") ?? undefined
+
   return (
     <html
       lang="en"
@@ -96,7 +101,7 @@ export default function RootLayout({
             navigation (sidebar, header, breadcrumbs) straight to the
             content. It stays visually hidden until it takes focus. */}
         <SkipToContent />
-        <ThemeProvider>
+        <ThemeProvider nonce={nonce}>
           <TRPCReactProvider>
             <TooltipProvider>{children}</TooltipProvider>
             <Toaster />
