@@ -1,5 +1,6 @@
 // use prisma-8
-// Printed from prisma/schema.prisma by `prisma contract print`.
+// Native Prisma 8 contract for the Telehealth App (source of truth for the
+// emitted runtime contract and the migration graph).
 
 capabilities {
   conn.interactiveTransactions

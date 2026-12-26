@@ -94,9 +94,7 @@ export class ChatService {
       "sender",
       (sender) => sender.select("id", "name", "email", "image"),
     )
-      .include("receiver", (receiver) =>
-        receiver.select("id", "name", "email"),
-      )
+      .include("receiver", (receiver) => receiver.select("id", "name", "email"))
       .create({
         senderId,
         receiverId,
@@ -124,18 +122,11 @@ export class ChatService {
   async getConversation(userId: string, otherUserId: string, limit = 50) {
     await this.assertCanChat(userId, otherUserId)
 
-    const messages = await this.prisma.orm.public.ChatMessage.where(
-      (message) =>
-        or(
-          and(
-            message.senderId.eq(userId),
-            message.receiverId.eq(otherUserId),
-          ),
-          and(
-            message.senderId.eq(otherUserId),
-            message.receiverId.eq(userId),
-          ),
-        ),
+    const messages = await this.prisma.orm.public.ChatMessage.where((message) =>
+      or(
+        and(message.senderId.eq(userId), message.receiverId.eq(otherUserId)),
+        and(message.senderId.eq(otherUserId), message.receiverId.eq(userId)),
+      ),
     )
       .include("sender", (sender) =>
         sender.select("id", "name", "email", "image"),
@@ -298,14 +289,18 @@ export class ChatService {
         patientId: userId,
       })
         .include("doctor", (doctor) =>
-          doctor.select("userId").include("user", (user) =>
-            user.select("id", "name", "email", "image"),
-          ),
+          doctor
+            .select("userId")
+            .include("user", (user) =>
+              user.select("id", "name", "email", "image"),
+            ),
         )
         .distinct("doctorId")
         .all()
 
-      return appointments.map((appt) => appt.doctor.user)
+      return appointments.flatMap((appt) =>
+        appt.doctor?.user ? [appt.doctor.user] : [],
+      )
     } else {
       // Get patients from appointments
       const appointments = await this.prisma.orm.public.Appointment.where(
@@ -318,7 +313,9 @@ export class ChatService {
         .distinct("patientId")
         .all()
 
-      return appointments.map((appt) => appt.patient)
+      return appointments.flatMap((appt) =>
+        appt.patient ? [appt.patient] : [],
+      )
     }
   }
 }

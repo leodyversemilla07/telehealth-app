@@ -1,39 +1,25 @@
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryOrderBy,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import { EmailService } from "../common/services/email.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { SecurityAlertsService } from "./security-alerts.service"
-
-type MockPrisma = {
-  user: { findUnique: jest.Mock }
-  securityAlert: {
-    create: jest.Mock
-    findMany: jest.Mock
-    updateMany: jest.Mock
-  }
-}
 
 type MockEmailService = {
   sendSecurityAlert: jest.Mock
 }
 
-function buildPrismaMock(): MockPrisma {
-  return {
-    user: { findUnique: jest.fn() },
-    securityAlert: {
-      create: jest.fn(),
-      findMany: jest.fn(),
-      updateMany: jest.fn(),
-    },
-  }
-}
-
 describe("SecurityAlertsService", () => {
   let service: SecurityAlertsService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
   let emailService: MockEmailService
 
   beforeEach(async () => {
-    const prismaMock = buildPrismaMock()
+    prisma = createPrisma8Mock()
     const emailMock: MockEmailService = { sendSecurityAlert: jest.fn() }
 
     const module: TestingModule = await Test.createTestingModule({
@@ -41,7 +27,7 @@ describe("SecurityAlertsService", () => {
         SecurityAlertsService,
         {
           provide: PrismaService,
-          useValue: prismaMock as unknown as PrismaService,
+          useValue: prisma as unknown as PrismaService,
         },
         {
           provide: EmailService,
@@ -51,7 +37,6 @@ describe("SecurityAlertsService", () => {
     }).compile()
 
     service = module.get<SecurityAlertsService>(SecurityAlertsService)
-    prisma = module.get<PrismaService>(PrismaService) as unknown as MockPrisma
     emailService = module.get<EmailService>(
       EmailService,
     ) as unknown as MockEmailService
@@ -59,21 +44,21 @@ describe("SecurityAlertsService", () => {
 
   describe("createAlert", () => {
     it("should silently return when user is not found", async () => {
-      prisma.user.findUnique.mockResolvedValue(null)
+      prisma.orm.public.User.first.mockResolvedValue(null)
 
       const result = await service.createAlert("missing", "Test", "Message")
 
       expect(result).toBeUndefined()
-      expect(prisma.securityAlert.create).not.toHaveBeenCalled()
+      expect(prisma.orm.public.SecurityAlert.create).not.toHaveBeenCalled()
       expect(emailService.sendSecurityAlert).not.toHaveBeenCalled()
     })
 
     it("should create alert and send email when user exists", async () => {
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.orm.public.User.first.mockResolvedValue({
         id: "u1",
         email: "user@test.com",
       })
-      prisma.securityAlert.create.mockResolvedValue({
+      prisma.orm.public.SecurityAlert.create.mockResolvedValue({
         id: "alert-1",
         userId: "u1",
         title: "Test Alert",
@@ -90,14 +75,13 @@ describe("SecurityAlertsService", () => {
       )
 
       expect(result).toEqual(expect.objectContaining({ id: "alert-1" }))
-      expect(prisma.securityAlert.create).toHaveBeenCalledWith({
-        data: {
-          userId: "u1",
-          title: "Test Alert",
-          message: "Test message",
-          ipAddress: "192.168.1.1",
-          userAgent: "Chrome",
-        },
+      expect(queryWhere(prisma.orm.public.User.first)).toEqual({ id: "u1" })
+      expect(prisma.orm.public.SecurityAlert.create).toHaveBeenCalledWith({
+        userId: "u1",
+        title: "Test Alert",
+        message: "Test message",
+        ipAddress: "192.168.1.1",
+        userAgent: "Chrome",
       })
       expect(emailService.sendSecurityAlert).toHaveBeenCalledWith(
         "user@test.com",
@@ -107,22 +91,22 @@ describe("SecurityAlertsService", () => {
     })
 
     it("should handle null ipAddress and userAgent", async () => {
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.orm.public.User.first.mockResolvedValue({
         id: "u1",
         email: "user@test.com",
       })
-      prisma.securityAlert.create.mockResolvedValue({ id: "alert-2" })
+      prisma.orm.public.SecurityAlert.create.mockResolvedValue({
+        id: "alert-2",
+      })
 
       await service.createAlert("u1", "Title", "Message", null, null)
 
-      expect(prisma.securityAlert.create).toHaveBeenCalledWith({
-        data: {
-          userId: "u1",
-          title: "Title",
-          message: "Message",
-          ipAddress: null,
-          userAgent: null,
-        },
+      expect(prisma.orm.public.SecurityAlert.create).toHaveBeenCalledWith({
+        userId: "u1",
+        title: "Title",
+        message: "Message",
+        ipAddress: null,
+        userAgent: null,
       })
     })
   })
@@ -133,28 +117,35 @@ describe("SecurityAlertsService", () => {
         { id: "a1", createdAt: new Date("2026-06-02") },
         { id: "a2", createdAt: new Date("2026-06-01") },
       ]
-      prisma.securityAlert.findMany.mockResolvedValue(alerts)
+      prisma.orm.public.SecurityAlert.all.mockResolvedValue(alerts)
 
       const result = await service.getAlerts("u1")
 
       expect(result).toEqual(alerts)
-      expect(prisma.securityAlert.findMany).toHaveBeenCalledWith({
-        where: { userId: "u1" },
-        orderBy: { createdAt: "desc" },
+      expect(queryWhere(prisma.orm.public.SecurityAlert.all)).toEqual({
+        userId: "u1",
+      })
+      expect(queryOrderBy(prisma.orm.public.SecurityAlert.all)).toEqual({
+        createdAt: "desc",
       })
     })
   })
 
   describe("markAsRead", () => {
     it("should mark all unread alerts as read", async () => {
-      prisma.securityAlert.updateMany.mockResolvedValue({ count: 3 })
+      prisma.orm.public.SecurityAlert.updateAll.mockResolvedValue([
+        { id: "a1", read: true },
+      ])
 
       const result = await service.markAsRead("u1")
 
       expect(result).toEqual({ success: true })
-      expect(prisma.securityAlert.updateMany).toHaveBeenCalledWith({
-        where: { userId: "u1", read: false },
-        data: { read: true },
+      expect(queryWhere(prisma.orm.public.SecurityAlert.updateAll)).toEqual({
+        userId: "u1",
+        read: false,
+      })
+      expect(prisma.orm.public.SecurityAlert.updateAll).toHaveBeenCalledWith({
+        read: true,
       })
     })
   })

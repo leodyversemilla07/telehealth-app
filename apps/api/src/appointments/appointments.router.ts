@@ -35,7 +35,13 @@ export type AppointmentRow = Awaited<ReturnType<AppointmentsService["findOne"]>>
  * onto the wire. Exported for direct unit coverage.
  */
 export function toAppointmentDto(appt: AppointmentRow): AppointmentDto {
-  const rawPrice = appt.doctor.pricePerVisit
+  const doctor = appt.doctor
+  const patient = appt.patient
+  const doctorUser = doctor?.user
+  if (!doctor || !patient || !doctorUser) {
+    throw new Error("Appointment is missing required relations")
+  }
+  const rawPrice = doctor.pricePerVisit
   return {
     id: appt.id,
     patientId: appt.patientId,
@@ -54,20 +60,20 @@ export function toAppointmentDto(appt: AppointmentRow): AppointmentDto {
     createdAt: appt.createdAt,
     updatedAt: appt.updatedAt,
     patient: {
-      id: appt.patient.id,
-      name: appt.patient.name,
-      email: appt.patient.email,
+      id: patient.id,
+      name: patient.name,
+      email: patient.email,
     },
     doctor: {
-      id: appt.doctor.id,
-      specialty: appt.doctor.specialty,
+      id: doctor.id,
+      specialty: doctor.specialty,
       pricePerVisit: rawPrice == null ? null : Number(String(rawPrice)) || null,
-      clinicAddress: appt.doctor.clinicAddress,
+      clinicAddress: doctor.clinicAddress,
       user: {
-        id: appt.doctor.user.id,
-        name: appt.doctor.user.name,
-        email: appt.doctor.user.email,
-        image: appt.doctor.user.image,
+        id: doctorUser.id,
+        name: doctorUser.name,
+        email: doctorUser.email,
+        image: doctorUser.image,
       },
     },
   }

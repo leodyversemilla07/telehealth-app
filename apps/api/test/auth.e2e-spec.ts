@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "@jest/globals"
 import type { INestApplication } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  type ModelMock,
+  queryLimit,
+  queryOffset,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import request from "supertest"
 import type { App } from "supertest/types"
 import { PrismaService } from "@/prisma/prisma.service"
@@ -20,7 +26,7 @@ const fallback = (key: string, value: string) => {
 
 fallback(
   "DATABASE_URL",
-  "postgresql://postgres:postgres@localhost:5432/telehealth_test?schema=public",
+  "postgresql://postgres:postgres@localhost:5432/telehealth_test",
 )
 fallback("BETTER_AUTH_SECRET", "test-secret-0123456789abcdef0123456789abcdef")
 fallback("BETTER_AUTH_URL", "http://localhost:3001")
@@ -51,9 +57,8 @@ describe("API (e2e) — full AppModule", () => {
 
   describe("health", () => {
     it("serves the health endpoint with database probe", async () => {
-      const client = (prisma as unknown as { client: { $queryRaw: jest.Mock } })
-        .client
-      client.$queryRaw.mockResolvedValue([{ "?column?": 1 }])
+      const client = prisma as unknown as { db: { query: jest.Mock } }
+      client.db.query.mockResolvedValue([{ ok: 1 }])
       const res = await request(app.getHttpServer()).get("/").expect(200)
 
       expect(res.body).toMatchObject({ status: "ok" })
@@ -90,13 +95,13 @@ describe("API (e2e) — full AppModule", () => {
         // REST interceptor).
         user: { id: "admin-1", role: "ADMIN", twoFactorEnabled: true },
       })
-      ;(prisma.user.findMany as jest.Mock).mockResolvedValue([
+      const users = prisma.orm.public.User as unknown as ModelMock
+      users.all.mockResolvedValue([
         { id: "u1", name: "Ada", email: "ada@example.com" },
       ])
-      ;(prisma.user.count as jest.Mock).mockResolvedValue(1)
-      ;(prisma.user.groupBy as jest.Mock).mockResolvedValue([
-        { role: "ADMIN", _count: { id: 1 } },
-      ])
+      users.aggregate
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce([{ role: "ADMIN", count: 1 }])
 
       const res = await request(app.getHttpServer())
         .get("/api/trpc/admin.listUsers?input=%7B%7D")
@@ -115,9 +120,11 @@ describe("API (e2e) — full AppModule", () => {
       mockGetSession.mockResolvedValueOnce({
         user: { id: "admin-1", role: "ADMIN", twoFactorEnabled: true },
       })
-      ;(prisma.user.findMany as jest.Mock).mockResolvedValue([])
-      ;(prisma.user.count as jest.Mock).mockResolvedValue(0)
-      ;(prisma.user.groupBy as jest.Mock).mockResolvedValue([])
+      const users = prisma.orm.public.User as unknown as ModelMock
+      users.all.mockResolvedValue([])
+      users.aggregate
+        .mockResolvedValueOnce({ count: 0 })
+        .mockResolvedValueOnce([])
 
       await request(app.getHttpServer())
         .get("/api/trpc/admin.listUsers")
@@ -131,22 +138,16 @@ describe("API (e2e) — full AppModule", () => {
         })
         .expect(200)
 
-      expect(prisma.user.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          take: 10,
-          skip: 20,
-          where: expect.objectContaining({ role: "ADMIN" }),
-        }),
-      )
-      expect(prisma.user.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            OR: expect.arrayContaining([
-              { email: { contains: "ada", mode: "insensitive" } },
-            ]),
-          }),
-        }),
-      )
+      expect(queryLimit(users.all)).toBe(10)
+      expect(queryOffset(users.all)).toBe(20)
+      expect(queryWhere(users.all)).toEqual({
+        AND: [
+          {
+            OR: expect.arrayContaining([{ email: { ilike: "%ada%" } }]),
+          },
+          { role: "ADMIN" },
+        ],
+      })
     })
   })
 

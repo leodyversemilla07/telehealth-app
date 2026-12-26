@@ -26,7 +26,7 @@ const fallback = (key: string, value: string) => {
 
 fallback(
   "DATABASE_URL",
-  "postgresql://postgres:postgres@localhost:5432/telehealth_test?schema=public",
+  "postgresql://postgres:postgres@localhost:5432/telehealth_test",
 )
 fallback("BETTER_AUTH_SECRET", "test-secret-0123456789abcdef0123456789abcdef")
 fallback("BETTER_AUTH_URL", "http://localhost:3001")

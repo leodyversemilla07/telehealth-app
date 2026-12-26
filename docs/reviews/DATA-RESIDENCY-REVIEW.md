@@ -196,7 +196,7 @@ them, and is a restore drill performed?
 
 ### D-6 — The database is not logically partitioned by tenant or jurisdiction
 
-**Severity: low** · `packages/db/prisma/schema.prisma`
+**Severity: low** · `packages/db/src/prisma/contract.prisma`
 
 All patients, doctors and records share one database with no tenant or
 jurisdiction partitioning. If a second jurisdiction with different

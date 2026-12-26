@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { Cron, CronExpression } from "@nestjs/schedule"
-import { and, or } from "@telehealth/db"
+import { and } from "@telehealth/db"
 import { PrismaService } from "../prisma/prisma.service"
 import { RedisService } from "../redis/redis.service"
 
@@ -95,7 +95,7 @@ export class RetentionService {
           (appointment) => appointment.id.in(upcoming.map((a) => a.id)),
         ).updateAndCount({ status: "CANCELLED" })
       }
-      const doctorName = upcoming[0]?.doctor.user.name ?? "your doctor"
+      const doctorName = upcoming[0]?.doctor?.user?.name ?? "your doctor"
       for (const appt of upcoming) {
         await this.prisma.orm.public.Notification.create({
           userId: appt.patientId,
@@ -138,9 +138,7 @@ export class RetentionService {
         userId: doctor.userId,
         title: "PRC License Expiring Soon",
       })
-        .where((notification) =>
-          notification.createdAt.gte(warningWindowStart),
-        )
+        .where((notification) => notification.createdAt.gte(warningWindowStart))
         .select("id")
         .first()
       if (alreadyWarned) continue
@@ -183,9 +181,7 @@ export class RetentionService {
     const count = await this.prisma.orm.public.Notification.where({
       isRead: true,
     })
-      .where((notification) =>
-        notification.createdAt.lt(cutoff),
-      )
+      .where((notification) => notification.createdAt.lt(cutoff))
       .deleteAndCount()
     return `Purged ${count} read notifications older than ${retentionDays} days`
   }

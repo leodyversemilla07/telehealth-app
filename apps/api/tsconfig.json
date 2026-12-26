@@ -12,7 +12,8 @@
     "tsBuildInfoFile": "./dist/.tsbuildinfo",
     "rootDir": "./src",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@test/*": ["./test/*"]
     },
     "incremental": true,
     "forceConsistentCasingInFileNames": true,

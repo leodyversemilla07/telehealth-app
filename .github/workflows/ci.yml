@@ -106,7 +106,7 @@ jobs:
         run: pnpm run test:cov --silent
 
       # Full-AppModule HTTP e2e (CRM-style supertest suites booting the real
-      # module graph over the mocked PrismaClient).
+      # module graph over the mocked Prisma 8 runtime).
       - name: API e2e (HTTP, full AppModule)
         working-directory: apps/api
         run: pnpm run test:e2e --silent
@@ -120,7 +120,7 @@ jobs:
           TELEHEALTH_E2E_DB_URL: postgresql://postgres:postgres@localhost:5432/telehealth?schema=public
           TELEHEALTH_E2E_REDIS_URL: redis://localhost:6379
         run: |
-          pnpm --filter @telehealth/db exec prisma7 migrate deploy
+          pnpm --filter @telehealth/db run migrate
           pnpm run test:e2e:db --silent
 
       # Guard #2: the committed tRPC contract (apps/api/src/trpc/generated)

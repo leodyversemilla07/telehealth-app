@@ -467,40 +467,42 @@ export default function PatientDashboardPage() {
             </Empty>
           ) : (
             <div className="divide-y divide-border/20">
-              {records.slice(0, 5).map((record) => (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  key={record.id}
-                  className="-mx-2 h-auto w-full cursor-pointer items-start justify-between rounded-lg px-2 py-3 text-left hover:bg-muted/10"
-                  onClick={() =>
-                    router.push(
-                      `/patient/appointments/${record.appointment.id}`,
-                    )
-                  }
-                >
-                  <div className="flex gap-3">
-                    <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0 text-primary">
-                      <FileText className="h-4 w-4" />
-                    </div>
-                    <div className="space-y-0.5">
-                      <h4 className="text-sm font-bold text-foreground">
-                        {record.appointment.doctor.user.name}
-                      </h4>
-                      <p className="text-xs text-muted-foreground">
-                        {record.appointment.doctor.specialty} &bull;{" "}
-                        {formatPHTFull(record.appointment.startTime)}
-                      </p>
-                      {record.diagnosis && (
-                        <p className="text-xs text-foreground/80 line-clamp-1 font-medium bg-muted/20 border border-border/10 rounded px-1.5 py-0.5 mt-1 inline-block">
-                          Diagnosis: {record.diagnosis}
+              {records.slice(0, 5).map((record) => {
+                const appointment = record.appointment
+                if (!appointment) return null
+                return (
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    key={record.id}
+                    className="-mx-2 h-auto w-full cursor-pointer items-start justify-between rounded-lg px-2 py-3 text-left hover:bg-muted/10"
+                    onClick={() =>
+                      router.push(`/patient/appointments/${appointment.id}`)
+                    }
+                  >
+                    <div className="flex gap-3">
+                      <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0 text-primary">
+                        <FileText className="h-4 w-4" />
+                      </div>
+                      <div className="space-y-0.5">
+                        <h4 className="text-sm font-bold text-foreground">
+                          {appointment.doctor?.user?.name || "Doctor"}
+                        </h4>
+                        <p className="text-xs text-muted-foreground">
+                          {appointment.doctor?.specialty} &bull;{" "}
+                          {formatPHTFull(appointment.startTime)}
                         </p>
-                      )}
+                        {record.diagnosis && (
+                          <p className="text-xs text-foreground/80 line-clamp-1 font-medium bg-muted/20 border border-border/10 rounded px-1.5 py-0.5 mt-1 inline-block">
+                            Diagnosis: {record.diagnosis}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground shrink-0 mt-2 transition-transform group-hover:translate-x-0.5" />
-                </Button>
-              ))}
+                    <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground shrink-0 mt-2 transition-transform group-hover:translate-x-0.5" />
+                  </Button>
+                )
+              })}
             </div>
           )}
         </CardContent>

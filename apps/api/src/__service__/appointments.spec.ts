@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import { createPrisma8Mock, type Prisma8Mock } from "@test/mocks/prisma8"
 import {
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
   REMOTE_CONSULTATION_NOTICE_VERSION,
@@ -18,45 +19,18 @@ import { RedisService } from "../redis/redis.service"
 
 describe("AppointmentsService (service-level, mocked Prisma)", () => {
   let service: AppointmentsService
-  let prisma: {
-    patientProfile: { findUnique: jest.Mock }
-    doctorProfile: { findUnique: jest.Mock }
-    availabilitySchedule: { findUnique: jest.Mock }
-    timeOff: { findFirst: jest.Mock }
-    appointment: {
-      findFirst: jest.Mock
-      findUnique: jest.Mock
-      findMany: jest.Mock
-      count: jest.Mock
-      create: jest.Mock
-      update: jest.Mock
-      updateMany: jest.Mock
-    }
-    $transaction: jest.Mock
-  }
+  let prisma: Prisma8Mock
 
   beforeEach(async () => {
-    prisma = {
-      patientProfile: { findUnique: jest.fn() },
-      doctorProfile: { findUnique: jest.fn() },
-      availabilitySchedule: { findUnique: jest.fn() },
-      timeOff: { findFirst: jest.fn() },
-      appointment: {
-        findFirst: jest.fn(),
-        findUnique: jest.fn(),
-        findMany: jest.fn(),
-        count: jest.fn(),
-        create: jest.fn(),
-        update: jest.fn(),
-        updateMany: jest.fn(),
-      },
-      $transaction: jest.fn(),
-    }
+    prisma = createPrisma8Mock()
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AppointmentsService,
-        { provide: PrismaService, useValue: prisma },
+        {
+          provide: PrismaService,
+          useValue: prisma as unknown as PrismaService,
+        },
         {
           provide: NotificationsService,
           useValue: { createNotification: jest.fn() },
@@ -88,7 +62,7 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
 
   describe("create()", () => {
     it("should throw NotFoundException if patient profile is missing", async () => {
-      prisma.patientProfile.findUnique.mockResolvedValue(null)
+      prisma.orm.public.PatientProfile.first.mockResolvedValue(null)
 
       await expect(
         service.create("patient-1", {
@@ -109,8 +83,8 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
     })
 
     it("should throw NotFoundException if doctor not found", async () => {
-      prisma.patientProfile.findUnique.mockResolvedValue({ userId: "p1" })
-      prisma.doctorProfile.findUnique.mockResolvedValue(null)
+      prisma.orm.public.PatientProfile.first.mockResolvedValue({ userId: "p1" })
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue(null)
 
       await expect(
         service.create("patient-1", {
@@ -131,10 +105,12 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
     })
 
     it("should throw ForbiddenException if doctor is not approved", async () => {
-      prisma.patientProfile.findUnique.mockResolvedValue({ userId: "p1" })
-      prisma.doctorProfile.findUnique.mockResolvedValue({
+      prisma.orm.public.PatientProfile.first.mockResolvedValue({ userId: "p1" })
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue({
         id: "doc-1",
         isApproved: false,
+        prcLicenseExpiry: new Date("2100-01-01T00:00:00.000Z"),
+        user: { role: "DOCTOR", banned: false, banExpires: null },
       })
 
       await expect(
@@ -156,14 +132,14 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
     })
 
     it("should throw ConflictException for overlapping appointment", async () => {
-      prisma.patientProfile.findUnique.mockResolvedValue({ userId: "p1" })
-      prisma.doctorProfile.findUnique.mockResolvedValue({
+      prisma.orm.public.PatientProfile.first.mockResolvedValue({ userId: "p1" })
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue({
         id: "doc-1",
         isApproved: true,
         prcLicenseExpiry: new Date("2100-01-01T00:00:00.000Z"),
         user: { role: "DOCTOR", banned: false, banExpires: null },
       })
-      prisma.availabilitySchedule.findUnique.mockResolvedValue({
+      prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue({
         id: "sched-1",
         doctorId: "doc-1",
         monday: '["09:00-17:00"]',
@@ -176,18 +152,9 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
         slotDuration: 30,
       })
 
-      // Mock the transaction to throw on overlap check
-      prisma.$transaction.mockImplementation(
-        async (fn: (tx: Record<string, unknown>) => Promise<unknown>) => {
-          const tx = {
-            timeOff: { findFirst: jest.fn().mockResolvedValue(null) },
-            appointment: {
-              findFirst: jest.fn().mockResolvedValue({ id: "existing" }),
-            },
-          }
-          return fn(tx)
-        },
-      )
+      // The transaction's overlap check finds an existing appointment.
+      prisma.orm.public.TimeOff.first.mockResolvedValue(null)
+      prisma.orm.public.Appointment.first.mockResolvedValue({ id: "existing" })
 
       // Use 10:00 UTC = 18:00 PHT which IS within 09:00-17:00 window? No, 18:00 > 17:00.
       // Use 01:00 UTC = 09:00 PHT which IS within 09:00-17:00 window.
@@ -212,7 +179,7 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
 
   describe("findOne()", () => {
     it("should throw NotFoundException if appointment not found", async () => {
-      prisma.appointment.findUnique.mockResolvedValue(null)
+      prisma.orm.public.Appointment.first.mockResolvedValue(null)
 
       await expect(
         service.findOne("apt-1", "user-1", "PATIENT"),
@@ -220,7 +187,7 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
     })
 
     it("should throw ForbiddenException if patient is not the owner", async () => {
-      prisma.appointment.findUnique.mockResolvedValue({
+      prisma.orm.public.Appointment.first.mockResolvedValue({
         id: "apt-1",
         patientId: "other-patient",
         doctorId: "doc-1",
@@ -239,7 +206,7 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
         doctorId: "doc-1",
         status: "BOOKED",
       }
-      prisma.appointment.findUnique.mockResolvedValue(apt)
+      prisma.orm.public.Appointment.first.mockResolvedValue(apt)
 
       const result = await service.findOne("apt-1", "admin-1", "ADMIN")
       expect(result).toEqual(apt)
@@ -248,21 +215,10 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
 
   describe("updateStatus()", () => {
     it("should reject invalid state transitions", async () => {
-      prisma.$transaction.mockImplementation(
-        async (fn: (tx: Record<string, unknown>) => Promise<unknown>) => {
-          const tx = {
-            appointment: {
-              findUnique: jest.fn().mockResolvedValue({
-                id: "apt-1",
-                status: "COMPLETED",
-              }),
-              update: jest.fn(),
-            },
-            doctorProfile: { findUnique: jest.fn() },
-          }
-          return fn(tx)
-        },
-      )
+      prisma.orm.public.Appointment.first.mockResolvedValue({
+        id: "apt-1",
+        status: "COMPLETED",
+      })
 
       await expect(
         service.updateStatus("apt-1", "CONFIRMED", "doctor-1", "DOCTOR"),
@@ -272,22 +228,11 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
 
   describe("cancel()", () => {
     it("should reject cancellation of completed appointments", async () => {
-      prisma.$transaction.mockImplementation(
-        async (fn: (tx: Record<string, unknown>) => Promise<unknown>) => {
-          const tx = {
-            appointment: {
-              findUnique: jest.fn().mockResolvedValue({
-                id: "apt-1",
-                status: "COMPLETED",
-                patientId: "patient-1",
-              }),
-              update: jest.fn(),
-            },
-            doctorProfile: { findUnique: jest.fn() },
-          }
-          return fn(tx)
-        },
-      )
+      prisma.orm.public.Appointment.first.mockResolvedValue({
+        id: "apt-1",
+        status: "COMPLETED",
+        patientId: "patient-1",
+      })
 
       await expect(
         service.cancel("apt-1", "patient-1", "PATIENT"),

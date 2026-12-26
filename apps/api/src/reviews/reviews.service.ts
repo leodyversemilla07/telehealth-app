@@ -107,9 +107,7 @@ export class ReviewsService {
   async getPatientReviews(patientId: string) {
     return this.prisma.orm.public.Review.where({ patientId })
       .include("doctor", (doctor) =>
-        doctor.include("user", (user) =>
-          user.select("id", "name", "image"),
-        ),
+        doctor.include("user", (user) => user.select("id", "name", "image")),
       )
       .orderBy((review) => review.createdAt.desc())
       .all()

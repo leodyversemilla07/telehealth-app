@@ -14,7 +14,7 @@ export class S3Client {
     this.cfg = cfg
   }
 
-  // @ts-expect-error – jest mocks/overrides this in specs
+  // jest mocks/overrides this in specs – jest mocks/overrides this in specs
   async send(_command: unknown): Promise<unknown> {
     return {}
   }

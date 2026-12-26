@@ -38,15 +38,15 @@ export async function authorizeUploadsKey(
     storageKey: key,
   })
     .include("appointment", (appointment) =>
-      appointment.select("patientId").include("doctor", (doctor) =>
-        doctor.select("userId"),
-      ),
+      appointment
+        .select("patientId")
+        .include("doctor", (doctor) => doctor.select("userId")),
     )
     .first()
   if (!doc) return { allow: false, reason: "not-found" }
 
-  const isPatient = doc.appointment.patientId === user.id
-  const isDoctor = doc.appointment.doctor.userId === user.id
+  const isPatient = doc.appointment?.patientId === user.id
+  const isDoctor = doc.appointment?.doctor?.userId === user.id
   const allowed = isPatient || isDoctor || user.role === "ADMIN"
   return allowed
     ? { allow: true as const, reason: "owner" as const }

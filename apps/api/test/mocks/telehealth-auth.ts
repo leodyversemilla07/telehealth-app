@@ -9,7 +9,12 @@
  */
 
 export type MockUserSession = {
-  user: { id: string; role: string; email?: string }
+  user: {
+    id: string
+    role: string
+    email?: string
+    twoFactorEnabled?: boolean
+  }
   session?: { id?: string }
 }
 

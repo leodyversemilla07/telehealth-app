@@ -67,7 +67,13 @@ const mockApp = {
     }
     if (name === "StorageService") return { read: mockStorageRead }
     if (name === "PrismaService") {
-      return { medicalDocument: { findFirst: mockMedicalDocumentFindFirst } }
+      const query: Record<string, unknown> = {}
+      query.where = jest.fn(() => query)
+      query.include = jest.fn(() => query)
+      query.first = mockMedicalDocumentFindFirst
+      return {
+        orm: { public: { MedicalDocument: query } },
+      }
     }
     if (name === "AppService") {
       return { getHealth: mockGetHealth }

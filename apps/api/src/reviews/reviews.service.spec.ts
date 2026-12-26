@@ -5,51 +5,34 @@ import {
   NotFoundException,
 } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryInclude,
+  queryOrderBy,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import { PrismaService } from "../prisma/prisma.service"
 import { ReviewsService } from "./reviews.service"
 
-type MockPrisma = {
-  appointment: {
-    findUnique: jest.Mock
-  }
-  review: {
-    create: jest.Mock
-    findMany: jest.Mock
-    findUnique: jest.Mock
-    count: jest.Mock
-    aggregate: jest.Mock
-  }
-}
-
-function buildMock(): MockPrisma {
-  return {
-    appointment: { findUnique: jest.fn() },
-    review: {
-      create: jest.fn(),
-      findMany: jest.fn(),
-      findUnique: jest.fn(),
-      count: jest.fn(),
-      aggregate: jest.fn(),
-    },
-  }
-}
-
 describe("ReviewsService", () => {
   let service: ReviewsService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
 
   beforeEach(async () => {
-    const mock = buildMock()
+    prisma = createPrisma8Mock()
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ReviewsService,
-        { provide: PrismaService, useValue: mock as unknown as PrismaService },
+        {
+          provide: PrismaService,
+          useValue: prisma as unknown as PrismaService,
+        },
       ],
     }).compile()
 
     service = module.get<ReviewsService>(ReviewsService)
-    prisma = module.get<PrismaService>(PrismaService) as unknown as MockPrisma
   })
 
   describe("createReview", () => {
@@ -66,15 +49,22 @@ describe("ReviewsService", () => {
     })
 
     it("should throw when appointment not found", async () => {
-      prisma.appointment.findUnique.mockResolvedValue(null)
+      prisma.orm.public.Appointment.first.mockResolvedValue(null)
 
       await expect(
         service.createReview("patient-1", "missing", 5),
       ).rejects.toThrow(NotFoundException)
+
+      expect(queryWhere(prisma.orm.public.Appointment.first)).toEqual({
+        id: "missing",
+      })
+      expect(queryInclude(prisma.orm.public.Appointment.first)).toEqual({
+        reviews: true,
+      })
     })
 
     it("should throw when patient is not the owner", async () => {
-      prisma.appointment.findUnique.mockResolvedValue({
+      prisma.orm.public.Appointment.first.mockResolvedValue({
         id: "apt-1",
         patientId: "other-patient",
         doctorId: "doc-1",
@@ -88,7 +78,7 @@ describe("ReviewsService", () => {
     })
 
     it("should throw when appointment is not completed", async () => {
-      prisma.appointment.findUnique.mockResolvedValue({
+      prisma.orm.public.Appointment.first.mockResolvedValue({
         id: "apt-1",
         patientId: "patient-1",
         doctorId: "doc-1",
@@ -102,7 +92,7 @@ describe("ReviewsService", () => {
     })
 
     it("should throw when already reviewed", async () => {
-      prisma.appointment.findUnique.mockResolvedValue({
+      prisma.orm.public.Appointment.first.mockResolvedValue({
         id: "apt-1",
         patientId: "patient-1",
         doctorId: "doc-1",
@@ -116,14 +106,14 @@ describe("ReviewsService", () => {
     })
 
     it("should create review when all checks pass", async () => {
-      prisma.appointment.findUnique.mockResolvedValue({
+      prisma.orm.public.Appointment.first.mockResolvedValue({
         id: "apt-1",
         patientId: "patient-1",
         doctorId: "doc-1",
         status: "COMPLETED",
         reviews: [],
       })
-      prisma.review.create.mockResolvedValue({
+      prisma.orm.public.Review.create.mockResolvedValue({
         id: "rev-1",
         patientId: "patient-1",
         doctorId: "doc-1",
@@ -140,14 +130,15 @@ describe("ReviewsService", () => {
       )
 
       expect(result).toEqual(expect.objectContaining({ id: "rev-1" }))
-      expect(prisma.review.create).toHaveBeenCalledWith(
+      expect(queryInclude(prisma.orm.public.Review.create)).toEqual({
+        patient: { select: ["id", "name", "email"] },
+      })
+      expect(prisma.orm.public.Review.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({
-            patientId: "patient-1",
-            doctorId: "doc-1",
-            rating: 4,
-            comment: "Great doctor",
-          }),
+          patientId: "patient-1",
+          doctorId: "doc-1",
+          rating: 4,
+          comment: "Great doctor",
         }),
       )
     })
@@ -155,9 +146,10 @@ describe("ReviewsService", () => {
 
   describe("getDoctorReviews", () => {
     it("should return empty stats when no reviews", async () => {
-      prisma.review.findMany.mockResolvedValue([])
-      prisma.review.count.mockResolvedValue(0)
-      prisma.review.aggregate.mockResolvedValue({ _avg: { rating: null } })
+      prisma.orm.public.Review.all.mockResolvedValue([])
+      prisma.orm.public.Review.aggregate
+        .mockResolvedValueOnce({ count: 0 })
+        .mockResolvedValueOnce({ avgRating: null })
 
       const result = await service.getDoctorReviews("doc-1")
 
@@ -168,15 +160,28 @@ describe("ReviewsService", () => {
         offset: 0,
         averageRating: 0,
       })
+      expect(queryWhere(prisma.orm.public.Review.all)).toEqual({
+        doctorId: "doc-1",
+      })
+      expect(queryOrderBy(prisma.orm.public.Review.all)).toEqual({
+        createdAt: "desc",
+      })
+      expect(queryWhere(prisma.orm.public.Review.aggregate, 0)).toEqual({
+        doctorId: "doc-1",
+      })
+      expect(queryWhere(prisma.orm.public.Review.aggregate, 1)).toEqual({
+        doctorId: "doc-1",
+      })
     })
 
     it("should calculate average rating correctly", async () => {
-      prisma.review.findMany.mockResolvedValue([
+      prisma.orm.public.Review.all.mockResolvedValue([
         { rating: 5, patient: { id: "p1", name: "A", image: null } },
         { rating: 4, patient: { id: "p2", name: "B", image: null } },
       ])
-      prisma.review.count.mockResolvedValue(2)
-      prisma.review.aggregate.mockResolvedValue({ _avg: { rating: 4.5 } })
+      prisma.orm.public.Review.aggregate
+        .mockResolvedValueOnce({ count: 2 })
+        .mockResolvedValueOnce({ avgRating: 4.5 })
 
       const result = await service.getDoctorReviews("doc-1")
 
@@ -195,29 +200,43 @@ describe("ReviewsService", () => {
           doctor: { user: { id: "doc-1", name: "Dr. Smith", image: null } },
         },
       ]
-      prisma.review.findMany.mockResolvedValue(reviews)
+      prisma.orm.public.Review.all.mockResolvedValue(reviews)
 
       const result = await service.getPatientReviews("patient-1")
 
       expect(result).toEqual(reviews)
-      expect(prisma.review.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { patientId: "patient-1" } }),
-      )
+      expect(queryWhere(prisma.orm.public.Review.all)).toEqual({
+        patientId: "patient-1",
+      })
+      expect(queryInclude(prisma.orm.public.Review.all)).toEqual({
+        doctor: {
+          include: {
+            user: { select: ["id", "name", "image"] },
+          },
+        },
+      })
+      expect(queryOrderBy(prisma.orm.public.Review.all)).toEqual({
+        createdAt: "desc",
+      })
     })
   })
 
   describe("hasReviewed", () => {
     it("should return false when no review exists", async () => {
-      prisma.review.findUnique.mockResolvedValue(null)
+      prisma.orm.public.Review.first.mockResolvedValue(null)
 
       const result = await service.hasReviewed("patient-1", "apt-1")
 
       expect(result).toEqual({ hasReviewed: false, review: null })
+      expect(queryWhere(prisma.orm.public.Review.first)).toEqual({
+        patientId: "patient-1",
+        appointmentId: "apt-1",
+      })
     })
 
     it("should return true with review when one exists", async () => {
       const review = { id: "rev-1", rating: 5 }
-      prisma.review.findUnique.mockResolvedValue(review)
+      prisma.orm.public.Review.first.mockResolvedValue(review)
 
       const result = await service.hasReviewed("patient-1", "apt-1")
 

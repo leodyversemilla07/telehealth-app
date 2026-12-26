@@ -1,5 +1,12 @@
 import { NotFoundException } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryLimit,
+  queryOffset,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import { NotificationsService } from "../notifications/notifications.service"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
@@ -7,45 +14,23 @@ import { PushService } from "../push/push.service"
 
 describe("NotificationsService (service-level, mocked Prisma)", () => {
   let service: NotificationsService
-  let prisma: {
-    notification: {
-      findMany: jest.Mock
-      findUnique: jest.Mock
-      count: jest.Mock
-      update: jest.Mock
-      updateMany: jest.Mock
-      create: jest.Mock
-    }
-    notificationPreference: {
-      findUnique: jest.Mock
-      upsert: jest.Mock
-    }
-  }
+  let prismaMock: Prisma8Mock
   let socket: { emitToUser: jest.Mock }
   let push: { sendToUser: jest.Mock }
 
+  const notification = () => prismaMock.orm.public.Notification
+  const notificationPreference = () =>
+    prismaMock.orm.public.NotificationPreference
+
   beforeEach(async () => {
-    prisma = {
-      notification: {
-        findMany: jest.fn(),
-        findUnique: jest.fn(),
-        count: jest.fn(),
-        update: jest.fn(),
-        updateMany: jest.fn(),
-        create: jest.fn(),
-      },
-      notificationPreference: {
-        findUnique: jest.fn(),
-        upsert: jest.fn(),
-      },
-    }
+    prismaMock = createPrisma8Mock()
     socket = { emitToUser: jest.fn() }
     push = { sendToUser: jest.fn().mockResolvedValue(undefined) }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NotificationsService,
-        { provide: PrismaService, useValue: prisma },
+        { provide: PrismaService, useValue: prismaMock },
         { provide: SocketService, useValue: socket },
         { provide: PushService, useValue: push },
       ],
@@ -56,8 +41,8 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
 
   describe("getNotifications()", () => {
     it("should return paginated notifications", async () => {
-      prisma.notification.findMany.mockResolvedValue([{ id: "n1" }])
-      prisma.notification.count.mockResolvedValue(1)
+      notification().all.mockResolvedValue([{ id: "n1" }])
+      notification().aggregate.mockResolvedValue({ count: 1 })
 
       const result = await service.getNotifications("u1", {
         limit: 10,
@@ -68,33 +53,40 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
       expect(result.total).toBe(1)
       expect(result.limit).toBe(10)
       expect(result.offset).toBe(0)
+      expect(queryWhere(notification().all)).toEqual({ userId: "u1" })
+      expect(queryLimit(notification().all)).toBe(10)
+      expect(queryOffset(notification().all)).toBe(0)
     })
 
     it("should apply default pagination when not provided", async () => {
-      prisma.notification.findMany.mockResolvedValue([])
-      prisma.notification.count.mockResolvedValue(0)
+      notification().all.mockResolvedValue([])
+      notification().aggregate.mockResolvedValue({ count: 0 })
 
       await service.getNotifications("u1", {})
 
-      expect(prisma.notification.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 50, skip: 0 }),
-      )
+      expect(queryLimit(notification().all)).toBe(50)
+      expect(queryOffset(notification().all)).toBe(0)
+      expect(queryWhere(notification().all)).toEqual({ userId: "u1" })
     })
   })
 
   describe("getUnreadCount()", () => {
     it("should return unread count", async () => {
-      prisma.notification.count.mockResolvedValue(3)
+      notification().aggregate.mockResolvedValue({ count: 3 })
 
       const result = await service.getUnreadCount("u1")
 
       expect(result).toEqual({ count: 3 })
+      expect(queryWhere(notification().aggregate)).toEqual({
+        userId: "u1",
+        isRead: false,
+      })
     })
   })
 
   describe("markAsRead()", () => {
     it("should throw NotFoundException when notification not found", async () => {
-      prisma.notification.findUnique.mockResolvedValue(null)
+      notification().first.mockResolvedValue(null)
 
       await expect(service.markAsRead("u1", "n1")).rejects.toThrow(
         NotFoundException,
@@ -102,7 +94,7 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
     })
 
     it("should throw NotFoundException when notification belongs to another user", async () => {
-      prisma.notification.findUnique.mockResolvedValue({
+      notification().first.mockResolvedValue({
         id: "n1",
         userId: "other-user",
       })
@@ -114,21 +106,21 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
 
     it("should return notification unchanged if already read", async () => {
       const notif = { id: "n1", userId: "u1", isRead: true }
-      prisma.notification.findUnique.mockResolvedValue(notif)
+      notification().first.mockResolvedValue(notif)
 
       const result = await service.markAsRead("u1", "n1")
 
       expect(result).toEqual(notif)
-      expect(prisma.notification.update).not.toHaveBeenCalled()
+      expect(notification().updateFirst).not.toHaveBeenCalled()
     })
 
     it("should mark as read and set readAt", async () => {
-      prisma.notification.findUnique.mockResolvedValue({
+      notification().first.mockResolvedValue({
         id: "n1",
         userId: "u1",
         isRead: false,
       })
-      prisma.notification.update.mockResolvedValue({
+      notification().updateFirst.mockResolvedValue({
         id: "n1",
         isRead: true,
         readAt: new Date(),
@@ -137,32 +129,33 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
       const result = await service.markAsRead("u1", "n1")
 
       expect(result).toEqual(expect.objectContaining({ isRead: true }))
-      expect(prisma.notification.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: "n1" },
-          data: expect.objectContaining({ isRead: true }),
-        }),
+      expect(queryWhere(notification().updateFirst)).toEqual({ id: "n1" })
+      expect(notification().updateFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ isRead: true, readAt: expect.any(Date) }),
       )
     })
   })
 
   describe("markAllAsRead()", () => {
     it("should mark all user notifications as read", async () => {
-      prisma.notification.updateMany.mockResolvedValue({ count: 5 })
+      notification().updateAll.mockResolvedValue([{ id: "n1" }])
 
       const result = await service.markAllAsRead("u1")
 
       expect(result).toEqual({ success: true })
-      expect(prisma.notification.updateMany).toHaveBeenCalledWith({
-        where: { userId: "u1", isRead: false },
-        data: { isRead: true, readAt: expect.any(Date) },
+      expect(queryWhere(notification().updateAll)).toEqual({
+        userId: "u1",
+        isRead: false,
       })
+      expect(notification().updateAll).toHaveBeenCalledWith(
+        expect.objectContaining({ isRead: true, readAt: expect.any(Date) }),
+      )
     })
   })
 
   describe("getPreferences()", () => {
     it("should return defaults when no preferences exist", async () => {
-      prisma.notificationPreference.findUnique.mockResolvedValue(null)
+      notificationPreference().first.mockResolvedValue(null)
 
       const result = await service.getPreferences("u1")
 
@@ -174,6 +167,9 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
         scheduleUpdated: true,
         system: true,
         pushEnabled: true,
+      })
+      expect(queryWhere(notificationPreference().first)).toEqual({
+        userId: "u1",
       })
     })
 
@@ -188,18 +184,21 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
         system: true,
         pushEnabled: true,
       }
-      prisma.notificationPreference.findUnique.mockResolvedValue(prefs)
+      notificationPreference().first.mockResolvedValue(prefs)
 
       const result = await service.getPreferences("u1")
 
       expect(result).toEqual(prefs)
+      expect(queryWhere(notificationPreference().first)).toEqual({
+        userId: "u1",
+      })
     })
   })
 
   describe("updatePreferences()", () => {
     it("should upsert preferences", async () => {
       const data = { appointmentReminder: false, pushEnabled: false }
-      prisma.notificationPreference.upsert.mockResolvedValue({
+      notificationPreference().upsert.mockResolvedValue({
         userId: "u1",
         ...data,
       })
@@ -207,18 +206,18 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
       const result = await service.updatePreferences("u1", data)
 
       expect(result).toEqual(expect.objectContaining(data))
-      expect(prisma.notificationPreference.upsert).toHaveBeenCalledWith({
-        where: { userId: "u1" },
+      expect(notificationPreference().upsert).toHaveBeenCalledWith({
         create: { userId: "u1", ...data },
         update: data,
+        conflictOn: ["userId"],
       })
     })
   })
 
   describe("createNotification()", () => {
     it("should create notification and emit via websocket when enabled", async () => {
-      prisma.notificationPreference.findUnique.mockResolvedValue(null) // defaults → all enabled
-      prisma.notification.create.mockResolvedValue({
+      notificationPreference().first.mockResolvedValue(null) // defaults → all enabled
+      notification().create.mockResolvedValue({
         id: "n1",
         userId: "u1",
         type: "APPOINTMENT_REMINDER",
@@ -234,13 +233,11 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
       )
 
       expect(result).toEqual(expect.objectContaining({ id: "n1" }))
-      expect(prisma.notification.create).toHaveBeenCalledWith({
-        data: {
-          userId: "u1",
-          type: "APPOINTMENT_REMINDER",
-          title: "Reminder",
-          body: "Your appointment is tomorrow",
-        },
+      expect(notification().create).toHaveBeenCalledWith({
+        userId: "u1",
+        type: "APPOINTMENT_REMINDER",
+        title: "Reminder",
+        body: "Your appointment is tomorrow",
       })
       expect(socket.emitToUser).toHaveBeenCalledWith(
         "u1",
@@ -254,7 +251,7 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
     })
 
     it("should skip notification when type preference is disabled", async () => {
-      prisma.notificationPreference.findUnique.mockResolvedValue({
+      notificationPreference().first.mockResolvedValue({
         appointmentReminder: false,
       })
 
@@ -265,15 +262,16 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
       )
 
       expect(result).toBeNull()
-      expect(prisma.notification.create).not.toHaveBeenCalled()
+      expect(notification().create).not.toHaveBeenCalled()
       expect(socket.emitToUser).not.toHaveBeenCalled()
+      expect(push.sendToUser).not.toHaveBeenCalled()
     })
 
     it("should skip websocket and push when pushEnabled is false", async () => {
-      prisma.notificationPreference.findUnique.mockResolvedValue({
+      notificationPreference().first.mockResolvedValue({
         pushEnabled: false,
       })
-      prisma.notification.create.mockResolvedValue({
+      notification().create.mockResolvedValue({
         id: "n2",
         type: "SYSTEM",
         title: "Alert",
@@ -287,8 +285,8 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
     })
 
     it("should create notification without body", async () => {
-      prisma.notificationPreference.findUnique.mockResolvedValue(null)
-      prisma.notification.create.mockResolvedValue({
+      notificationPreference().first.mockResolvedValue(null)
+      notification().create.mockResolvedValue({
         id: "n2",
         userId: "u1",
         type: "SYSTEM",
@@ -297,13 +295,11 @@ describe("NotificationsService (service-level, mocked Prisma)", () => {
 
       await service.createNotification("u1", "SYSTEM", "Alert")
 
-      expect(prisma.notification.create).toHaveBeenCalledWith({
-        data: {
-          userId: "u1",
-          type: "SYSTEM",
-          title: "Alert",
-          body: undefined,
-        },
+      expect(notification().create).toHaveBeenCalledWith({
+        userId: "u1",
+        type: "SYSTEM",
+        title: "Alert",
+        body: undefined,
       })
     })
   })

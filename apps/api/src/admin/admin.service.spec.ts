@@ -1,5 +1,6 @@
 import { NotFoundException } from "@nestjs/common"
 import { Test, TestingModule } from "@nestjs/testing"
+import { createPrisma8Mock, type Prisma8Mock } from "@test/mocks/prisma8"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { CacheService } from "../common/cache/cache.service"
 import { DoctorsService } from "../doctors/doctors.service"
@@ -29,11 +30,7 @@ describe("AdminService", () => {
   let service: AdminService
   let usersService: MockUsersService
   let doctorsService: MockDoctorsService
-  let prisma: {
-    user: { count: jest.Mock }
-    doctorProfile: { count: jest.Mock }
-    appointment: { count: jest.Mock; findMany: jest.Mock }
-  }
+  let prisma: Prisma8Mock
   const originalRedisUrl = process.env.REDIS_URL
 
   afterEach(() => {
@@ -63,14 +60,7 @@ describe("AdminService", () => {
       unverify: jest.fn(),
     }
 
-    const prismaMock = {
-      user: { count: jest.fn() },
-      doctorProfile: { count: jest.fn() },
-      appointment: {
-        count: jest.fn(),
-        findMany: jest.fn(),
-      },
-    }
+    const prismaMock = createPrisma8Mock()
 
     const auditLogsMock = { createLog: jest.fn() }
 
@@ -223,16 +213,18 @@ describe("AdminService", () => {
   describe("getDashboardStats", () => {
     it("should aggregate counts from Prisma", async () => {
       // Mock all 8 Promise.all queries
-      prisma.user.count
-        .mockResolvedValueOnce(100) // totalUsers
-        .mockResolvedValueOnce(70) // totalPatients
-        .mockResolvedValueOnce(3) // bannedUsers
-      prisma.doctorProfile.count
-        .mockResolvedValueOnce(30) // totalDoctors
-        .mockResolvedValueOnce(5) // pendingDoctors
-        .mockResolvedValueOnce(25) // approvedDoctors
-      prisma.appointment.count.mockResolvedValueOnce(500) // totalAppointments
-      prisma.appointment.findMany.mockResolvedValueOnce([]) // recentAppointments
+      prisma.orm.public.User.aggregate
+        .mockResolvedValueOnce({ count: 100 }) // totalUsers
+        .mockResolvedValueOnce({ count: 70 }) // totalPatients
+        .mockResolvedValueOnce({ count: 3 }) // bannedUsers
+      prisma.orm.public.DoctorProfile.aggregate
+        .mockResolvedValueOnce({ count: 30 }) // totalDoctors
+        .mockResolvedValueOnce({ count: 5 }) // pendingDoctors
+        .mockResolvedValueOnce({ count: 25 }) // approvedDoctors
+      prisma.orm.public.Appointment.aggregate.mockResolvedValueOnce({
+        count: 500,
+      }) // totalAppointments
+      prisma.orm.public.Appointment.all.mockResolvedValueOnce([]) // recentAppointments
 
       const stats = await service.getDashboardStats()
 
@@ -248,10 +240,10 @@ describe("AdminService", () => {
       })
 
       // Verify all queries ran in parallel (Promise.all)
-      expect(prisma.user.count).toHaveBeenCalledTimes(3)
-      expect(prisma.doctorProfile.count).toHaveBeenCalledTimes(3)
-      expect(prisma.appointment.count).toHaveBeenCalledTimes(1)
-      expect(prisma.appointment.findMany).toHaveBeenCalledTimes(1)
+      expect(prisma.orm.public.User.aggregate).toHaveBeenCalledTimes(3)
+      expect(prisma.orm.public.DoctorProfile.aggregate).toHaveBeenCalledTimes(3)
+      expect(prisma.orm.public.Appointment.aggregate).toHaveBeenCalledTimes(1)
+      expect(prisma.orm.public.Appointment.all).toHaveBeenCalledTimes(1)
     })
   })
 })

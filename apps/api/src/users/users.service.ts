@@ -197,9 +197,7 @@ export class UsersService {
     const updated = await this.prisma.orm.public.User.where({ id })
       .select("id", "name", "email", "image", "role", "updatedAt")
       .updateFirst({
-        ...(data.firstName !== undefined
-          ? { firstName: data.firstName }
-          : {}),
+        ...(data.firstName !== undefined ? { firstName: data.firstName } : {}),
         ...(data.middleName !== undefined
           ? { middleName: data.middleName }
           : {}),
@@ -207,6 +205,9 @@ export class UsersService {
         ...(name !== undefined ? { name } : {}),
         ...(data.image !== undefined ? { image: data.image } : {}),
       })
+    if (!updated) {
+      throw new NotFoundException(`User with id "${id}" not found`)
+    }
 
     await this.auditLogs.createLog(requesterId, "Updated profile", id)
 
@@ -246,13 +247,17 @@ export class UsersService {
     const updated = await this.prisma.transaction(async (tx) => {
       await tx.orm.public.Session.where({ userId: id }).deleteAll()
 
-      return tx.orm.public.User.where({ id })
+      const banned = await tx.orm.public.User.where({ id })
         .select("id", "email", "banned", "banReason", "banExpires")
         .updateFirst({
           banned: true,
           banReason: data.reason ?? null,
           banExpires: data.expiresAt ?? null,
         })
+      if (!banned) {
+        throw new NotFoundException(`User with id "${id}" not found`)
+      }
+      return banned
     })
 
     // Kill live socket connections: a revoked session must not keep
@@ -278,6 +283,9 @@ export class UsersService {
     const updated = await this.prisma.orm.public.User.where({ id })
       .select("id", "email", "banned")
       .updateFirst({ banned: false, banReason: null, banExpires: null })
+    if (!updated) {
+      throw new NotFoundException(`User with id "${id}" not found`)
+    }
 
     await this.auditLogs.createLog(actorId, "Unbanned user", id)
 
@@ -296,6 +304,9 @@ export class UsersService {
     const updated = await this.prisma.orm.public.User.where({ id })
       .select("id", "email", "role")
       .updateFirst({ role })
+    if (!updated) {
+      throw new NotFoundException(`User with id "${id}" not found`)
+    }
 
     await this.auditLogs.createLog(actorId, `Changed role to ${role}`, id)
 
@@ -484,10 +495,7 @@ export class UsersService {
       // Medical-document bytes are retained for care/legal obligations. Their
       // original filenames can contain patient identifiers, so redact those.
       await tx.orm.public.MedicalDocument.where((document) =>
-        or(
-          document.patientId.eq(userId),
-          document.uploadedById.eq(userId),
-        ),
+        or(document.patientId.eq(userId), document.uploadedById.eq(userId)),
       ).updateAll({ fileName: "redacted-document" })
 
       // Reviews are user-authored public content rather than clinical records.

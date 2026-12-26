@@ -102,7 +102,7 @@ interface DoctorProfile {
     name: string | null
     email: string
     image: string | null
-  }
+  } | null
 }
 
 export default function AdminDoctorsPage() {
@@ -161,7 +161,7 @@ export default function AdminDoctorsPage() {
 
   const doctorLabel = (id: string) => {
     const doc = doctors.find((d) => d.id === id)
-    return doc?.user.name || doc?.user.email || "Doctor"
+    return doc?.user?.name || doc?.user?.email || "Doctor"
   }
 
   // Reject-reason dialog state
@@ -378,16 +378,18 @@ export default function AdminDoctorsPage() {
                             className="shrink-0 border border-primary/20"
                           >
                             <AvatarFallback className="bg-primary/10 text-primary font-bold uppercase text-xs">
-                              {doc.user.name?.[0] || doc.user.email[0]}
+                              {doc.user?.name?.[0] ||
+                                doc.user?.email?.[0] ||
+                                "?"}
                             </AvatarFallback>
                           </Avatar>
                           <div className="truncate">
                             <span className="block truncate text-sm font-medium text-foreground max-w-[180px]">
-                              {doc.user.name || "Doctor"}
+                              {doc.user?.name || "Doctor"}
                             </span>
                             <span className="flex items-center gap-1 text-xs text-muted-foreground truncate">
                               <Mail className="h-3 w-3 shrink-0" />
-                              {doc.user.email}
+                              {doc.user?.email ?? ""}
                             </span>
                           </div>
                         </div>

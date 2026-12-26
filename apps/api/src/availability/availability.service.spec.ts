@@ -1,58 +1,27 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  SqlQueryError,
+} from "@test/mocks/prisma8"
 import { NotificationsService } from "../notifications/notifications.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { AvailabilityService } from "./availability.service"
 
-type MockPrisma = {
-  doctorProfile: {
-    findUnique: jest.Mock
-  }
-  availabilitySchedule: {
-    upsert: jest.Mock
-    findUnique: jest.Mock
-  }
-  timeOff: {
-    create: jest.Mock
-    findFirst: jest.Mock
-    findMany: jest.Mock
-    findUnique: jest.Mock
-    delete: jest.Mock
-  }
-}
-
 describe("AvailabilityService", () => {
   let service: AvailabilityService
-  let prisma: MockPrisma
-
-  function buildMock(): MockPrisma {
-    return {
-      doctorProfile: {
-        findUnique: jest.fn(),
-      },
-      availabilitySchedule: {
-        upsert: jest.fn(),
-        findUnique: jest.fn(),
-      },
-      timeOff: {
-        create: jest.fn(),
-        findFirst: jest.fn(),
-        findMany: jest.fn(),
-        findUnique: jest.fn(),
-        delete: jest.fn(),
-      },
-    }
-  }
+  let prisma: Prisma8Mock
 
   beforeEach(async () => {
-    const prismaMock = buildMock()
+    prisma = createPrisma8Mock()
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AvailabilityService,
         {
           provide: PrismaService,
-          useValue: prismaMock as unknown as PrismaService,
+          useValue: prisma,
         },
         {
           provide: NotificationsService,
@@ -62,11 +31,10 @@ describe("AvailabilityService", () => {
     }).compile()
 
     service = module.get<AvailabilityService>(AvailabilityService)
-    prisma = module.get<PrismaService>(PrismaService) as unknown as MockPrisma
   })
 
   it("setAvailability should throw when doctor profile is missing", async () => {
-    prisma.doctorProfile.findUnique.mockResolvedValue(null)
+    prisma.orm.public.DoctorProfile.first.mockResolvedValue(null)
 
     await expect(service.setAvailability("user-1", {})).rejects.toThrow(
       NotFoundException,
@@ -74,8 +42,10 @@ describe("AvailabilityService", () => {
   })
 
   it("setAvailability should serialize day arrays and upsert schedule", async () => {
-    prisma.doctorProfile.findUnique.mockResolvedValue({ id: "doc-1" })
-    prisma.availabilitySchedule.upsert.mockResolvedValue({ id: "sched-1" })
+    prisma.orm.public.DoctorProfile.first.mockResolvedValue({ id: "doc-1" })
+    prisma.orm.public.AvailabilitySchedule.upsert.mockResolvedValue({
+      id: "sched-1",
+    })
 
     await service.setAvailability("user-1", {
       monday: '["09:00-12:00"]',
@@ -83,21 +53,27 @@ describe("AvailabilityService", () => {
       slotDuration: 30,
     })
 
-    expect(prisma.availabilitySchedule.upsert).toHaveBeenCalledWith(
+    expect(prisma.orm.public.AvailabilitySchedule.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { doctorId: "doc-1" },
+        create: expect.objectContaining({
+          doctorId: "doc-1",
+          monday: '["09:00-12:00"]',
+          tuesday: JSON.stringify(["13:00-15:00"]),
+          slotDuration: 30,
+        }),
         update: expect.objectContaining({
           monday: '["09:00-12:00"]',
           tuesday: JSON.stringify(["13:00-15:00"]),
           slotDuration: 30,
         }),
+        conflictOn: ["doctorId"],
       }),
     )
   })
 
   it("getMyAvailability should throw when schedule does not exist", async () => {
-    prisma.doctorProfile.findUnique.mockResolvedValue({ id: "doc-1" })
-    prisma.availabilitySchedule.findUnique.mockResolvedValue(null)
+    prisma.orm.public.DoctorProfile.first.mockResolvedValue({ id: "doc-1" })
+    prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue(null)
 
     await expect(service.getMyAvailability("user-1")).rejects.toThrow(
       NotFoundException,
@@ -105,8 +81,8 @@ describe("AvailabilityService", () => {
   })
 
   it("deleteTimeOff should throw ForbiddenException when entry belongs to another doctor", async () => {
-    prisma.doctorProfile.findUnique.mockResolvedValue({ id: "doc-1" })
-    prisma.timeOff.findUnique.mockResolvedValue({
+    prisma.orm.public.DoctorProfile.first.mockResolvedValue({ id: "doc-1" })
+    prisma.orm.public.TimeOff.first.mockResolvedValue({
       id: "to-1",
       schedule: { doctorId: "doc-2" },
     })
@@ -117,16 +93,20 @@ describe("AvailabilityService", () => {
   })
 
   it("createTimeOff should translate a database overlap violation", async () => {
-    prisma.doctorProfile.findUnique.mockResolvedValue({ id: "doc-1" })
-    prisma.availabilitySchedule.findUnique.mockResolvedValue({ id: "sched-1" })
-    prisma.timeOff.findFirst.mockResolvedValue(null)
-    prisma.timeOff.create.mockRejectedValue({
-      code: "P2004",
-      meta: {
-        database_error:
-          'conflicting key value violates exclusion constraint "time_offs_schedule_time_excl"',
-      },
+    prisma.orm.public.DoctorProfile.first.mockResolvedValue({ id: "doc-1" })
+    prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue({
+      id: "sched-1",
     })
+    prisma.orm.public.TimeOff.first.mockResolvedValue(null)
+    prisma.orm.public.TimeOff.create.mockRejectedValue(
+      new SqlQueryError(
+        'conflicting key value violates exclusion constraint "time_offs_schedule_time_excl"',
+        {
+          sqlState: "23P01",
+          constraint: "time_offs_schedule_time_excl",
+        },
+      ),
+    )
 
     await expect(
       service.createTimeOff("user-1", {
@@ -165,12 +145,12 @@ describe("AvailabilityService", () => {
     }
     schedule[dayKey] = '["09:00-10:00"]'
 
-    prisma.doctorProfile.findUnique.mockResolvedValue({
+    prisma.orm.public.DoctorProfile.first.mockResolvedValue({
       isApproved: true,
       prcLicenseExpiry: new Date("2099-01-01"),
       user: { role: "DOCTOR", banned: false, banExpires: null },
     })
-    prisma.availabilitySchedule.findUnique.mockResolvedValue(schedule)
+    prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue(schedule)
 
     const slots = await service.getAvailableSlots("doc-1", date)
 
@@ -211,12 +191,12 @@ describe("AvailabilityService", () => {
     }
     schedule[dayKey] = '["09:00-11:00"]'
 
-    prisma.doctorProfile.findUnique.mockResolvedValue({
+    prisma.orm.public.DoctorProfile.first.mockResolvedValue({
       isApproved: true,
       prcLicenseExpiry: new Date("2099-01-01"),
       user: { role: "DOCTOR", banned: false, banExpires: null },
     })
-    prisma.availabilitySchedule.findUnique.mockResolvedValue(schedule)
+    prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue(schedule)
 
     const slots = await service.getAvailableSlots("doc-1", date)
 
@@ -255,12 +235,12 @@ describe("AvailabilityService", () => {
     }
     schedule[dayKey] = '["00:00-02:00"]'
 
-    prisma.doctorProfile.findUnique.mockResolvedValue({
+    prisma.orm.public.DoctorProfile.first.mockResolvedValue({
       isApproved: true,
       prcLicenseExpiry: new Date("2099-01-01"),
       user: { role: "DOCTOR", banned: false, banExpires: null },
     })
-    prisma.availabilitySchedule.findUnique.mockResolvedValue(schedule)
+    prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue(schedule)
 
     const slots = await service.getAvailableSlots("doc-1", date)
 

@@ -1,45 +1,22 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryInclude,
+  queryLimit,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { ChatService } from "./chat.service"
 
-type MockPrisma = {
-  user: { findUnique: jest.Mock; findMany: jest.Mock }
-  appointment: { findFirst: jest.Mock }
-  chatMessage: {
-    create: jest.Mock
-    findMany: jest.Mock
-    findFirst: jest.Mock
-    count: jest.Mock
-    updateMany: jest.Mock
-    groupBy: jest.Mock
-  }
-  $queryRaw: jest.Mock
-}
-
-function buildPrismaMock(): MockPrisma {
-  return {
-    user: { findUnique: jest.fn(), findMany: jest.fn() },
-    appointment: { findFirst: jest.fn() },
-    chatMessage: {
-      create: jest.fn(),
-      findMany: jest.fn(),
-      findFirst: jest.fn(),
-      count: jest.fn(),
-      updateMany: jest.fn(),
-      groupBy: jest.fn(),
-    },
-    $queryRaw: jest.fn(),
-  }
-}
-
 describe("ChatService", () => {
   let service: ChatService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
 
   beforeEach(async () => {
-    const prismaMock = buildPrismaMock()
+    const prismaMock = createPrisma8Mock()
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -56,12 +33,12 @@ describe("ChatService", () => {
     }).compile()
 
     service = module.get<ChatService>(ChatService)
-    prisma = module.get<PrismaService>(PrismaService) as unknown as MockPrisma
+    prisma = module.get<PrismaService>(PrismaService) as unknown as Prisma8Mock
   })
 
   describe("sendMessage", () => {
     it("should throw when receiver is not found", async () => {
-      prisma.user.findUnique.mockResolvedValue(null)
+      prisma.orm.public.User.first.mockResolvedValue(null)
 
       await expect(
         service.sendMessage("sender-id", "missing-receiver", "Hello"),
@@ -69,9 +46,9 @@ describe("ChatService", () => {
     })
 
     it("should create a message when receiver exists", async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: "receiver-id" })
-      prisma.appointment.findFirst.mockResolvedValue({ id: "appt-1" })
-      prisma.chatMessage.create.mockResolvedValue({
+      prisma.orm.public.User.first.mockResolvedValue({ id: "receiver-id" })
+      prisma.orm.public.Appointment.first.mockResolvedValue({ id: "appt-1" })
+      prisma.orm.public.ChatMessage.create.mockResolvedValue({
         id: "msg-1",
         senderId: "sender-id",
         receiverId: "receiver-id",
@@ -86,34 +63,33 @@ describe("ChatService", () => {
       )
 
       expect(result).toEqual(expect.objectContaining({ id: "msg-1" }))
-      expect(prisma.chatMessage.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            senderId: "sender-id",
-            receiverId: "receiver-id",
-            content: "Hello",
-          }),
-        }),
-      )
+      expect(prisma.orm.public.ChatMessage.create).toHaveBeenCalledWith({
+        senderId: "sender-id",
+        receiverId: "receiver-id",
+        content: "Hello",
+        appointmentId: null,
+      })
+      expect(queryInclude(prisma.orm.public.ChatMessage.create)).toEqual({
+        sender: { select: ["id", "name", "email", "image"] },
+        receiver: { select: ["id", "name", "email"] },
+      })
     })
 
     it("should include appointmentId when provided", async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: "receiver-id" })
-      prisma.appointment.findFirst.mockResolvedValue({ id: "appt-1" })
-      prisma.chatMessage.create.mockResolvedValue({ id: "msg-2" })
+      prisma.orm.public.User.first.mockResolvedValue({ id: "receiver-id" })
+      prisma.orm.public.Appointment.first.mockResolvedValue({ id: "appt-1" })
+      prisma.orm.public.ChatMessage.create.mockResolvedValue({ id: "msg-2" })
 
       await service.sendMessage("sender-id", "receiver-id", "Hello", "appt-1")
 
-      expect(prisma.chatMessage.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ appointmentId: "appt-1" }),
-        }),
+      expect(prisma.orm.public.ChatMessage.create).toHaveBeenCalledWith(
+        expect.objectContaining({ appointmentId: "appt-1" }),
       )
     })
 
     it("should reject messages outside appointment relationships", async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: "receiver-id" })
-      prisma.appointment.findFirst.mockResolvedValue(null)
+      prisma.orm.public.User.first.mockResolvedValue({ id: "receiver-id" })
+      prisma.orm.public.Appointment.first.mockResolvedValue(null)
 
       await expect(
         service.sendMessage("sender-id", "receiver-id", "Hello"),
@@ -127,32 +103,34 @@ describe("ChatService", () => {
         { id: "m1", content: "Hi", senderId: "u1", receiverId: "u2" },
         { id: "m2", content: "Hello", senderId: "u2", receiverId: "u1" },
       ]
-      prisma.appointment.findFirst.mockResolvedValue({ id: "appt-1" })
-      prisma.chatMessage.findMany.mockResolvedValue(messages)
+      prisma.orm.public.Appointment.first.mockResolvedValue({ id: "appt-1" })
+      prisma.orm.public.ChatMessage.all.mockResolvedValue(messages)
 
       const result = await service.getConversation("u1", "u2")
 
       expect(result).toHaveLength(2)
-      expect(prisma.chatMessage.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 50 }),
-      )
+      expect(queryLimit(prisma.orm.public.ChatMessage.all)).toBe(50)
+      expect(queryWhere(prisma.orm.public.ChatMessage.all)).toEqual({
+        OR: [
+          { AND: [{ senderId: "u1" }, { receiverId: "u2" }] },
+          { AND: [{ senderId: "u2" }, { receiverId: "u1" }] },
+        ],
+      })
     })
 
     it("should respect custom limit", async () => {
-      prisma.chatMessage.findMany.mockResolvedValue([])
-      prisma.appointment.findFirst.mockResolvedValue({ id: "appt-1" })
+      prisma.orm.public.ChatMessage.all.mockResolvedValue([])
+      prisma.orm.public.Appointment.first.mockResolvedValue({ id: "appt-1" })
 
       await service.getConversation("u1", "u2", 10)
 
-      expect(prisma.chatMessage.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 10 }),
-      )
+      expect(queryLimit(prisma.orm.public.ChatMessage.all)).toBe(10)
     })
   })
 
   describe("getConversations", () => {
     it("should return empty array when no conversations", async () => {
-      prisma.chatMessage.findMany
+      prisma.orm.public.ChatMessage.all
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([])
 
@@ -162,12 +140,12 @@ describe("ChatService", () => {
     })
 
     it("should return sorted conversations with unread counts", async () => {
-      // First two findMany calls: sent + received messages
-      prisma.chatMessage.findMany
+      // First two `all` calls: sent + received distinct ids
+      prisma.orm.public.ChatMessage.all
         .mockResolvedValueOnce([{ receiverId: "u2" }])
         .mockResolvedValueOnce([])
       // Raw query: last messages per conversation
-      prisma.$queryRaw.mockResolvedValue([
+      prisma.query.mockResolvedValue([
         {
           id: "m1",
           content: "Last",
@@ -179,10 +157,10 @@ describe("ChatService", () => {
           senderImage: null,
         },
       ])
-      prisma.chatMessage.groupBy.mockResolvedValue([
-        { senderId: "u2", _count: { id: 2 } },
+      prisma.orm.public.ChatMessage.aggregate.mockResolvedValue([
+        { senderId: "u2", count: 2 },
       ])
-      prisma.user.findMany.mockResolvedValue([
+      prisma.orm.public.User.all.mockResolvedValue([
         { id: "u2", name: "Dr. Smith", email: "smith@test.com", image: null },
       ])
 
@@ -196,29 +174,34 @@ describe("ChatService", () => {
 
   describe("markAsRead", () => {
     it("should update unread messages as read", async () => {
-      prisma.chatMessage.updateMany.mockResolvedValue({ count: 3 })
-      prisma.appointment.findFirst.mockResolvedValue({ id: "appt-1" })
+      prisma.orm.public.ChatMessage.updateAndCount.mockResolvedValue(3)
+      prisma.orm.public.Appointment.first.mockResolvedValue({ id: "appt-1" })
 
-      const _result = await service.markAsRead("current-user", "sender-user")
+      const result = await service.markAsRead("current-user", "sender-user")
 
-      expect(prisma.chatMessage.updateMany).toHaveBeenCalledWith({
-        where: {
-          senderId: "sender-user",
-          receiverId: "current-user",
-          isRead: false,
-        },
-        data: { isRead: true },
+      expect(result).toEqual({ count: 3 })
+      expect(prisma.orm.public.ChatMessage.updateAndCount).toHaveBeenCalledWith(
+        { isRead: true },
+      )
+      expect(queryWhere(prisma.orm.public.ChatMessage.updateAndCount)).toEqual({
+        senderId: "sender-user",
+        receiverId: "current-user",
+        isRead: false,
       })
     })
   })
 
   describe("getUnreadCount", () => {
     it("should return the count of unread messages", async () => {
-      prisma.chatMessage.count.mockResolvedValue(5)
+      prisma.orm.public.ChatMessage.aggregate.mockResolvedValue({ count: 5 })
 
       const result = await service.getUnreadCount("u1")
 
       expect(result).toEqual({ count: 5 })
+      expect(queryWhere(prisma.orm.public.ChatMessage.aggregate)).toEqual({
+        receiverId: "u1",
+        isRead: false,
+      })
     })
   })
 })

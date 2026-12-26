@@ -8,6 +8,7 @@
   },
   "moduleNameMapper": {
     "^@/(.*)$": "<rootDir>/../src/$1",
+    "^@test/(.*)$": "<rootDir>/$1",
     "^@thallesp/nestjs-better-auth$": "<rootDir>/mocks/nestjs-better-auth.ts",
     "^@workspace/shared$": "<rootDir>/mocks/workspace-shared.ts",
     "^isomorphic-dompurify$": "<rootDir>/mocks/isomorphic-dompurify.ts",

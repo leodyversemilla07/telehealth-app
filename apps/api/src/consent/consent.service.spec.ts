@@ -1,37 +1,19 @@
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryOrderBy,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import { PrismaService } from "../prisma/prisma.service"
 import { ConsentService } from "./consent.service"
 
-type MockPrisma = {
-  consentLog: {
-    create: jest.Mock
-    findFirst: jest.Mock
-    findMany: jest.Mock
-  }
-  user: {
-    findUnique: jest.Mock
-  }
-}
-
-function buildMock(): MockPrisma {
-  return {
-    consentLog: {
-      create: jest.fn(),
-      findFirst: jest.fn(),
-      findMany: jest.fn(),
-    },
-    user: {
-      findUnique: jest.fn().mockResolvedValue(null),
-    },
-  }
-}
-
 describe("ConsentService", () => {
   let service: ConsentService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
 
   beforeEach(async () => {
-    const mock = buildMock()
+    const mock = createPrisma8Mock()
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -41,12 +23,12 @@ describe("ConsentService", () => {
     }).compile()
 
     service = module.get<ConsentService>(ConsentService)
-    prisma = module.get<PrismaService>(PrismaService) as unknown as MockPrisma
+    prisma = module.get<PrismaService>(PrismaService) as unknown as Prisma8Mock
   })
 
   describe("recordConsent", () => {
     it("should create a consent log entry", async () => {
-      prisma.consentLog.create.mockResolvedValue({
+      prisma.orm.public.ConsentLog.create.mockResolvedValue({
         id: "cl-1",
         userId: "u1",
         consentType: "privacy_policy",
@@ -62,35 +44,32 @@ describe("ConsentService", () => {
       )
 
       expect(result).toEqual(expect.objectContaining({ id: "cl-1" }))
-      expect(prisma.consentLog.create).toHaveBeenCalledWith({
-        data: {
-          userId: "u1",
-          consentType: "privacy_policy",
-          granted: true,
-          ipAddress: "192.168.1.1",
-        },
+      expect(prisma.orm.public.ConsentLog.create).toHaveBeenCalledWith({
+        userId: "u1",
+        consentType: "privacy_policy",
+        granted: true,
+        ipAddress: "192.168.1.1",
       })
     })
 
     it("should handle null ipAddress", async () => {
-      prisma.consentLog.create.mockResolvedValue({ id: "cl-2" })
+      prisma.orm.public.ConsentLog.create.mockResolvedValue({ id: "cl-2" })
 
       await service.recordConsent("u1", "data_sharing", false, null)
 
-      expect(prisma.consentLog.create).toHaveBeenCalledWith({
-        data: {
-          userId: "u1",
-          consentType: "data_sharing",
-          granted: false,
-          ipAddress: null,
-        },
+      expect(prisma.orm.public.ConsentLog.create).toHaveBeenCalledWith({
+        userId: "u1",
+        consentType: "data_sharing",
+        granted: false,
+        ipAddress: null,
       })
     })
   })
 
   describe("hasConsented", () => {
     it("should return false when no consent record exists", async () => {
-      prisma.consentLog.findFirst.mockResolvedValue(null)
+      prisma.orm.public.ConsentLog.first.mockResolvedValue(null)
+      prisma.orm.public.User.first.mockResolvedValue(null)
 
       const result = await service.hasConsented("u1", "privacy_policy")
 
@@ -99,8 +78,8 @@ describe("ConsentService", () => {
 
     it("should use the atomic signup acceptance when no log exists", async () => {
       const acceptedAt = new Date("2026-08-14T12:00:00.000Z")
-      prisma.consentLog.findFirst.mockResolvedValue(null)
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.orm.public.ConsentLog.first.mockResolvedValue(null)
+      prisma.orm.public.User.first.mockResolvedValue({
         privacyPolicyAcceptedAt: acceptedAt,
       })
 
@@ -110,7 +89,7 @@ describe("ConsentService", () => {
     })
 
     it("should return false when latest consent was denied", async () => {
-      prisma.consentLog.findFirst.mockResolvedValue({
+      prisma.orm.public.ConsentLog.first.mockResolvedValue({
         granted: false,
       })
 
@@ -120,7 +99,7 @@ describe("ConsentService", () => {
     })
 
     it("should return true when latest consent was granted", async () => {
-      prisma.consentLog.findFirst.mockResolvedValue({
+      prisma.orm.public.ConsentLog.first.mockResolvedValue({
         granted: true,
       })
 
@@ -132,7 +111,7 @@ describe("ConsentService", () => {
 
   describe("exportHistory", () => {
     it("exports the consent history as JSON", async () => {
-      prisma.consentLog.findMany.mockResolvedValue([
+      prisma.orm.public.ConsentLog.all.mockResolvedValue([
         {
           id: "cl-1",
           userId: "u1",
@@ -144,6 +123,7 @@ describe("ConsentService", () => {
           createdAt: new Date("2026-11-29T10:00:00.000Z"),
         },
       ])
+      prisma.orm.public.User.first.mockResolvedValue(null)
 
       const result = await service.exportHistory("u1", "json")
 
@@ -162,7 +142,7 @@ describe("ConsentService", () => {
     })
 
     it("exports the consent history as CSV", async () => {
-      prisma.consentLog.findMany.mockResolvedValue([
+      prisma.orm.public.ConsentLog.all.mockResolvedValue([
         {
           id: "cl-1",
           userId: "u1",
@@ -174,6 +154,7 @@ describe("ConsentService", () => {
           createdAt: new Date("2026-11-29T10:00:00.000Z"),
         },
       ])
+      prisma.orm.public.User.first.mockResolvedValue(null)
 
       const result = await service.exportHistory("u1", "csv")
 
@@ -186,7 +167,7 @@ describe("ConsentService", () => {
     })
 
     it("escapes CSV cells that contain separators", async () => {
-      prisma.consentLog.findMany.mockResolvedValue([
+      prisma.orm.public.ConsentLog.all.mockResolvedValue([
         {
           id: "cl-1",
           userId: "u1",
@@ -198,6 +179,7 @@ describe("ConsentService", () => {
           createdAt: new Date("2026-11-29T10:00:00.000Z"),
         },
       ])
+      prisma.orm.public.User.first.mockResolvedValue(null)
 
       const result = await service.exportHistory("u1", "csv")
       expect(result.content).toContain("marketing")
@@ -210,21 +192,24 @@ describe("ConsentService", () => {
         { id: "cl-2", consentType: "privacy_policy", granted: true },
         { id: "cl-1", consentType: "data_sharing", granted: false },
       ]
-      prisma.consentLog.findMany.mockResolvedValue(logs)
+      prisma.orm.public.ConsentLog.all.mockResolvedValue(logs)
+      prisma.orm.public.User.first.mockResolvedValue(null)
 
       const result = await service.getUserConsents("u1")
 
       expect(result).toEqual(logs)
-      expect(prisma.consentLog.findMany).toHaveBeenCalledWith({
-        where: { userId: "u1" },
-        orderBy: { createdAt: "desc" },
+      expect(queryWhere(prisma.orm.public.ConsentLog.all)).toEqual({
+        userId: "u1",
+      })
+      expect(queryOrderBy(prisma.orm.public.ConsentLog.all)).toEqual({
+        createdAt: "desc",
       })
     })
 
     it("should expose signup acceptance when no privacy log exists", async () => {
       const acceptedAt = new Date("2026-08-14T12:00:00.000Z")
-      prisma.consentLog.findMany.mockResolvedValue([])
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.orm.public.ConsentLog.all.mockResolvedValue([])
+      prisma.orm.public.User.first.mockResolvedValue({
         privacyPolicyAcceptedAt: acceptedAt,
         privacyPolicyVersion: "1.0",
       })

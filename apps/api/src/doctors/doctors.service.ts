@@ -3,8 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common"
-import { and, or } from "@telehealth/db"
 import type { DoctorProfile } from "@telehealth/db"
+import { and, BigNumber, or } from "@telehealth/db"
 import type { z } from "zod"
 import { CacheService } from "../common/cache/cache.service"
 import { PrismaService } from "../prisma/prisma.service"
@@ -118,7 +118,7 @@ export class DoctorsService {
           role: "DOCTOR",
         })
 
-        return tx.orm.public.DoctorProfile.where({
+        const updated = await tx.orm.public.DoctorProfile.where({
           id: existingProfile.id,
         }).updateFirst({
           specialty: dto.specialty,
@@ -129,14 +129,16 @@ export class DoctorsService {
           pdeaS2Expiry: dto.pdeaS2Expiry ? new Date(dto.pdeaS2Expiry) : null,
           bio: dto.bio ?? null,
           clinicAddress: dto.clinicAddress ?? null,
-          pricePerVisit: dto.pricePerVisit
-            ? Number.parseFloat(dto.pricePerVisit)
-            : 0,
+          pricePerVisit: new BigNumber(
+            dto.pricePerVisit ? Number.parseFloat(dto.pricePerVisit) : 0,
+          ),
           isApproved: false,
           isVerified: false,
           verifiedAt: null,
           rejectionReason: null,
         })
+        if (!updated) throw new NotFoundException("Doctor profile not found")
+        return updated
       })
       await this.cache.invalidatePrefix("doctors:approved")
       return this.serializeDoctor(resubmitted)
@@ -173,9 +175,9 @@ export class DoctorsService {
         pdeaS2Expiry: dto.pdeaS2Expiry ? new Date(dto.pdeaS2Expiry) : null,
         bio: dto.bio ?? null,
         clinicAddress: dto.clinicAddress ?? null,
-        pricePerVisit: dto.pricePerVisit
-          ? Number.parseFloat(dto.pricePerVisit)
-          : 0,
+        pricePerVisit: new BigNumber(
+          dto.pricePerVisit ? Number.parseFloat(dto.pricePerVisit) : 0,
+        ),
         isApproved: false,
       })
     })
@@ -196,21 +198,20 @@ export class DoctorsService {
     const term = filters?.search?.trim()
     const status = filters?.status
 
-    const searchScoped = this.prisma.orm.public.DoctorProfile.with((doctors) => {
-      if (!term) return undefined
-      return doctors.where((doctor) =>
-        or(
-          doctor.specialty.ilike(`%${term}%`),
-          doctor.prcLicenseNumber.ilike(`%${term}%`),
-          doctor.user.some((user) =>
-            or(
-              user.email.ilike(`%${term}%`),
-              user.name.ilike(`%${term}%`),
+    const searchScoped = this.prisma.orm.public.DoctorProfile.with(
+      (doctors) => {
+        if (!term) return undefined
+        return doctors.where((doctor) =>
+          or(
+            doctor.specialty.ilike(`%${term}%`),
+            doctor.prcLicenseNumber.ilike(`%${term}%`),
+            doctor.user.some((user) =>
+              or(user.email.ilike(`%${term}%`), user.name.ilike(`%${term}%`)),
             ),
           ),
-        ),
-      )
-    })
+        )
+      },
+    )
 
     const statusScoped = searchScoped.with((doctors) => {
       if (!status) return undefined
@@ -223,10 +224,7 @@ export class DoctorsService {
           )
         }
         // PENDING — registered, but an admin has not acted on it yet.
-        return and(
-          doctor.isApproved.eq(false),
-          doctor.rejectionReason.isNull(),
-        )
+        return and(doctor.isApproved.eq(false), doctor.rejectionReason.isNull())
       })
     })
 
@@ -310,9 +308,7 @@ export class DoctorsService {
     const specialty = filters?.specialty
     const search = filters?.search
     if (specialty) {
-      query = query.where((doctor) =>
-        doctor.specialty.ilike(`%${specialty}%`),
-      )
+      query = query.where((doctor) => doctor.specialty.ilike(`%${specialty}%`))
     }
     if (search) {
       query = query.where((doctor) =>
@@ -372,6 +368,11 @@ export class DoctorsService {
       const stats = statsByDoctor.get(doctor.id)
       return this.serializeDoctor({
         ...doctor,
+        user: doctor.user ?? {
+          id: doctor.userId,
+          name: null,
+          image: null,
+        },
         averageRating: stats?.averageRating ?? 0,
         totalReviews: stats?.totalReviews ?? 0,
       })
@@ -428,6 +429,11 @@ export class DoctorsService {
 
     return this.serializeDoctor({
       ...profile,
+      user: profile.user ?? {
+        id: profile.userId,
+        name: null,
+        image: null,
+      },
       averageRating: Math.round(avgRating * 10) / 10,
       totalReviews: ratingAggregate?.count ?? 0,
     })
@@ -440,9 +446,7 @@ export class DoctorsService {
     const profile = await this.prisma.orm.public.DoctorProfile.where({
       userId,
     })
-      .include("user", (user) =>
-        user.select("id", "name", "email", "image"),
-      )
+      .include("user", (user) => user.select("id", "name", "email", "image"))
       .first()
     if (!profile) {
       throw new NotFoundException(
@@ -466,9 +470,7 @@ export class DoctorsService {
     const updated = await this.prisma.orm.public.DoctorProfile.where({
       userId,
     })
-      .include("user", (user) =>
-        user.select("id", "name", "email", "image"),
-      )
+      .include("user", (user) => user.select("id", "name", "email", "image"))
       .updateFirst({
         ...(dto.specialty !== undefined ? { specialty: dto.specialty } : {}),
         ...(dto.bio !== undefined ? { bio: dto.bio } : {}),
@@ -476,9 +478,14 @@ export class DoctorsService {
           ? { clinicAddress: dto.clinicAddress }
           : {}),
         ...(dto.pricePerVisit !== undefined
-          ? { pricePerVisit: Number.parseFloat(dto.pricePerVisit) }
+          ? {
+              pricePerVisit: new BigNumber(
+                Number.parseFloat(dto.pricePerVisit),
+              ),
+            }
           : {}),
       })
+    if (!updated) throw new NotFoundException("Doctor profile not found")
 
     return this.serializeDoctor(updated)
   }
@@ -496,11 +503,13 @@ export class DoctorsService {
       throw new NotFoundException(`Doctor profile "${id}" not found`)
     }
     await this.cache.invalidatePrefix("doctors:approved")
-    return this.serializeDoctor(
-      await this.prisma.orm.public.DoctorProfile.where({
-        id,
-      }).updateFirst({ isApproved: true }),
-    )
+    const updated = await this.prisma.orm.public.DoctorProfile.where({
+      id,
+    }).updateFirst({ isApproved: true })
+    if (!updated) {
+      throw new NotFoundException(`Doctor profile "${id}" not found`)
+    }
+    return this.serializeDoctor(updated)
   }
 
   /**
@@ -515,15 +524,19 @@ export class DoctorsService {
       throw new NotFoundException(`Doctor profile "${id}" not found`)
     }
     await this.cache.invalidatePrefix("doctors:approved")
-    return this.serializeDoctor(
-      await this.prisma.orm.public.DoctorProfile.where({ id }).updateFirst({
-        isApproved: false,
-        rejectionReason: reason ?? null,
-        // A rejection invalidates any prior credential verification.
-        isVerified: false,
-        verifiedAt: null,
-      }),
-    )
+    const updated = await this.prisma.orm.public.DoctorProfile.where({
+      id,
+    }).updateFirst({
+      isApproved: false,
+      rejectionReason: reason ?? null,
+      // A rejection invalidates any prior credential verification.
+      isVerified: false,
+      verifiedAt: null,
+    })
+    if (!updated) {
+      throw new NotFoundException(`Doctor profile "${id}" not found`)
+    }
+    return this.serializeDoctor(updated)
   }
 
   /**
@@ -538,12 +551,13 @@ export class DoctorsService {
       throw new NotFoundException(`Doctor profile "${id}" not found`)
     }
     await this.cache.invalidatePrefix("doctors:approved")
-    return this.serializeDoctor(
-      await this.prisma.orm.public.DoctorProfile.where({ id }).updateFirst({
-        isVerified: true,
-        verifiedAt: new Date(),
-      }),
-    )
+    const updated = await this.prisma.orm.public.DoctorProfile.where({
+      id,
+    }).updateFirst({ isVerified: true, verifiedAt: new Date() })
+    if (!updated) {
+      throw new NotFoundException(`Doctor profile "${id}" not found`)
+    }
+    return this.serializeDoctor(updated)
   }
 
   /**
@@ -557,11 +571,12 @@ export class DoctorsService {
       throw new NotFoundException(`Doctor profile "${id}" not found`)
     }
     await this.cache.invalidatePrefix("doctors:approved")
-    return this.serializeDoctor(
-      await this.prisma.orm.public.DoctorProfile.where({ id }).updateFirst({
-        isVerified: false,
-        verifiedAt: null,
-      }),
-    )
+    const updated = await this.prisma.orm.public.DoctorProfile.where({
+      id,
+    }).updateFirst({ isVerified: false, verifiedAt: null })
+    if (!updated) {
+      throw new NotFoundException(`Doctor profile "${id}" not found`)
+    }
+    return this.serializeDoctor(updated)
   }
 }

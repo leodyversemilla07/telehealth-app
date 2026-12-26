@@ -157,6 +157,11 @@ export class VideoService {
     if (!appointment) {
       throw new NotFoundException("Appointment not found")
     }
+    const doctor = appointment.doctor
+    const patient = appointment.patient
+    if (!doctor || !patient) {
+      throw new NotFoundException("Appointment not found")
+    }
 
     // Determine if the current user is the patient or the doctor
     const isPatient = appointment.patientId === userId
@@ -164,7 +169,7 @@ export class VideoService {
 
     if (!isPatient) {
       // Check if user is the assigned doctor
-      if (appointment.doctor.userId === userId) {
+      if (doctor.userId === userId) {
         isDoctor = true
       } else {
         throw new ForbiddenException(
@@ -198,8 +203,8 @@ export class VideoService {
 
     // Create room if not already exists (F-CONSULT-01)
     const roomName = `appointment-${appointmentId}`
-    const doctorName = appointment.doctor.user.name ?? "Doctor"
-    const patientName = appointment.patient.name ?? "Patient"
+    const doctorName = doctor.user?.name ?? "Doctor"
+    const patientName = patient.name ?? "Patient"
 
     let roomUrl = appointment.roomUrl
 
@@ -218,7 +223,9 @@ export class VideoService {
           doctorName,
           patientName,
         )
-        await tx.orm.public.Appointment.where({ id: appointmentId }).updateFirst({
+        await tx.orm.public.Appointment.where({
+          id: appointmentId,
+        }).updateFirst({
           roomUrl: room.url,
           status: "IN_PROGRESS",
         })
@@ -291,7 +298,7 @@ export class VideoService {
 
     if (
       appointment.patientId !== userId &&
-      appointment.doctor.userId !== userId
+      appointment.doctor?.userId !== userId
     ) {
       throw new ForbiddenException(
         "You are not a participant of this appointment",

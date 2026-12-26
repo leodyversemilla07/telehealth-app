@@ -19,9 +19,8 @@ if (process.env.NODE_ENV === "production") {
 }
 
 import { randomUUID } from "node:crypto"
-import { PrismaPg } from "@prisma/adapter-pg"
 import { hashPassword, symmetricEncrypt } from "better-auth/crypto"
-import { PrismaClient } from "../generated/prisma/client.js"
+import { BigNumber, closeDb, db } from "../src/index.js"
 
 /**
  * Known TOTP base32 secret for the seeded DOCTOR/ADMIN accounts.
@@ -44,15 +43,9 @@ const E2E_TWO_FACTOR_SECRET = "JBSWY3DPEHPK3PXP"
  */
 const twoFactorDisabled = process.env.AUTH_DISABLE_2FA === "true"
 
-const databaseUrl = process.env.DATABASE_URL
-if (!databaseUrl) throw new Error("DATABASE_URL is not set")
+if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set")
 
-// Pass a config object (connectionString) rather than a pg.Pool instance —
-// @prisma/adapter-pg bundles its own pg version, so a Pool would be treated
-// as a flat config object, crashing on Node.js 22.
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: databaseUrl }),
-})
+const prisma = db
 
 async function upsertUserWithAccount(
   email: string,
@@ -61,31 +54,29 @@ async function upsertUserWithAccount(
   password: string,
   twoFactorSecret?: string,
 ) {
-  const user = await prisma.user.upsert({
-    where: { email },
-    update: {},
+  const user = await prisma.orm.public.User.upsert({
     create: { email, name, emailVerified: true, role },
+    update: {},
+    conflictOn: ["email"],
   })
 
-  const existing = await prisma.account.findFirst({
-    where: { userId: user.id, providerId: "credential" },
-  })
+  const existing = await prisma.orm.public.Account.where({
+    userId: user.id,
+    providerId: "credential",
+  }).first()
 
   const hash = await hashPassword(password)
 
   if (existing) {
-    await prisma.account.update({
-      where: { id: existing.id },
-      data: { password: hash },
+    await prisma.orm.public.Account.where({ id: existing.id }).updateFirst({
+      password: hash,
     })
   } else {
-    await prisma.account.create({
-      data: {
-        userId: user.id,
-        providerId: "credential",
-        accountId: user.id,
-        password: hash,
-      },
+    await prisma.orm.public.Account.create({
+      userId: user.id,
+      providerId: "credential",
+      accountId: user.id,
+      password: hash,
     })
   }
 
@@ -94,11 +85,10 @@ async function upsertUserWithAccount(
     // 2FA. A re-seed must also undo a previous run that enabled it — the user
     // upsert's `update: {}` never touches twoFactorEnabled, and a leftover TOTP
     // secret would keep sitting in the twoFactor table.
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { twoFactorEnabled: false },
+    await prisma.orm.public.User.where({ id: user.id }).updateFirst({
+      twoFactorEnabled: false,
     })
-    await prisma.twoFactor.deleteMany({ where: { userId: user.id } })
+    await prisma.orm.public.twoFactor.where({ userId: user.id }).deleteAll()
   } else if (twoFactorSecret) {
     // better-auth stores the TOTP secret (and backup codes) AES-encrypted
     // with the auth secret (symmetricEncrypt → rawEncrypt on a plain-string
@@ -120,12 +110,10 @@ async function upsertUserWithAccount(
       key: authSecret,
       data: backupCodes,
     })
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { twoFactorEnabled: true },
+    await prisma.orm.public.User.where({ id: user.id }).updateFirst({
+      twoFactorEnabled: true,
     })
-    await prisma.twoFactor.upsert({
-      where: { userId: user.id },
+    await prisma.orm.public.twoFactor.upsert({
       create: {
         id: randomUUID(),
         userId: user.id,
@@ -140,6 +128,7 @@ async function upsertUserWithAccount(
         backupCodes: encryptedBackupCodes,
         verified: true,
       },
+      conflictOn: ["userId"],
     })
   }
 
@@ -176,9 +165,7 @@ async function seed() {
   )
 
   // Doctor profile
-  const profile = await prisma.doctorProfile.upsert({
-    where: { userId: doctor.id },
-    update: {},
+  const profile = await prisma.orm.public.DoctorProfile.upsert({
     create: {
       userId: doctor.id,
       specialty: "General Practice",
@@ -187,9 +174,11 @@ async function seed() {
       philhealthAccreditation: "PHAC-001",
       bio: "Experienced general practitioner with over 10 years of clinical practice.",
       clinicAddress: "123 Medical Plaza, Makati City",
-      pricePerVisit: 500,
+      pricePerVisit: new BigNumber(500),
       isApproved: true,
     },
+    update: {},
+    conflictOn: ["userId"],
   })
   console.log(` Doctor: ${doctor.email} / Doctor123! (approved)`)
 
@@ -200,9 +189,7 @@ async function seed() {
     "PATIENT",
     "Patient123!",
   )
-  await prisma.patientProfile.upsert({
-    where: { userId: alice.id },
-    update: {},
+  await prisma.orm.public.PatientProfile.upsert({
     create: {
       userId: alice.id,
       phone: "+639****6789",
@@ -214,6 +201,8 @@ async function seed() {
         medications: ["Albuterol inhaler"],
       },
     },
+    update: {},
+    conflictOn: ["userId"],
   })
   console.log(` Patient: ${alice.email} / Patient123!`)
 
@@ -223,9 +212,7 @@ async function seed() {
     "PATIENT",
     "Patient123!",
   )
-  await prisma.patientProfile.upsert({
-    where: { userId: bob.id },
-    update: {},
+  await prisma.orm.public.PatientProfile.upsert({
     create: {
       userId: bob.id,
       phone: "+639****4321",
@@ -237,13 +224,13 @@ async function seed() {
         medications: ["Amlodipine 5mg"],
       },
     },
+    update: {},
+    conflictOn: ["userId"],
   })
   console.log(` Patient: ${bob.email} / Patient123!`)
 
   // Doctor availability (Mon-Fri, 9 AM - 5 PM, 30 min slots)
-  await prisma.availabilitySchedule.upsert({
-    where: { doctorId: profile.id },
-    update: {},
+  const schedule = await prisma.orm.public.AvailabilitySchedule.upsert({
     create: {
       doctorId: profile.id,
       monday: JSON.stringify(["09:00-17:00"]),
@@ -253,6 +240,8 @@ async function seed() {
       friday: JSON.stringify(["09:00-17:00"]),
       slotDuration: 30,
     },
+    update: {},
+    conflictOn: ["doctorId"],
   })
   console.log(" Availability: Mon-Fri 09:00-17:00 (30 min slots)")
 
@@ -263,18 +252,12 @@ async function seed() {
   const appointmentEnd = new Date(tomorrow)
   appointmentEnd.setHours(10, 30, 0, 0)
 
-  await prisma.appointment.upsert({
-    where: { id: "seed-appointment-1" },
-    update: {},
+  await prisma.orm.public.Appointment.upsert({
     create: {
       id: "seed-appointment-1",
       patientId: alice.id,
       doctorId: profile.id,
-      scheduleId: (
-        await prisma.availabilitySchedule.findUnique({
-          where: { doctorId: profile.id },
-        })
-      )?.id,
+      scheduleId: schedule.id,
       startTime: tomorrow,
       endTime: appointmentEnd,
       status: "CONFIRMED",
@@ -282,6 +265,8 @@ async function seed() {
       symptoms: "Mild fever and cough for 3 days",
       type: "VIDEO",
     },
+    update: {},
+    conflictOn: ["id"],
   })
   console.log(" Appointment: Alice -> Dr. Santos")
 
@@ -311,6 +296,6 @@ async function seed() {
 seed()
   .catch((err) => {
     console.error("Seed failed:", err)
-    process.exit(1)
+    process.exitCode = 1
   })
-  .finally(() => prisma.$disconnect())
+  .finally(() => closeDb())

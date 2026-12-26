@@ -1,44 +1,47 @@
 import { ConfigService } from "@nestjs/config"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryWhere,
+  whereArgs,
+} from "@test/mocks/prisma8"
 import { PrismaService } from "../prisma/prisma.service"
 import { RedisService } from "../redis/redis.service"
 import { RetentionService } from "./retention.service"
 
-type MockPrisma = {
-  verification: { deleteMany: jest.Mock }
-  notification: {
-    deleteMany: jest.Mock
-    create: jest.Mock
-    findFirst: jest.Mock
-  }
-  securityAlert: { deleteMany: jest.Mock }
-  auditLog: {
-    deleteMany: jest.Mock
-    create: jest.Mock
-  }
-  doctorProfile: {
-    findMany: jest.Mock
-    update: jest.Mock
-  }
-  appointment: {
-    findMany: jest.Mock
-    updateMany: jest.Mock
-  }
-}
-
-function buildPrismaMock(): MockPrisma {
-  return {
-    verification: { deleteMany: jest.fn() },
-    notification: {
-      deleteMany: jest.fn(),
-      create: jest.fn(),
-      findFirst: jest.fn(),
+/**
+ * Evaluate the raw `where` callbacks for one field. `queryWhere` normalizes
+ * `Date` values to `{}`, so this helper preserves the exact instant values.
+ */
+function evaluateFieldWhereCallbacks(
+  terminalMock: jest.Mock,
+  field: string,
+): unknown[] {
+  const fieldProxy = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (prop !== field) return undefined
+        return new Proxy(
+          {},
+          {
+            get(_opTarget, op) {
+              if (typeof op !== "string") return undefined
+              return (value: unknown) => ({ [field]: { [op]: value } })
+            },
+          },
+        )
+      },
     },
-    securityAlert: { deleteMany: jest.fn() },
-    auditLog: { deleteMany: jest.fn(), create: jest.fn() },
-    doctorProfile: { findMany: jest.fn(), update: jest.fn() },
-    appointment: { findMany: jest.fn(), updateMany: jest.fn() },
-  }
+  )
+
+  return (whereArgs(terminalMock) as unknown[])
+    .filter(
+      (predicate): predicate is (record: unknown) => unknown =>
+        typeof predicate === "function",
+    )
+    .map((predicate) => predicate(fieldProxy))
 }
 
 function buildConfigMock(overrides: Record<string, number> = {}): {
@@ -51,11 +54,11 @@ function buildConfigMock(overrides: Record<string, number> = {}): {
 
 describe("RetentionService", () => {
   let service: RetentionService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
   let config: { get: jest.Mock }
 
   beforeEach(async () => {
-    prisma = buildPrismaMock()
+    prisma = createPrisma8Mock()
     config = buildConfigMock()
 
     const module: TestingModule = await Test.createTestingModule({
@@ -78,46 +81,83 @@ describe("RetentionService", () => {
 
   describe("purgeOldRecords", () => {
     it("should run every purge step and return early on no-op results", async () => {
-      prisma.verification.deleteMany.mockResolvedValue({ count: 3 })
-      prisma.notification.deleteMany.mockResolvedValue({ count: 2 })
-      prisma.securityAlert.deleteMany.mockResolvedValue({ count: 1 })
-      prisma.auditLog.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.doctorProfile.findMany.mockResolvedValue([])
+      prisma.orm.public.Verification.deleteAndCount.mockResolvedValue(3)
+      prisma.orm.public.Notification.deleteAndCount.mockResolvedValue(2)
+      prisma.orm.public.SecurityAlert.deleteAndCount.mockResolvedValue(1)
+      prisma.orm.public.AuditLog.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue([])
 
       await service.purgeOldRecords()
 
-      expect(prisma.verification.deleteMany).toHaveBeenCalledWith({
-        where: { createdAt: { lt: expect.any(Date) } },
+      expect(prisma.orm.public.Verification.deleteAndCount).toHaveBeenCalled()
+      expect(
+        evaluateFieldWhereCallbacks(
+          prisma.orm.public.Verification.deleteAndCount,
+          "createdAt",
+        ),
+      ).toEqual([{ createdAt: { lt: expect.any(Date) } }])
+      expect(prisma.orm.public.Notification.deleteAndCount).toHaveBeenCalled()
+      expect(queryWhere(prisma.orm.public.Notification.deleteAndCount)).toEqual(
+        {
+          createdAt: { lt: expect.any(Object) },
+          isRead: true,
+        },
+      )
+      expect(
+        evaluateFieldWhereCallbacks(
+          prisma.orm.public.Notification.deleteAndCount,
+          "createdAt",
+        ),
+      ).toEqual([{ createdAt: { lt: expect.any(Date) } }])
+      expect(prisma.orm.public.SecurityAlert.deleteAndCount).toHaveBeenCalled()
+      expect(
+        queryWhere(prisma.orm.public.SecurityAlert.deleteAndCount),
+      ).toEqual({
+        createdAt: { lt: expect.any(Object) },
+        read: true,
       })
-      expect(prisma.notification.deleteMany).toHaveBeenCalledWith({
-        where: { createdAt: { lt: expect.any(Date) }, isRead: true },
-      })
-      expect(prisma.securityAlert.deleteMany).toHaveBeenCalledWith({
-        where: { createdAt: { lt: expect.any(Date) }, read: true },
-      })
-      expect(prisma.auditLog.deleteMany).toHaveBeenCalledWith({
-        where: { timestamp: { lt: expect.any(Date) } },
-      })
+      expect(
+        evaluateFieldWhereCallbacks(
+          prisma.orm.public.SecurityAlert.deleteAndCount,
+          "createdAt",
+        ),
+      ).toEqual([{ createdAt: { lt: expect.any(Date) } }])
+      expect(prisma.orm.public.AuditLog.deleteAndCount).toHaveBeenCalled()
+      expect(
+        evaluateFieldWhereCallbacks(
+          prisma.orm.public.AuditLog.deleteAndCount,
+          "timestamp",
+        ),
+      ).toEqual([{ timestamp: { lt: expect.any(Date) } }])
       // No doctors expired or expiring → no license audit entry
-      expect(prisma.auditLog.create).not.toHaveBeenCalled()
+      expect(prisma.orm.public.AuditLog.create).not.toHaveBeenCalled()
     })
 
     it("should use configured retention windows for notifications", async () => {
       config.get.mockImplementation((key: string) =>
         key === "RETENTION_NOTIFICATIONS_DAYS" ? 30 : undefined,
       )
-      prisma.verification.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.notification.deleteMany.mockResolvedValue({ count: 5 })
-      prisma.securityAlert.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.auditLog.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.doctorProfile.findMany.mockResolvedValue([])
+      prisma.orm.public.Verification.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.Notification.deleteAndCount.mockResolvedValue(5)
+      prisma.orm.public.SecurityAlert.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.AuditLog.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue([])
 
       await service.purgeOldRecords()
 
       expect(config.get).toHaveBeenCalledWith("RETENTION_NOTIFICATIONS_DAYS")
-      expect(prisma.notification.deleteMany).toHaveBeenCalledWith({
-        where: { createdAt: { lt: expect.any(Date) }, isRead: true },
-      })
+      expect(queryWhere(prisma.orm.public.Notification.deleteAndCount)).toEqual(
+        {
+          createdAt: { lt: expect.any(Object) },
+          isRead: true,
+        },
+      )
+      expect(
+        evaluateFieldWhereCallbacks(
+          prisma.orm.public.Notification.deleteAndCount,
+          "createdAt",
+        ),
+      ).toEqual([{ createdAt: { lt: expect.any(Date) } }])
     })
   })
 
@@ -130,128 +170,128 @@ describe("RetentionService", () => {
           prcLicenseExpiry: new Date("2025-01-01T00:00:00.000Z"),
         },
       ]
-      prisma.doctorProfile.findMany.mockResolvedValueOnce(expired)
-      prisma.doctorProfile.findMany.mockResolvedValueOnce([])
-      prisma.appointment.findMany.mockResolvedValue([
+      prisma.orm.public.DoctorProfile.all.mockResolvedValueOnce(expired)
+      prisma.orm.public.DoctorProfile.all.mockResolvedValueOnce([])
+      prisma.orm.public.Appointment.all.mockResolvedValue([
         {
           id: "apt-1",
           patientId: "pat-1",
           doctor: { user: { name: "Dr. Cruz" } },
         },
       ])
-      prisma.appointment.updateMany.mockResolvedValue({ count: 1 })
-      prisma.verification.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.notification.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.securityAlert.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.auditLog.deleteMany.mockResolvedValue({ count: 0 })
+      prisma.orm.public.Appointment.updateAndCount.mockResolvedValue(1)
+      prisma.orm.public.Verification.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.Notification.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.SecurityAlert.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.AuditLog.deleteAndCount.mockResolvedValue(0)
 
       await service.purgeOldRecords()
 
-      expect(prisma.doctorProfile.update).toHaveBeenCalledWith({
-        where: { id: "doc-1" },
-        data: { isApproved: false },
+      expect(prisma.orm.public.DoctorProfile.updateFirst).toHaveBeenCalledWith({
+        isApproved: false,
+      })
+      expect(queryWhere(prisma.orm.public.DoctorProfile.updateFirst)).toEqual({
+        id: "doc-1",
       })
       // Future bookings cancelled
-      expect(prisma.appointment.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ["apt-1"] } },
-        data: { status: "CANCELLED" },
+      expect(prisma.orm.public.Appointment.updateAndCount).toHaveBeenCalledWith(
+        {
+          status: "CANCELLED",
+        },
+      )
+      expect(queryWhere(prisma.orm.public.Appointment.updateAndCount)).toEqual({
+        id: { in: ["apt-1"] },
       })
       // The affected patient is told why
-      expect(prisma.notification.create).toHaveBeenCalledWith(
+      expect(prisma.orm.public.Notification.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({
-            userId: "pat-1",
-            type: "APPOINTMENT_CANCELLED",
-            title: "Appointment Cancelled — Doctor License Expired",
-          }),
+          userId: "pat-1",
+          type: "APPOINTMENT_CANCELLED",
+          title: "Appointment Cancelled — Doctor License Expired",
         }),
       )
       // The doctor is told their profile was deactivated
-      expect(prisma.notification.create).toHaveBeenCalledWith(
+      expect(prisma.orm.public.Notification.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({
-            userId: "u1",
-            type: "APPOINTMENT_CANCELLED",
-            title: "License Expired — Profile Deactivated",
-          }),
+          userId: "u1",
+          type: "APPOINTMENT_CANCELLED",
+          title: "License Expired — Profile Deactivated",
         }),
       )
       // Expired > 0 → audit entry recorded
-      expect(prisma.auditLog.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
+      expect(prisma.orm.public.AuditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
           action: "LICENSE_VERIFICATION",
           reason: expect.stringContaining("Deactivated 1 expired"),
         }),
-      })
+      )
     })
 
     it("should warn expiring doctors only once (deduped across daily runs)", async () => {
-      prisma.doctorProfile.findMany.mockResolvedValueOnce([])
-      prisma.doctorProfile.findMany.mockResolvedValueOnce([
+      prisma.orm.public.DoctorProfile.all.mockResolvedValueOnce([])
+      prisma.orm.public.DoctorProfile.all.mockResolvedValueOnce([
         {
           id: "doc-2",
           userId: "u2",
           prcLicenseExpiry: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
         },
       ])
-      prisma.notification.findFirst.mockResolvedValue(null)
-      prisma.verification.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.notification.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.securityAlert.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.auditLog.deleteMany.mockResolvedValue({ count: 0 })
+      prisma.orm.public.Notification.first.mockResolvedValue(null)
+      prisma.orm.public.Verification.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.Notification.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.SecurityAlert.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.AuditLog.deleteAndCount.mockResolvedValue(0)
 
       await service.purgeOldRecords()
 
-      expect(prisma.doctorProfile.update).not.toHaveBeenCalled()
-      expect(prisma.notification.create).toHaveBeenCalledTimes(1)
-      expect(prisma.notification.create).toHaveBeenCalledWith(
+      expect(prisma.orm.public.DoctorProfile.updateFirst).not.toHaveBeenCalled()
+      expect(prisma.orm.public.Notification.create).toHaveBeenCalledTimes(1)
+      expect(prisma.orm.public.Notification.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({
-            userId: "u2",
-            type: "APPOINTMENT_REMINDER",
-            title: "PRC License Expiring Soon",
-          }),
+          userId: "u2",
+          type: "APPOINTMENT_REMINDER",
+          title: "PRC License Expiring Soon",
         }),
       )
-      expect(prisma.auditLog.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
+      expect(prisma.orm.public.AuditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
           reason: expect.stringContaining("warned 1 expiring doctors"),
         }),
-      })
+      )
     })
 
     it("skips the expiring-soon warning when one was already sent recently", async () => {
-      prisma.doctorProfile.findMany.mockResolvedValueOnce([])
-      prisma.doctorProfile.findMany.mockResolvedValueOnce([
+      prisma.orm.public.DoctorProfile.all.mockResolvedValueOnce([])
+      prisma.orm.public.DoctorProfile.all.mockResolvedValueOnce([
         {
           id: "doc-3",
           userId: "u3",
           prcLicenseExpiry: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
         },
       ])
-      prisma.notification.findFirst.mockResolvedValue({ id: "n-1" })
-      prisma.verification.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.notification.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.securityAlert.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.auditLog.deleteMany.mockResolvedValue({ count: 0 })
+      prisma.orm.public.Notification.first.mockResolvedValue({ id: "n-1" })
+      prisma.orm.public.Verification.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.Notification.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.SecurityAlert.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.AuditLog.deleteAndCount.mockResolvedValue(0)
 
       await service.purgeOldRecords()
 
-      expect(prisma.notification.create).not.toHaveBeenCalled()
+      expect(prisma.orm.public.Notification.create).not.toHaveBeenCalled()
       // Already warned → no new license audit entry
-      expect(prisma.auditLog.create).not.toHaveBeenCalled()
+      expect(prisma.orm.public.AuditLog.create).not.toHaveBeenCalled()
     })
 
     it("should not create a license audit entry when nothing needs attention", async () => {
-      prisma.doctorProfile.findMany.mockResolvedValue([])
-      prisma.verification.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.notification.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.securityAlert.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.auditLog.deleteMany.mockResolvedValue({ count: 0 })
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue([])
+      prisma.orm.public.Verification.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.Notification.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.SecurityAlert.deleteAndCount.mockResolvedValue(0)
+      prisma.orm.public.AuditLog.deleteAndCount.mockResolvedValue(0)
 
       await service.purgeOldRecords()
 
-      expect(prisma.auditLog.create).not.toHaveBeenCalled()
+      expect(prisma.orm.public.AuditLog.create).not.toHaveBeenCalled()
     })
   })
 })

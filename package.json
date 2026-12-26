@@ -17,9 +17,9 @@
     "format:check": "biome check",
     "seed": "pnpm --filter @telehealth/db exec tsx prisma/seed.ts",
     "db:seed": "pnpm seed",
-    "migrate": "pnpm --filter @telehealth/db exec prisma7 migrate deploy",
-    "db:reset": "pnpm --filter @telehealth/db exec prisma7 migrate reset --force && pnpm seed",
-    "db:studio": "pnpm --filter @telehealth/db exec prisma7 studio",
+    "migrate": "pnpm --filter @telehealth/db run migrate",
+    "db:update": "pnpm --filter @telehealth/db run migrate:dev",
+    "db:studio": "pnpm --filter @telehealth/db run studio",
     "contract:emit": "pnpm --filter @telehealth/db contract:emit",
     "consent:notice:check": "node scripts/bump-consent-notice.mjs --check",
     "consent:notice:bump": "node scripts/bump-consent-notice.mjs --bump"

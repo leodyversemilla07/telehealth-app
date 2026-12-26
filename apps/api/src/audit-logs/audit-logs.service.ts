@@ -93,9 +93,7 @@ export class AuditLogsService {
         .limit(limit)
         .offset(offset)
         .all()
-      const total = (
-        await logs.aggregate((a) => ({ count: a.count() }))
-      ).count
+      const total = (await logs.aggregate((a) => ({ count: a.count() }))).count
       return { items, total, limit, offset }
     })
   }

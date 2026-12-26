@@ -3,23 +3,30 @@ import {
   ForbiddenException,
   NotFoundException,
 } from "@nestjs/common"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import type { PaymentProvider } from "./payment-provider"
 import { PaymentProvidersService } from "./payment-providers.service"
 import { PaymentsService } from "./payments.service"
 
+type QueryContextLike = {
+  __ops?: Array<{ method: string; args: unknown[] }>
+}
+
+function statusFromContext(context: QueryContextLike): string | undefined {
+  const where = context.__ops
+    ?.filter((op) => op.method === "where")
+    .map((op) => op.args[0] as { status?: string } | undefined)
+    .find((entry) => entry && typeof entry === "object" && "status" in entry)
+  return where?.status
+}
+
 describe("PaymentsService", () => {
   let service: PaymentsService
-  let prisma: {
-    appointment: { findUnique: jest.Mock }
-    payment: {
-      findFirst: jest.Mock
-      findUnique: jest.Mock
-      findMany: jest.Mock
-      upsert: jest.Mock
-      update: jest.Mock
-      updateMany: jest.Mock
-    }
-  }
+  let prisma: Prisma8Mock
   let auditLogs: { createLog: jest.Mock }
   let provider: PaymentProvider & {
     createCheckout: jest.Mock
@@ -64,32 +71,28 @@ describe("PaymentsService", () => {
   }
 
   beforeEach(() => {
-    prisma = {
-      appointment: { findUnique: jest.fn().mockResolvedValue(appointment) },
-      payment: {
-        // The service asks for the settled payment and the pending payment
-        // separately — the mock answers by the requested status.
-        findFirst: jest
-          .fn()
-          .mockImplementation(({ where }: { where?: { status?: string } }) =>
-            Promise.resolve(
-              where?.status === "PENDING"
-                ? { ...paymentRow, status: "PENDING" }
-                : null,
-            ),
-          ),
-        findUnique: jest.fn().mockResolvedValue(paymentRow),
-        findMany: jest.fn().mockResolvedValue([]),
-        upsert: jest.fn().mockResolvedValue(paymentRow),
-        // Echo the requested update so the returned row carries the new status.
-        update: jest
-          .fn()
-          .mockImplementation(({ data }: { data: Record<string, unknown> }) =>
-            Promise.resolve({ ...paymentRow, ...data }),
-          ),
-        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      },
-    }
+    prisma = createPrisma8Mock()
+    const payment = prisma.orm.public.Payment
+    const appointmentModel = prisma.orm.public.Appointment
+
+    appointmentModel.first.mockResolvedValue(appointment)
+
+    // The service asks for the settled payment and the pending payment
+    // separately — answer by the requested status.
+    payment.first.mockImplementation(function (this: QueryContextLike) {
+      const status = statusFromContext(this ?? {})
+      if (status === "PENDING") {
+        return Promise.resolve({ ...paymentRow, status: "PENDING" })
+      }
+      if (status === "PAID") return Promise.resolve(null)
+      return Promise.resolve(paymentRow)
+    })
+    payment.upsert.mockResolvedValue(paymentRow)
+    // Echo the requested update so the returned row carries the new status.
+    payment.updateFirst.mockImplementation((data: Record<string, unknown>) =>
+      Promise.resolve({ ...paymentRow, ...data }),
+    )
+
     auditLogs = { createLog: jest.fn() }
     provider = {
       name: "mock",
@@ -160,7 +163,7 @@ describe("PaymentsService", () => {
     })
 
     it("refuses a cancelled appointment", async () => {
-      prisma.appointment.findUnique.mockResolvedValue({
+      prisma.orm.public.Appointment.first.mockResolvedValue({
         ...appointment,
         status: "CANCELLED",
       })
@@ -170,31 +173,25 @@ describe("PaymentsService", () => {
     })
 
     it("refuses an appointment that is already paid", async () => {
-      prisma.payment.findFirst.mockImplementation(
-        ({ where }: { where?: { status?: string } }) =>
-          Promise.resolve(
-            where?.status === "PAID" ? { ...paymentRow, status: "PAID" } : null,
-          ),
-      )
+      prisma.orm.public.Payment.first.mockResolvedValueOnce({
+        ...paymentRow,
+        status: "PAID",
+      })
       await expect(service.createCheckout("user-1", "appt-1")).rejects.toThrow(
         /already paid/i,
       )
     })
 
     it("reuses the pending payment of the appointment", async () => {
-      prisma.payment.findFirst.mockImplementation(
-        ({ where }: { where?: { status?: string } }) =>
-          Promise.resolve(
-            where?.status === "PENDING"
-              ? { ...paymentRow, status: "PENDING" }
-              : null,
-          ),
-      )
+      prisma.orm.public.Payment.first
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ ...paymentRow, status: "PENDING" })
       await service.createCheckout("user-1", "appt-1")
 
-      expect(prisma.payment.upsert).toHaveBeenCalledWith(
+      expect(prisma.orm.public.Payment.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { reference: "pay_ref" },
+          conflictOn: ["reference"],
+          create: expect.objectContaining({ reference: "pay_ref" }),
           update: expect.objectContaining({
             providerReference: "mock_pay_ref",
           }),
@@ -212,12 +209,15 @@ describe("PaymentsService", () => {
   describe("confirmPayment", () => {
     it("marks a pending payment as paid and writes an audit log", async () => {
       const result = await service.confirmPayment("user-1", "pay_ref")
-      expect(prisma.payment.update).toHaveBeenCalledWith(
+      expect(prisma.orm.public.Payment.updateFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: "pay-1" },
-          data: expect.objectContaining({ status: "PAID" }),
+          status: "PAID",
+          failureReason: null,
         }),
       )
+      expect(queryWhere(prisma.orm.public.Payment.updateFirst)).toEqual({
+        id: "pay-1",
+      })
       expect(auditLogs.createLog).toHaveBeenCalledWith(
         "user-1",
         "Paid consultation fee",
@@ -228,12 +228,12 @@ describe("PaymentsService", () => {
     })
 
     it("is idempotent for an already paid payment", async () => {
-      prisma.payment.findUnique.mockResolvedValue({
+      prisma.orm.public.Payment.first.mockResolvedValue({
         ...paymentRow,
         status: "PAID",
       })
       const result = await service.confirmPayment("user-1", "pay_ref")
-      expect(prisma.payment.update).not.toHaveBeenCalled()
+      expect(prisma.orm.public.Payment.updateFirst).not.toHaveBeenCalled()
       expect(result.status).toBe("PAID")
     })
 
@@ -244,7 +244,7 @@ describe("PaymentsService", () => {
     })
 
     it("refuses to settle a cancelled payment", async () => {
-      prisma.payment.findUnique.mockResolvedValue({
+      prisma.orm.public.Payment.first.mockResolvedValue({
         ...paymentRow,
         status: "CANCELLED",
       })
@@ -268,18 +268,19 @@ describe("PaymentsService", () => {
         applied: true,
         status: "PAID",
       })
-      expect(prisma.payment.update).toHaveBeenCalledWith(
+      expect(prisma.orm.public.Payment.updateFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({
-            status: "PAID",
-            lastEventId: "evt_1",
-          }),
+          status: "PAID",
+          lastEventId: "evt_1",
         }),
       )
+      expect(queryWhere(prisma.orm.public.Payment.updateFirst)).toEqual({
+        id: "pay-1",
+      })
     })
 
     it("marks a settled payment as refunded", async () => {
-      prisma.payment.findUnique.mockResolvedValue({
+      prisma.orm.public.Payment.first.mockResolvedValue({
         ...paymentRow,
         status: "PAID",
       })
@@ -301,7 +302,7 @@ describe("PaymentsService", () => {
     })
 
     it("ignores a duplicate paid event", async () => {
-      prisma.payment.findUnique.mockResolvedValue({
+      prisma.orm.public.Payment.first.mockResolvedValue({
         ...paymentRow,
         status: "PAID",
       })
@@ -309,11 +310,11 @@ describe("PaymentsService", () => {
         { id: "evt_1", reference: "pay_ref", type: "paid" },
       ])
       expect(results[0].applied).toBe(false)
-      expect(prisma.payment.update).not.toHaveBeenCalled()
+      expect(prisma.orm.public.Payment.updateFirst).not.toHaveBeenCalled()
     })
 
     it("ignores an event that was already applied", async () => {
-      prisma.payment.findUnique.mockResolvedValue({
+      prisma.orm.public.Payment.first.mockResolvedValue({
         ...paymentRow,
         status: "PENDING",
         lastEventId: "evt_1",
@@ -322,11 +323,11 @@ describe("PaymentsService", () => {
         { id: "evt_1", reference: "pay_ref", type: "paid" },
       ])
       expect(results[0].applied).toBe(false)
-      expect(prisma.payment.update).not.toHaveBeenCalled()
+      expect(prisma.orm.public.Payment.updateFirst).not.toHaveBeenCalled()
     })
 
     it("never undoes a settled payment with a late failure event", async () => {
-      prisma.payment.findUnique.mockResolvedValue({
+      prisma.orm.public.Payment.first.mockResolvedValue({
         ...paymentRow,
         status: "PAID",
       })
@@ -334,21 +335,22 @@ describe("PaymentsService", () => {
         { id: "evt_4", reference: "pay_ref", type: "failed" },
       ])
       expect(results[0].applied).toBe(false)
-      expect(prisma.payment.update).not.toHaveBeenCalled()
+      expect(prisma.orm.public.Payment.updateFirst).not.toHaveBeenCalled()
     })
 
     it("ignores an event for an unknown reference", async () => {
-      prisma.payment.findUnique.mockResolvedValue(null)
+      prisma.orm.public.Payment.first.mockResolvedValue(null)
       const results = await service.applyWebhookEvents([
         { id: "evt_1", reference: "pay_unknown", type: "paid" },
       ])
       expect(results[0].applied).toBe(false)
+      expect(prisma.orm.public.Payment.updateFirst).not.toHaveBeenCalled()
     })
   })
 
   describe("refund", () => {
     beforeEach(() => {
-      prisma.payment.findUnique.mockResolvedValue({
+      prisma.orm.public.Payment.first.mockResolvedValue({
         ...paymentRow,
         status: "PAID",
       })
@@ -368,6 +370,12 @@ describe("PaymentsService", () => {
         }),
       )
       expect(result.status).toBe("REFUNDED")
+      expect(prisma.orm.public.Payment.updateFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "REFUNDED" }),
+      )
+      expect(queryWhere(prisma.orm.public.Payment.updateFirst)).toEqual({
+        id: "pay-1",
+      })
     })
 
     it("refunds through the provider that handled the payment", async () => {
@@ -376,7 +384,7 @@ describe("PaymentsService", () => {
     })
 
     it("refuses to refund a pending payment", async () => {
-      prisma.payment.findUnique.mockResolvedValue(paymentRow)
+      prisma.orm.public.Payment.first.mockResolvedValue(paymentRow)
       await expect(
         service.refund("admin-1", "pay-1", "Doctor unavailable"),
       ).rejects.toThrow(/settled payment/i)
@@ -416,11 +424,12 @@ describe("PaymentsService", () => {
       const result = await service.reconcile("pay-1")
 
       expect(result.reconciled).toBe(true)
-      expect(prisma.payment.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ status: "PAID" }),
-        }),
+      expect(prisma.orm.public.Payment.updateFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "PAID" }),
       )
+      expect(queryWhere(prisma.orm.public.Payment.updateFirst)).toEqual({
+        id: "pay-1",
+      })
     })
 
     it("does nothing when the provider reports no change", async () => {
@@ -432,7 +441,7 @@ describe("PaymentsService", () => {
       const result = await service.reconcile("pay-1")
 
       expect(result.reconciled).toBe(false)
-      expect(prisma.payment.update).not.toHaveBeenCalled()
+      expect(prisma.orm.public.Payment.updateFirst).not.toHaveBeenCalled()
     })
 
     it("reports an unreachable provider", async () => {
@@ -448,6 +457,9 @@ describe("PaymentsService", () => {
       await expect(
         service.findOne("user-1", "PATIENT", "pay-1"),
       ).resolves.toEqual(expect.objectContaining({ id: "pay-1" }))
+      expect(queryWhere(prisma.orm.public.Payment.first)).toEqual({
+        id: "pay-1",
+      })
     })
 
     it("refuses an unrelated patient", async () => {
@@ -457,7 +469,7 @@ describe("PaymentsService", () => {
     })
 
     it("returns 404 for an unknown payment", async () => {
-      prisma.payment.findUnique.mockResolvedValue(null)
+      prisma.orm.public.Payment.first.mockResolvedValue(null)
       await expect(
         service.findOne("user-1", "PATIENT", "pay-1"),
       ).rejects.toBeInstanceOf(NotFoundException)
@@ -465,10 +477,14 @@ describe("PaymentsService", () => {
   })
 
   it("cancels the pending payments of a cancelled appointment", async () => {
+    prisma.orm.public.Payment.updateAndCount.mockResolvedValue(1)
     await expect(service.cancelPendingPayments("appt-1")).resolves.toBe(1)
-    expect(prisma.payment.updateMany).toHaveBeenCalledWith({
-      where: { appointmentId: "appt-1", status: "PENDING" },
-      data: { status: "CANCELLED" },
+    expect(prisma.orm.public.Payment.updateAndCount).toHaveBeenCalledWith({
+      status: "CANCELLED",
+    })
+    expect(queryWhere(prisma.orm.public.Payment.updateAndCount)).toEqual({
+      appointmentId: "appt-1",
+      status: "PENDING",
     })
   })
 

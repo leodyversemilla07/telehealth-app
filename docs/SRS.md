@@ -136,7 +136,7 @@ The Telehealth Application is a web-based platform connecting patients with lice
 
 - **Frontend**: Next.js 16 + React 19 + Tailwind CSS v4 + Base UI (`apps/web`)
 - **Backend**: NestJS 12 (Express 5) — hybrid tRPC (`/api/trpc`) + REST (`api/*`) API (`apps/api`)
-- **Database**: PostgreSQL 16 via Prisma ORM with `@prisma/adapter-pg`
+- **Database**: PostgreSQL 16 via Prisma ORM 8 (`@telehealth/db`)
 - **Auth**: Better Auth (email/password, 2FA)
 - **AI Recommendation**: model-provider agnostic — any endpoint that speaks the OpenAI chat API (NVIDIA NIM, OpenAI, Azure OpenAI, OpenRouter, Groq, DeepSeek, Mistral, vLLM, Ollama, LiteLLM, …) or Anthropic's Messages API. The provider, model and endpoint are configuration (`AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`).
 - **Monorepo**: Turborepo + pnpm workspaces
@@ -232,7 +232,7 @@ The system supports the following high-level functions:
 
 3. **Monorepo Architecture** — All code must live within the existing `telehealth-app` structure and adhere to its conventions (Turborepo, Biome linting, shared packages).
 
-4. **Database** — PostgreSQL; schema changes managed via Prisma migrations in the `apps/api` workspace.
+4. **Database** — PostgreSQL; schema changes managed via Prisma 8 migrations in the `packages/db` workspace.
 
 5. **Authentication** — Must use Better Auth as the authentication provider.
 
@@ -709,7 +709,7 @@ Formal privacy, regulatory, data-residency, and certification work is not part o
 
 ### Appendix A: Data Models (Prisma)
 
-The complete schema is maintained at `packages/db/prisma/schema.prisma` (the `@telehealth/db` workspace). All primary keys use `uuid()` (migrated from `cuid()`). Key models:
+The complete schema is maintained at `packages/db/src/prisma/contract.prisma` (the `@telehealth/db` workspace). All primary keys use `uuid()` (migrated from `cuid()`). Key models:
 
 **User Model:**
 

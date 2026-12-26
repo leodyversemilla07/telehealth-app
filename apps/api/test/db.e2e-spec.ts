@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "@jest/globals"
 import type { INestApplication } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
-import type { PrismaClient } from "@telehealth/db"
+import type { Db } from "@telehealth/db"
 import {
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
   REMOTE_CONSULTATION_NOTICE_VERSION,
@@ -13,7 +13,7 @@ import { mockGetSession } from "./mocks/telehealth-auth"
 
 /**
  * FULL-STACK e2e against a REAL Postgres (local or CI service): real
- * PrismaClient → real queries → real schema. The only mocked
+ * Prisma 8 client → real queries → real schema. The only mocked
  * layer is better-auth (ESM-only under jest) — sessions are injected through
  * the guard so the app's own services/REST surface run against the database
  * for real.
@@ -25,7 +25,7 @@ import { mockGetSession } from "./mocks/telehealth-auth"
  * prisma singleton is built with the typed URLs (dynamic imports below).
  */
 process.env.TELEHEALTH_E2E_DB_URL ??=
-  "postgresql://telehealth:telehealth_dev@localhost:5432/telehealth?schema=public"
+  "postgresql://telehealth:telehealth_dev@localhost:5432/telehealth"
 process.env.DATABASE_URL = process.env.TELEHEALTH_E2E_DB_URL
 process.env.BETTER_AUTH_SECRET ??=
   "test-secret-0123456789abcdef0123456789abcdef"
@@ -34,88 +34,82 @@ process.env.API_URL ??= "http://localhost:3001"
 
 describe("API (e2e) — full AppModule, real Postgres", () => {
   let app: INestApplication<App>
-  let prisma: PrismaClient
+  let prisma: Db
+  let all: typeof import("@telehealth/db").all
   let patientUserId: string
   let doctorUserId: string
   let doctorProfileId: string
   let scheduleId: string
 
   beforeAll(async () => {
-    const { prisma: db } = await import("@telehealth/db")
+    const {
+      prisma: db,
+      all: allFilter,
+      BigNumber,
+    } = await import("@telehealth/db")
     prisma = db
+    all = allFilter
 
     // Fresh rows for this run; truncate what the previous run left behind.
-    await prisma.notification.deleteMany()
-    await prisma.user.deleteMany()
+    await prisma.orm.public.Notification.where(all()).deleteAll()
+    await prisma.orm.public.User.where(all()).deleteAll()
 
-    await prisma.user.create({
-      data: {
-        email: "admin@e2e.ph",
-        name: "E2E Admin",
-        role: "ADMIN",
-        emailVerified: true,
-      },
+    await prisma.orm.public.User.create({
+      email: "admin@e2e.ph",
+      name: "E2E Admin",
+      role: "ADMIN",
+      emailVerified: true,
     })
-    await prisma.user.create({
-      data: {
-        email: "patient@e2e.ph",
-        name: "E2E Patient",
-        role: "PATIENT",
-        emailVerified: true,
-      },
+    await prisma.orm.public.User.create({
+      email: "patient@e2e.ph",
+      name: "E2E Patient",
+      role: "PATIENT",
+      emailVerified: true,
     })
-    const patient = await prisma.user.findUniqueOrThrow({
-      where: { email: "patient@e2e.ph" },
-    })
+    const patient = await prisma.orm.public.User.where({
+      email: "patient@e2e.ph",
+    }).firstOrThrow()
     patientUserId = patient.id
-    await prisma.patientProfile.create({ data: { userId: patientUserId } })
+    await prisma.orm.public.PatientProfile.create({ userId: patientUserId })
 
-    await prisma.user.create({
-      data: {
-        email: "doctor@e2e.ph",
-        name: "Dr. E2E Onesimo",
-        role: "DOCTOR",
-        emailVerified: true,
-      },
+    await prisma.orm.public.User.create({
+      email: "doctor@e2e.ph",
+      name: "Dr. E2E Onesimo",
+      role: "DOCTOR",
+      emailVerified: true,
     })
-    const doctor = await prisma.user.findUniqueOrThrow({
-      where: { email: "doctor@e2e.ph" },
-    })
+    const doctor = await prisma.orm.public.User.where({
+      email: "doctor@e2e.ph",
+    }).firstOrThrow()
     doctorUserId = doctor.id
-    const doctorProfile = await prisma.doctorProfile.create({
-      data: {
-        userId: doctorUserId,
-        specialty: "General Practice",
-        prcLicenseNumber: "E2E-0001",
-        prcLicenseExpiry: new Date("2030-12-31"),
-        pricePerVisit: 5000,
-        isApproved: true,
-        isVerified: true,
-      },
+    const doctorProfile = await prisma.orm.public.DoctorProfile.create({
+      userId: doctorUserId,
+      specialty: "General Practice",
+      prcLicenseNumber: "E2E-0001",
+      prcLicenseExpiry: new Date("2030-12-31"),
+      pricePerVisit: new BigNumber(5000),
+      isApproved: true,
+      isVerified: true,
     })
     doctorProfileId = doctorProfile.id
-    const schedule = await prisma.availabilitySchedule.create({
-      data: {
-        doctorId: doctorProfileId,
-        monday: JSON.stringify(["00:00-24:00"]),
-        tuesday: JSON.stringify(["00:00-24:00"]),
-        wednesday: JSON.stringify(["00:00-24:00"]),
-        thursday: JSON.stringify(["00:00-24:00"]),
-        friday: JSON.stringify(["00:00-24:00"]),
-        saturday: JSON.stringify(["00:00-24:00"]),
-        sunday: JSON.stringify(["00:00-24:00"]),
-        slotDuration: 60,
-      },
+    const schedule = await prisma.orm.public.AvailabilitySchedule.create({
+      doctorId: doctorProfileId,
+      monday: JSON.stringify(["00:00-24:00"]),
+      tuesday: JSON.stringify(["00:00-24:00"]),
+      wednesday: JSON.stringify(["00:00-24:00"]),
+      thursday: JSON.stringify(["00:00-24:00"]),
+      friday: JSON.stringify(["00:00-24:00"]),
+      saturday: JSON.stringify(["00:00-24:00"]),
+      sunday: JSON.stringify(["00:00-24:00"]),
+      slotDuration: 60,
     })
     scheduleId = schedule.id
 
-    await prisma.notification.create({
-      data: {
-        userId: patientUserId,
-        type: "APPOINTMENT_REMINDER",
-        title: "Consultation tomorrow",
-        body: "Dr. Santos at 09:00",
-      },
+    await prisma.orm.public.Notification.create({
+      userId: patientUserId,
+      type: "APPOINTMENT_REMINDER",
+      title: "Consultation tomorrow",
+      body: "Dr. Santos at 09:00",
     })
 
     const { AppModule } = await import("../src/app.module")
@@ -128,10 +122,13 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
   })
 
   afterAll(async () => {
+    // Clean up before app.close(): PrismaService.onModuleDestroy calls
+    // closeDb(), which closes the shared pool.
+    await prisma.orm.public.Notification.where(all()).deleteAll()
+    await prisma.orm.public.User.where(all()).deleteAll()
     await app?.close()
-    await prisma.notification.deleteMany()
-    await prisma.user.deleteMany()
-    await prisma.$disconnect()
+    const { closeDb } = await import("@telehealth/db")
+    await closeDb()
   })
 
   it("runs the health probe against the real database (SELECT 1)", async () => {
@@ -185,21 +182,23 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       "../src/notifications/notifications.service"
     )
     const svc = app.get(NotificationsService)
-    const patient = await prisma.user.findUniqueOrThrow({
-      where: { email: "patient@e2e.ph" },
-    })
+    const patient = await prisma.orm.public.User.where({
+      email: "patient@e2e.ph",
+    }).firstOrThrow()
 
-    const created = await prisma.notification.create({
-      data: { userId: patient.id, type: "SYSTEM", title: "Second" },
+    const created = await prisma.orm.public.Notification.create({
+      userId: patient.id,
+      type: "SYSTEM",
+      title: "Second",
     })
 
     const list = await svc.getNotifications(patient.id, {})
     expect(list.total).toBe(2)
 
     await svc.markAsRead(patient.id, created.id)
-    const after = await prisma.notification.findUniqueOrThrow({
-      where: { id: created.id },
-    })
+    const after = await prisma.orm.public.Notification.where({
+      id: created.id,
+    }).firstOrThrow()
     expect(after.isRead).toBe(true)
 
     await expect(svc.markAsRead(patient.id, "missing-id")).rejects.toThrow(
@@ -208,22 +207,18 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
   })
   it("lists chat conversations through the mapped chat_messages table", async () => {
     const startTime = new Date(Date.now() + 30 * 24 * 60 * 60_000)
-    const appointment = await prisma.appointment.create({
-      data: {
-        patientId: patientUserId,
-        doctorId: doctorProfileId,
-        scheduleId,
-        startTime,
-        endTime: new Date(startTime.getTime() + 60 * 60_000),
-      },
+    const appointment = await prisma.orm.public.Appointment.create({
+      patientId: patientUserId,
+      doctorId: doctorProfileId,
+      scheduleId,
+      startTime,
+      endTime: new Date(startTime.getTime() + 60 * 60_000),
     })
-    await prisma.chatMessage.create({
-      data: {
-        senderId: patientUserId,
-        receiverId: doctorUserId,
-        appointmentId: appointment.id,
-        content: "Real database chat message",
-      },
+    await prisma.orm.public.ChatMessage.create({
+      senderId: patientUserId,
+      receiverId: doctorUserId,
+      appointmentId: appointment.id,
+      content: "Real database chat message",
     })
 
     const { ChatService } = await import("../src/chat/chat.service")
@@ -285,6 +280,18 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
             confirm: (input: {
               reference: string
             }) => Promise<{ status: string; appointmentId: string }>
+          }
+          consent: {
+            revokeForAppointment: (input: {
+              appointmentId: string
+            }) => Promise<{ status: string }>
+            export: (input: { format: "json" | "csv" }) => Promise<{
+              filename: string
+              mimeType: string
+              content: string
+              recordCount: number
+              generatedAt: string
+            }>
           }
         }
       }
@@ -378,9 +385,9 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       expect(checkout.amount).toBe(5000)
       expect(checkout.status).toBe("PENDING")
 
-      const row = await prisma.payment.findUniqueOrThrow({
-        where: { reference: checkout.reference },
-      })
+      const row = await prisma.orm.public.Payment.where({
+        reference: checkout.reference,
+      }).firstOrThrow()
       expect(row).toMatchObject({
         appointmentId: appt.id,
         patientId: patientUserId,
@@ -388,7 +395,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         status: "PENDING",
         provider: "mock",
       })
-      // Prisma returns the DECIMAL column as a Decimal instance.
+      // Prisma returns the DECIMAL column as a BigNumber instance.
       expect(Number(row.amount)).toBe(5000)
 
       // The local test flow settles the payment.
@@ -398,9 +405,9 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       expect(settled.status).toBe("PAID")
 
       await expect(
-        prisma.payment.findUniqueOrThrow({
-          where: { reference: checkout.reference },
-        }),
+        prisma.orm.public.Payment.where({
+          reference: checkout.reference,
+        }).firstOrThrow(),
       ).resolves.toMatchObject({ status: "PAID" })
     })
 
@@ -439,9 +446,9 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       await caller.appointments.cancel({ id: appt.id })
 
       await expect(
-        prisma.payment.findUniqueOrThrow({
-          where: { reference: checkout.reference },
-        }),
+        prisma.orm.public.Payment.where({
+          reference: checkout.reference,
+        }).firstOrThrow(),
       ).resolves.toMatchObject({ status: "CANCELLED" })
     })
 
@@ -463,16 +470,17 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
 
       // The appointment is cancelled …
       await expect(
-        prisma.appointment.findUniqueOrThrow({ where: { id: appt.id } }),
+        prisma.orm.public.Appointment.where({ id: appt.id }).firstOrThrow(),
       ).resolves.toMatchObject({ status: "CANCELLED" })
 
       // … and the revocation is recorded next to the original grant. Both
       // appointment-scoped consents (data sharing and remote consultation)
       // are revoked with the appointment.
-      const logs = await prisma.consentLog.findMany({
-        where: { appointmentId: appt.id },
-        orderBy: { createdAt: "asc" },
+      const logs = await prisma.orm.public.ConsentLog.where({
+        appointmentId: appt.id,
       })
+        .orderBy((log) => log.createdAt.asc())
+        .all()
       expect(logs).toHaveLength(4)
       expect(logs[0]).toMatchObject({
         granted: true,
@@ -572,15 +580,15 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       })
 
       expect(appt.status).toBe("BOOKED")
-      const row = await prisma.appointment.findUniqueOrThrow({
-        where: { id: appt.id },
-      })
+      const row = await prisma.orm.public.Appointment.where({
+        id: appt.id,
+      }).firstOrThrow()
       expect(row.patientId).toBe(patientUserId)
       expect(row.doctorId).toBe(doctorProfileId)
 
-      const consent = await prisma.consentLog.findFirstOrThrow({
-        where: { appointmentId: appt.id },
-      })
+      const consent = await prisma.orm.public.ConsentLog.where({
+        appointmentId: appt.id,
+      }).firstOrThrow()
       expect(consent).toMatchObject({
         userId: patientUserId,
         consentType: "consultation_data_sharing",
@@ -606,14 +614,12 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       })
 
       await expect(
-        prisma.appointment.count({
-          where: {
-            patientId: patientUserId,
-            doctorId: doctorProfileId,
-            startTime: new Date(times.startTime),
-          },
-        }),
-      ).resolves.toBe(0)
+        prisma.orm.public.Appointment.where({
+          patientId: patientUserId,
+          doctorId: doctorProfileId,
+          startTime: new Date(times.startTime),
+        }).aggregate((a) => ({ count: a.count() })),
+      ).resolves.toEqual({ count: 0 })
     })
 
     it("rejects double-booking of the same slot (CONFLICT)", async () => {
@@ -641,31 +647,27 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       const start = new Date(times.startTime)
       const end = new Date(times.endTime)
 
-      await prisma.appointment.create({
-        data: {
-          patientId: patientUserId,
-          doctorId: doctorProfileId,
-          scheduleId,
-          startTime: start,
-          endTime: end,
-          status: "BOOKED",
-        },
+      await prisma.orm.public.Appointment.create({
+        patientId: patientUserId,
+        doctorId: doctorProfileId,
+        scheduleId,
+        startTime: start,
+        endTime: end,
+        status: "BOOKED",
       })
 
       await expect(
-        prisma.appointment.create({
-          data: {
-            patientId: patientUserId,
-            doctorId: doctorProfileId,
-            scheduleId,
-            startTime: new Date(start.getTime() + 30 * 60_000),
-            endTime: new Date(end.getTime() + 30 * 60_000),
-            status: "CONFIRMED",
-          },
+        prisma.orm.public.Appointment.create({
+          patientId: patientUserId,
+          doctorId: doctorProfileId,
+          scheduleId,
+          startTime: new Date(start.getTime() + 30 * 60_000),
+          endTime: new Date(end.getTime() + 30 * 60_000),
+          status: "CONFIRMED",
         }),
       ).rejects.toMatchObject({
-        // Prisma's Rust engine used P2004; driver adapters use P2039.
-        code: expect.stringMatching(/^(P2004|P2039)$/),
+        // Postgres exclusion_violation raised by the EXCLUDE constraint.
+        sqlState: "23P01",
       })
     })
 
@@ -716,9 +718,9 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
 
       const cancelled = await caller.appointments.cancel({ id: appt.id })
       expect(cancelled.status).toBe("CANCELLED")
-      const row = await prisma.appointment.findUniqueOrThrow({
-        where: { id: appt.id },
-      })
+      const row = await prisma.orm.public.Appointment.where({
+        id: appt.id,
+      }).firstOrThrow()
       expect(row.status).toBe("CANCELLED")
     })
 
@@ -730,10 +732,11 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         ...slot(10),
         ...consultationConsent,
       })
-      const consentBefore = await prisma.consentLog.findMany({
-        where: { appointmentId: appt.id },
-        orderBy: { createdAt: "asc" },
+      const consentBefore = await prisma.orm.public.ConsentLog.where({
+        appointmentId: appt.id,
       })
+        .orderBy((log) => log.createdAt.asc())
+        .all()
       expect(consentBefore).toHaveLength(2)
 
       await caller.appointments.reschedule({
@@ -741,23 +744,26 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         ...slot(11),
       })
 
-      const consentAfter = await prisma.consentLog.findMany({
-        where: { appointmentId: appt.id },
-        orderBy: { createdAt: "asc" },
+      const consentAfter = await prisma.orm.public.ConsentLog.where({
+        appointmentId: appt.id,
       })
+        .orderBy((log) => log.createdAt.asc())
+        .all()
       // Rescheduling changes neither consent, and adds none.
       expect(consentAfter.map((log) => log.id)).toEqual(
         consentBefore.map((log) => log.id),
       )
-      expect(consentAfter[0].policyVersion).toBe(
+      expect(consentAfter[0]?.policyVersion).toBe(
         CONSULTATION_DATA_SHARING_NOTICE_VERSION,
       )
-      expect(consentAfter[1].policyVersion).toBe(
+      expect(consentAfter[1]?.policyVersion).toBe(
         REMOTE_CONSULTATION_NOTICE_VERSION,
       )
       await expect(
-        prisma.consentLog.count({ where: { appointmentId: appt.id } }),
-      ).resolves.toBe(2)
+        prisma.orm.public.ConsentLog.where({
+          appointmentId: appt.id,
+        }).aggregate((a) => ({ count: a.count() })),
+      ).resolves.toEqual({ count: 2 })
     })
 
     it("blocks patient cancellation inside the 24h window", async () => {
@@ -790,9 +796,9 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       })
 
       expect(appt.status).toBe("BOOKED")
-      const row = await prisma.appointment.findUniqueOrThrow({
-        where: { id: appt.id },
-      })
+      const row = await prisma.orm.public.Appointment.where({
+        id: appt.id,
+      }).firstOrThrow()
       expect(row.status).toBe("BOOKED")
     })
 
@@ -843,14 +849,15 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         status: "CONFIRMED",
       })
 
-      const row = await prisma.appointment.findUniqueOrThrow({
-        where: { id: appt.id },
-      })
+      const row = await prisma.orm.public.Appointment.where({
+        id: appt.id,
+      }).firstOrThrow()
       expect(row.status).toBe("CONFIRMED")
 
-      const notifications = await prisma.notification.findMany({
-        where: { userId: patientUserId, type: "APPOINTMENT_CONFIRMATION" },
-      })
+      const notifications = await prisma.orm.public.Notification.where({
+        userId: patientUserId,
+        type: "APPOINTMENT_CONFIRMATION",
+      }).all()
       expect(notifications.length).toBeGreaterThanOrEqual(2) // booking + confirm
     })
   })
@@ -860,131 +867,104 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
     const startTime = new Date(Date.now() + 40 * 24 * 60 * 60_000)
     const endTime = new Date(startTime.getTime() + 60 * 60_000)
 
-    await prisma.patientProfile.update({
-      where: { userId: patientUserId },
-      data: {
-        dob: new Date("1990-05-20T00:00:00.000Z"),
-        phone: "+639171234567",
-        address: "1 Patient Street, Manila",
-        philhealthNumber: "12-34567890-X",
-        medicalHistory: { conditions: ["asthma"] },
-      },
+    await prisma.orm.public.PatientProfile.where({
+      userId: patientUserId,
+    }).updateFirst({
+      dob: new Date("1990-05-20T00:00:00.000Z"),
+      phone: "+639171234567",
+      address: "1 Patient Street, Manila",
+      philhealthNumber: "12-34567890-X",
+      medicalHistory: { conditions: ["asthma"] },
     })
-    await prisma.session.create({
-      data: {
-        userId: patientUserId,
-        token: "deletion-session-token",
-        expiresAt: new Date(Date.now() + 60 * 60_000),
-      },
+    await prisma.orm.public.Session.create({
+      userId: patientUserId,
+      token: "deletion-session-token",
+      expiresAt: new Date(Date.now() + 60 * 60_000),
     })
-    await prisma.account.create({
-      data: {
-        userId: patientUserId,
-        accountId: "deletion-account",
-        providerId: "credential",
-        password: "hashed-password",
-      },
+    await prisma.orm.public.Account.create({
+      userId: patientUserId,
+      accountId: "deletion-account",
+      providerId: "credential",
+      password: "hashed-password",
     })
-    await prisma.twoFactor.create({
-      data: {
-        id: "deletion-2fa",
-        userId: patientUserId,
-        secret: "encrypted-secret",
-        backupCodes: "encrypted-backup-codes",
-        verified: true,
-      },
+    await prisma.orm.public.twoFactor.create({
+      id: "deletion-2fa",
+      userId: patientUserId,
+      secret: "encrypted-secret",
+      backupCodes: "encrypted-backup-codes",
+      verified: true,
     })
-    await prisma.notificationPreference.create({
-      data: { userId: patientUserId },
+    await prisma.orm.public.NotificationPreference.create({
+      userId: patientUserId,
     })
-    await prisma.pushSubscription.create({
-      data: {
-        userId: patientUserId,
-        endpoint: "https://push.example.test/deletion-endpoint",
-        p256dh: "public-key",
-        auth: "auth-secret",
-      },
+    await prisma.orm.public.PushSubscription.create({
+      userId: patientUserId,
+      endpoint: "https://push.example.test/deletion-endpoint",
+      p256dh: "public-key",
+      auth: "auth-secret",
     })
-    await prisma.securityAlert.create({
-      data: {
-        userId: patientUserId,
-        title: "Prior sign-in",
-        message: "A prior sign-in was recorded",
-        ipAddress: "203.0.113.10",
-      },
+    await prisma.orm.public.SecurityAlert.create({
+      userId: patientUserId,
+      title: "Prior sign-in",
+      message: "A prior sign-in was recorded",
+      ipAddress: "203.0.113.10",
     })
-    await prisma.verification.create({
-      data: {
-        identifier: originalEmail,
-        value: "verification-code",
-        expiresAt: new Date(Date.now() + 60 * 60_000),
-      },
+    await prisma.orm.public.Verification.create({
+      identifier: originalEmail,
+      value: "verification-code",
+      expiresAt: new Date(Date.now() + 60 * 60_000),
     })
-    await prisma.consentLog.create({
-      data: {
-        userId: patientUserId,
-        consentType: "data_sharing",
-        granted: true,
-        ipAddress: "203.0.113.11",
-      },
+    await prisma.orm.public.ConsentLog.create({
+      userId: patientUserId,
+      consentType: "data_sharing",
+      granted: true,
+      ipAddress: "203.0.113.11",
     })
 
-    const appointment = await prisma.appointment.create({
-      data: {
-        patientId: patientUserId,
-        doctorId: doctorProfileId,
-        scheduleId,
-        startTime,
-        endTime,
-        status: "COMPLETED",
-        reason: "Retained clinical reason",
-        symptoms: "Retained clinical symptoms",
-      },
+    const appointment = await prisma.orm.public.Appointment.create({
+      patientId: patientUserId,
+      doctorId: doctorProfileId,
+      scheduleId,
+      startTime,
+      endTime,
+      status: "COMPLETED",
+      reason: "Retained clinical reason",
+      symptoms: "Retained clinical symptoms",
     })
-    const consultation = await prisma.consultation.create({
-      data: {
-        appointmentId: appointment.id,
-        doctorNotes: "Retained doctor notes",
-        diagnosis: "Retained diagnosis",
-      },
+    const consultation = await prisma.orm.public.Consultation.create({
+      appointmentId: appointment.id,
+      doctorNotes: "Retained doctor notes",
+      diagnosis: "Retained diagnosis",
     })
-    await prisma.chatMessage.create({
-      data: {
-        senderId: patientUserId,
-        receiverId: doctorUserId,
-        appointmentId: appointment.id,
-        content: "Message containing private identifiers",
-      },
+    await prisma.orm.public.ChatMessage.create({
+      senderId: patientUserId,
+      receiverId: doctorUserId,
+      appointmentId: appointment.id,
+      content: "Message containing private identifiers",
     })
-    await prisma.medicalDocument.create({
-      data: {
-        appointmentId: appointment.id,
-        patientId: patientUserId,
-        uploadedById: doctorUserId,
-        fileName: "patient-result-private.pdf",
-        mimeType: "application/pdf",
-        sizeBytes: 100,
-        storageKey: "e2e/deletion-document.pdf",
-      },
+    await prisma.orm.public.MedicalDocument.create({
+      appointmentId: appointment.id,
+      patientId: patientUserId,
+      uploadedById: doctorUserId,
+      fileName: "patient-result-private.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 100,
+      storageKey: "e2e/deletion-document.pdf",
     })
-    await prisma.review.create({
-      data: {
-        patientId: patientUserId,
-        doctorId: doctorProfileId,
-        appointmentId: appointment.id,
-        rating: 5,
-        comment: "Private review comment",
-      },
+    await prisma.orm.public.Review.create({
+      patientId: patientUserId,
+      doctorId: doctorProfileId,
+      appointmentId: appointment.id,
+      rating: 5,
+      comment: "Private review comment",
     })
-    await prisma.auditLog.create({
-      data: {
-        action: "Viewed own medical records",
-        actorId: patientUserId,
-        actorEmail: originalEmail,
-        targetId: patientUserId,
-        targetEmail: originalEmail,
-        reason: "Original private reason",
-      },
+    await prisma.orm.public.AuditLog.create({
+      action: "Viewed own medical records",
+      actorId: patientUserId,
+      actorEmail: originalEmail,
+      targetId: patientUserId,
+      targetEmail: originalEmail,
+      reason: "Original private reason",
     })
 
     mockGetSession.mockResolvedValueOnce({
@@ -998,9 +978,9 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       .expect(200)
 
     const anonymizedEmail = `deleted-${patientUserId}@invalid.telehealth`
-    const user = await prisma.user.findUniqueOrThrow({
-      where: { id: patientUserId },
-    })
+    const user = await prisma.orm.public.User.where({
+      id: patientUserId,
+    }).firstOrThrow()
     expect(user).toMatchObject({
       email: anonymizedEmail,
       name: null,
@@ -1015,9 +995,9 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       twoFactorBackupCodes: null,
     })
 
-    const profile = await prisma.patientProfile.findUniqueOrThrow({
-      where: { userId: patientUserId },
-    })
+    const profile = await prisma.orm.public.PatientProfile.where({
+      userId: patientUserId,
+    }).firstOrThrow()
     expect(profile).toMatchObject({
       phone: null,
       address: null,
@@ -1027,58 +1007,82 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
     })
 
     await expect(
-      prisma.session.count({ where: { userId: patientUserId } }),
-    ).resolves.toBe(0)
+      prisma.orm.public.Session.where({
+        userId: patientUserId,
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 0 })
     await expect(
-      prisma.account.count({ where: { userId: patientUserId } }),
-    ).resolves.toBe(0)
+      prisma.orm.public.Account.where({
+        userId: patientUserId,
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 0 })
     await expect(
-      prisma.twoFactor.count({ where: { userId: patientUserId } }),
-    ).resolves.toBe(0)
+      prisma.orm.public.twoFactor
+        .where({
+          userId: patientUserId,
+        })
+        .aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 0 })
     await expect(
-      prisma.notificationPreference.count({ where: { userId: patientUserId } }),
-    ).resolves.toBe(0)
+      prisma.orm.public.NotificationPreference.where({
+        userId: patientUserId,
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 0 })
     await expect(
-      prisma.pushSubscription.count({ where: { userId: patientUserId } }),
-    ).resolves.toBe(0)
+      prisma.orm.public.PushSubscription.where({
+        userId: patientUserId,
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 0 })
     await expect(
-      prisma.notification.count({ where: { userId: patientUserId } }),
-    ).resolves.toBe(0)
+      prisma.orm.public.Notification.where({
+        userId: patientUserId,
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 0 })
     await expect(
-      prisma.securityAlert.count({ where: { userId: patientUserId } }),
-    ).resolves.toBe(0)
+      prisma.orm.public.SecurityAlert.where({
+        userId: patientUserId,
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 0 })
     await expect(
-      prisma.verification.count({ where: { identifier: originalEmail } }),
-    ).resolves.toBe(0)
+      prisma.orm.public.Verification.where({
+        identifier: originalEmail,
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 0 })
 
-    const consent = await prisma.consentLog.findFirstOrThrow({
-      where: { userId: patientUserId },
-    })
+    const consent = await prisma.orm.public.ConsentLog.where({
+      userId: patientUserId,
+    }).firstOrThrow()
     expect(consent.ipAddress).toBeNull()
 
-    const chat = await prisma.chatMessage.findFirstOrThrow({
-      where: { appointmentId: appointment.id },
-    })
+    const chat = await prisma.orm.public.ChatMessage.where({
+      appointmentId: appointment.id,
+    }).firstOrThrow()
     expect(chat.content).toBe("[Message removed with deleted account]")
 
-    const document = await prisma.medicalDocument.findFirstOrThrow({
-      where: { appointmentId: appointment.id },
-    })
+    const document = await prisma.orm.public.MedicalDocument.where({
+      appointmentId: appointment.id,
+    }).firstOrThrow()
     expect(document.fileName).toBe("redacted-document")
 
     await expect(
-      prisma.review.count({ where: { patientId: patientUserId } }),
-    ).resolves.toBe(0)
+      prisma.orm.public.Review.where({
+        patientId: patientUserId,
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 0 })
     await expect(
-      prisma.consultation.count({ where: { id: consultation.id } }),
-    ).resolves.toBe(1)
+      prisma.orm.public.Consultation.where({
+        id: consultation.id,
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 1 })
     await expect(
-      prisma.appointment.count({ where: { id: appointment.id } }),
-    ).resolves.toBe(1)
+      prisma.orm.public.Appointment.where({
+        id: appointment.id,
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 1 })
 
-    const actorAuditLogs = await prisma.auditLog.findMany({
-      where: { actorId: patientUserId },
-    })
+    const actorAuditLogs = await prisma.orm.public.AuditLog.where({
+      actorId: patientUserId,
+    }).all()
     expect(actorAuditLogs.length).toBeGreaterThan(0)
     expect(
       actorAuditLogs.every((log) => log.actorEmail === anonymizedEmail),
@@ -1087,9 +1091,10 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       actorAuditLogs.every((log) => log.targetEmail !== originalEmail),
     ).toBe(true)
     await expect(
-      prisma.auditLog.count({
-        where: { actorId: patientUserId, action: "Anonymized own account" },
-      }),
-    ).resolves.toBe(1)
+      prisma.orm.public.AuditLog.where({
+        actorId: patientUserId,
+        action: "Anonymized own account",
+      }).aggregate((a) => ({ count: a.count() })),
+    ).resolves.toEqual({ count: 1 })
   })
 })

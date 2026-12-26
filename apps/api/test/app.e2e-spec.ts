@@ -19,7 +19,14 @@ describe("AppController (e2e)", () => {
         {
           provide: PrismaService,
           useValue: {
-            $queryRaw: jest.fn().mockResolvedValue([{ "?column?": 1 }]),
+            raw: {
+              sql: jest.fn(() => ({
+                returnsRow: () => ({
+                  build: () => ({ ok: true }),
+                }),
+              })),
+            },
+            query: jest.fn().mockResolvedValue([{ ok: 1 }]),
           },
         },
       ],

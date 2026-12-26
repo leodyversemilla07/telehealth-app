@@ -4,21 +4,15 @@ import {
   NotFoundException,
 } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { StorageService } from "../storage/storage.service"
 import { DocumentsService } from "./documents.service"
-
-type MockPrisma = {
-  appointment: {
-    findUnique: jest.Mock
-  }
-  medicalDocument: {
-    create: jest.Mock
-    findMany: jest.Mock
-    findUnique: jest.Mock
-  }
-}
 
 type MockStorage = {
   validateMimeType: jest.Mock
@@ -30,14 +24,7 @@ type MockStorage = {
 }
 
 function buildMocks() {
-  const prisma: MockPrisma = {
-    appointment: { findUnique: jest.fn() },
-    medicalDocument: {
-      create: jest.fn(),
-      findMany: jest.fn(),
-      findUnique: jest.fn(),
-    },
-  }
+  const prisma: Prisma8Mock = createPrisma8Mock()
   const storage: MockStorage = {
     validateMimeType: jest.fn(() => true),
     validateSize: jest.fn(() => true),
@@ -51,7 +38,7 @@ function buildMocks() {
 
 describe("DocumentsService", () => {
   let service: DocumentsService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
   let storage: MockStorage
 
   beforeEach(async () => {
@@ -89,7 +76,7 @@ describe("DocumentsService", () => {
     }) as Express.Multer.File
 
   it("upload should reject non-participants", async () => {
-    prisma.appointment.findUnique.mockResolvedValue({
+    prisma.orm.public.Appointment.first.mockResolvedValue({
       id: "apt-1",
       patientId: "patient-1",
       doctor: { userId: "doctor-1" },
@@ -106,7 +93,7 @@ describe("DocumentsService", () => {
   })
 
   it("upload should reject an unknown appointment", async () => {
-    prisma.appointment.findUnique.mockResolvedValue(null)
+    prisma.orm.public.Appointment.first.mockResolvedValue(null)
 
     await expect(
       service.upload("patient-1", "PATIENT", { appointmentId: "nope" }, file()),
@@ -114,7 +101,7 @@ describe("DocumentsService", () => {
   })
 
   it("upload should reject invalid mime types", async () => {
-    prisma.appointment.findUnique.mockResolvedValue({
+    prisma.orm.public.Appointment.first.mockResolvedValue({
       id: "apt-1",
       patientId: "patient-1",
       doctor: { userId: "doctor-1" },
@@ -132,7 +119,7 @@ describe("DocumentsService", () => {
   })
 
   it("upload should reject oversize files", async () => {
-    prisma.appointment.findUnique.mockResolvedValue({
+    prisma.orm.public.Appointment.first.mockResolvedValue({
       id: "apt-1",
       patientId: "patient-1",
       doctor: { userId: "doctor-1" },
@@ -150,7 +137,7 @@ describe("DocumentsService", () => {
   })
 
   it("upload should store under the medical key family and expose metadata", async () => {
-    prisma.appointment.findUnique.mockResolvedValue({
+    prisma.orm.public.Appointment.first.mockResolvedValue({
       id: "apt-1",
       patientId: "patient-1",
       doctor: { userId: "doctor-1" },
@@ -158,7 +145,7 @@ describe("DocumentsService", () => {
     storage.uploadFile.mockResolvedValue(
       "https://api.tele-health.app/uploads/medical-patient-1-1234.pdf",
     )
-    prisma.medicalDocument.create.mockResolvedValue({
+    prisma.orm.public.MedicalDocument.create.mockResolvedValue({
       id: "doc-1",
       appointmentId: "apt-1",
       type: "LAB_RESULT",
@@ -189,12 +176,12 @@ describe("DocumentsService", () => {
   })
 
   it("listForAppointment should enforce access for a doctor", async () => {
-    prisma.appointment.findUnique.mockResolvedValue({
+    prisma.orm.public.Appointment.first.mockResolvedValue({
       id: "apt-1",
       patientId: "patient-1",
       doctor: { userId: "doctor-1" },
     })
-    prisma.medicalDocument.findMany.mockResolvedValue([
+    prisma.orm.public.MedicalDocument.all.mockResolvedValue([
       {
         id: "doc-1",
         appointmentId: "apt-1",
@@ -213,9 +200,9 @@ describe("DocumentsService", () => {
       "apt-1",
     )
     expect(result).toHaveLength(1)
-    expect(prisma.medicalDocument.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { appointmentId: "apt-1" } }),
-    )
+    expect(queryWhere(prisma.orm.public.MedicalDocument.all)).toEqual({
+      appointmentId: "apt-1",
+    })
   })
 
   it("listForUser should reject doctors", async () => {
@@ -225,14 +212,14 @@ describe("DocumentsService", () => {
   })
 
   it("getFile should reject unauthorized users and stream stored bytes", async () => {
-    prisma.medicalDocument.findUnique.mockResolvedValue({
+    prisma.orm.public.MedicalDocument.first.mockResolvedValue({
       id: "doc-1",
       appointmentId: "apt-1",
       storageKey: "medical-patient-1-1234.pdf",
       fileName: "lab-result.pdf",
       sizeBytes: 1024,
     })
-    prisma.appointment.findUnique.mockResolvedValue({
+    prisma.orm.public.Appointment.first.mockResolvedValue({
       id: "apt-1",
       patientId: "patient-1",
       doctor: { userId: "doctor-1" },

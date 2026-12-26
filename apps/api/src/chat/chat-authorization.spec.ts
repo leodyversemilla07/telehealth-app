@@ -1,41 +1,16 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import { createPrisma8Mock, type Prisma8Mock } from "@test/mocks/prisma8"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { ChatService } from "./chat.service"
 
-type MockPrisma = {
-  user: { findUnique: jest.Mock }
-  appointment: { findFirst: jest.Mock }
-  chatMessage: {
-    create: jest.Mock
-    findMany: jest.Mock
-    findFirst: jest.Mock
-    count: jest.Mock
-    updateMany: jest.Mock
-  }
-}
-
-function buildPrismaMock(): MockPrisma {
-  return {
-    user: { findUnique: jest.fn() },
-    appointment: { findFirst: jest.fn() },
-    chatMessage: {
-      create: jest.fn(),
-      findMany: jest.fn(),
-      findFirst: jest.fn(),
-      count: jest.fn(),
-      updateMany: jest.fn(),
-    },
-  }
-}
-
 describe("Chat authorization security", () => {
   let service: ChatService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
 
   beforeEach(async () => {
-    const prismaMock = buildPrismaMock()
+    const prismaMock = createPrisma8Mock()
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -52,13 +27,13 @@ describe("Chat authorization security", () => {
     }).compile()
 
     service = module.get<ChatService>(ChatService)
-    prisma = module.get<PrismaService>(PrismaService) as unknown as MockPrisma
+    prisma = module.get<PrismaService>(PrismaService) as unknown as Prisma8Mock
   })
 
   describe("sendMessage without appointment relationship", () => {
     it("should throw ForbiddenException when no appointment links the two users", async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: "receiver-id" })
-      prisma.appointment.findFirst.mockResolvedValue(null)
+      prisma.orm.public.User.first.mockResolvedValue({ id: "receiver-id" })
+      prisma.orm.public.Appointment.first.mockResolvedValue(null)
 
       await expect(
         service.sendMessage("sender-id", "receiver-id", "Hello"),
@@ -66,7 +41,7 @@ describe("Chat authorization security", () => {
     })
 
     it("should throw ForbiddenException when receiver does not exist", async () => {
-      prisma.user.findUnique.mockResolvedValue(null)
+      prisma.orm.public.User.first.mockResolvedValue(null)
 
       await expect(
         service.sendMessage("sender-id", "missing", "Hello"),
@@ -74,9 +49,9 @@ describe("Chat authorization security", () => {
     })
 
     it("should allow messages when an active appointment exists", async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: "receiver-id" })
-      prisma.appointment.findFirst.mockResolvedValue({ id: "appt-1" })
-      prisma.chatMessage.create.mockResolvedValue({
+      prisma.orm.public.User.first.mockResolvedValue({ id: "receiver-id" })
+      prisma.orm.public.Appointment.first.mockResolvedValue({ id: "appt-1" })
+      prisma.orm.public.ChatMessage.create.mockResolvedValue({
         id: "msg-1",
         senderId: "sender-id",
         receiverId: "receiver-id",
@@ -96,7 +71,7 @@ describe("Chat authorization security", () => {
 
   describe("getConversation without appointment relationship", () => {
     it("should throw ForbiddenException when no appointment links the users", async () => {
-      prisma.appointment.findFirst.mockResolvedValue(null)
+      prisma.orm.public.Appointment.first.mockResolvedValue(null)
 
       await expect(service.getConversation("user-a", "user-b")).rejects.toThrow(
         ForbiddenException,
@@ -104,8 +79,8 @@ describe("Chat authorization security", () => {
     })
 
     it("should return messages when an appointment exists", async () => {
-      prisma.appointment.findFirst.mockResolvedValue({ id: "appt-1" })
-      prisma.chatMessage.findMany.mockResolvedValue([
+      prisma.orm.public.Appointment.first.mockResolvedValue({ id: "appt-1" })
+      prisma.orm.public.ChatMessage.all.mockResolvedValue([
         { id: "m1", content: "Hi", senderId: "u1", receiverId: "u2" },
       ])
 
@@ -117,7 +92,7 @@ describe("Chat authorization security", () => {
 
   describe("markAsRead without appointment relationship", () => {
     it("should throw ForbiddenException when no appointment links the users", async () => {
-      prisma.appointment.findFirst.mockResolvedValue(null)
+      prisma.orm.public.Appointment.first.mockResolvedValue(null)
 
       await expect(service.markAsRead("user-a", "user-b")).rejects.toThrow(
         ForbiddenException,

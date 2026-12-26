@@ -8,7 +8,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common"
 import { Cron, CronExpression } from "@nestjs/schedule"
-import { and, or, SqlQueryError, type AppointmentStatus } from "@telehealth/db"
+import { type AppointmentStatus, and, SqlQueryError } from "@telehealth/db"
 import {
   CONSULTATION_DATA_SHARING_CONSENT_TYPE,
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
@@ -146,11 +146,7 @@ export class AppointmentsService {
       return await operation()
     } catch (error) {
       if (SqlQueryError.is(error)) {
-        const detail = [
-          error.message,
-          error.detail,
-          error.constraint,
-        ]
+        const detail = [error.message, error.detail, error.constraint]
           .filter(Boolean)
           .join(" ")
         const isSlotConstraint =
@@ -315,11 +311,11 @@ export class AppointmentsService {
     const doctor = await this.prisma.orm.public.DoctorProfile.where({
       id: dto.doctorId,
     })
-      .include("user", (user) =>
-        user.select("role", "banned", "banExpires"),
-      )
+      .include("user", (user) => user.select("role", "banned", "banExpires"))
       .first()
     if (!doctor) throw new NotFoundException("Doctor not found")
+    const doctorUser = doctor.user
+    if (!doctorUser) throw new NotFoundException("Doctor not found")
     if (!doctor.isApproved) {
       throw new ForbiddenException("Doctor is not yet approved")
     }
@@ -330,9 +326,9 @@ export class AppointmentsService {
       })
     }
     const activelyBanned =
-      doctor.user.banned &&
-      (!doctor.user.banExpires || doctor.user.banExpires > new Date())
-    if (doctor.user.role !== "DOCTOR" || activelyBanned) {
+      doctorUser.banned &&
+      (!doctorUser.banExpires || doctorUser.banExpires > new Date())
+    if (doctorUser.role !== "DOCTOR" || activelyBanned) {
       throw new ForbiddenException("Doctor is not available for booking")
     }
 
@@ -389,12 +385,7 @@ export class AppointmentsService {
         )
           .include("doctor", (doctor) =>
             doctor
-              .select(
-                "id",
-                "specialty",
-                "pricePerVisit",
-                "clinicAddress",
-              )
+              .select("id", "specialty", "pricePerVisit", "clinicAddress")
               .include("user", (user) =>
                 user.select("id", "name", "email", "image"),
               ),
@@ -474,20 +465,24 @@ export class AppointmentsService {
     // Trigger push notifications
     try {
       const formattedTime = formatPHTFull(appointment.startTime)
-      // Notify the Doctor
-      await this.notifications.createNotification(
-        appointment.doctor.user.id,
-        "APPOINTMENT_CONFIRMATION",
-        "New Appointment Booked",
-        `Patient ${appointment.patient.name ?? "Someone"} has booked a ${appointment.type.toLowerCase()} consultation with you on ${formattedTime}.`,
-      )
-      // Notify the Patient
-      await this.notifications.createNotification(
-        appointment.patientId,
-        "APPOINTMENT_CONFIRMATION",
-        "Appointment Booked Successfully",
-        `Your ${appointment.type.toLowerCase()} consultation with Dr. ${appointment.doctor.user.name ?? "Doctor"} is booked for ${formattedTime}.`,
-      )
+      const appointmentUser = appointment.doctor?.user
+      const appointmentPatient = appointment.patient
+      if (appointmentUser && appointmentPatient) {
+        // Notify the Doctor
+        await this.notifications.createNotification(
+          appointmentUser.id,
+          "APPOINTMENT_CONFIRMATION",
+          "New Appointment Booked",
+          `Patient ${appointmentPatient.name ?? "Someone"} has booked a ${appointment.type.toLowerCase()} consultation with you on ${formattedTime}.`,
+        )
+        // Notify the Patient
+        await this.notifications.createNotification(
+          appointment.patientId,
+          "APPOINTMENT_CONFIRMATION",
+          "Appointment Booked Successfully",
+          `Your ${appointment.type.toLowerCase()} consultation with Dr. ${appointmentUser.name ?? "Doctor"} is booked for ${formattedTime}.`,
+        )
+      }
     } catch (err) {
       this.logger.error("Failed to send booking notifications:", err)
     }
@@ -647,7 +642,7 @@ export class AppointmentsService {
     // Trigger status change notifications
     try {
       const formattedTime = formatPHTFull(updated.startTime)
-      const doctorName = updated.doctor.user.name ?? "Doctor"
+      const doctorName = updated.doctor?.user?.name ?? "Doctor"
       if (status === "CONFIRMED") {
         await this.notifications.createNotification(
           updated.patientId,
@@ -768,19 +763,22 @@ export class AppointmentsService {
       const formattedTime = formatPHTFull(cancelled.startTime)
       if (userId === cancelled.patientId) {
         // Patient cancelled -> Notify doctor
-        await this.notifications.createNotification(
-          cancelled.doctor.user.id,
-          "APPOINTMENT_CANCELLED",
-          "Appointment Cancelled by Patient",
-          `Patient ${cancelled.patient.name ?? "Someone"} has cancelled the appointment scheduled for ${formattedTime}.`,
-        )
+        const doctorUserId = cancelled.doctor?.user?.id
+        if (doctorUserId) {
+          await this.notifications.createNotification(
+            doctorUserId,
+            "APPOINTMENT_CANCELLED",
+            "Appointment Cancelled by Patient",
+            `Patient ${cancelled.patient?.name ?? "Someone"} has cancelled the appointment scheduled for ${formattedTime}.`,
+          )
+        }
       } else {
         // Doctor or admin cancelled -> Notify patient
         await this.notifications.createNotification(
           cancelled.patientId,
           "APPOINTMENT_CANCELLED",
           "Appointment Cancelled",
-          `Your appointment with Dr. ${cancelled.doctor.user.name ?? "Doctor"} scheduled for ${formattedTime} has been cancelled.`,
+          `Your appointment with Dr. ${cancelled.doctor?.user?.name ?? "Doctor"} scheduled for ${formattedTime} has been cancelled.`,
         )
       }
     } catch (err) {
@@ -851,8 +849,7 @@ export class AppointmentsService {
           granted: false,
           appointmentId,
           policyVersion:
-            granted?.policyVersion ??
-            CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+            granted?.policyVersion ?? CONSULTATION_DATA_SHARING_NOTICE_VERSION,
           ipAddress: clientIp ?? null,
         })
 
@@ -922,12 +919,15 @@ export class AppointmentsService {
     }
 
     try {
-      await this.notifications.createNotification(
-        revoked.doctor.user.id,
-        "APPOINTMENT_CANCELLED",
-        "Appointment Cancelled by Patient",
-        `Patient ${revoked.patient.name ?? "Someone"} withdrew their data-sharing consent, so the appointment scheduled for ${formatPHTFull(revoked.startTime)} was cancelled.`,
-      )
+      const revokedDoctorUserId = revoked.doctor?.user?.id
+      if (revokedDoctorUserId) {
+        await this.notifications.createNotification(
+          revokedDoctorUserId,
+          "APPOINTMENT_CANCELLED",
+          "Appointment Cancelled by Patient",
+          `Patient ${revoked.patient?.name ?? "Someone"} withdrew their data-sharing consent, so the appointment scheduled for ${formatPHTFull(revoked.startTime)} was cancelled.`,
+        )
+      }
     } catch (err) {
       this.logger.error("Failed to send consent revocation notification:", err)
     }
@@ -1054,12 +1054,15 @@ export class AppointmentsService {
     // Trigger reschedule notification to the doctor
     try {
       const formattedTime = formatPHTFull(rescheduled.startTime)
-      await this.notifications.createNotification(
-        rescheduled.doctor.user.id,
-        "SCHEDULE_UPDATED",
-        "Appointment Rescheduled",
-        `Patient ${rescheduled.patient.name ?? "Someone"} has rescheduled their appointment. New slot: ${formattedTime}.`,
-      )
+      const rescheduledDoctorUserId = rescheduled.doctor?.user?.id
+      if (rescheduledDoctorUserId) {
+        await this.notifications.createNotification(
+          rescheduledDoctorUserId,
+          "SCHEDULE_UPDATED",
+          "Appointment Rescheduled",
+          `Patient ${rescheduled.patient?.name ?? "Someone"} has rescheduled their appointment. New slot: ${formattedTime}.`,
+        )
+      }
     } catch (err) {
       this.logger.error("Failed to send reschedule notification:", err)
     }
@@ -1113,9 +1116,12 @@ export class AppointmentsService {
       let sent = 0
       for (const appt of upcoming) {
         try {
+          const doctorUser = appt.doctor?.user
+          const patient = appt.patient
+          if (!doctorUser || !patient) continue
           const formattedTime = formatPHTFull(appt.startTime)
-          const doctorName = appt.doctor.user.name ?? "Doctor"
-          const patientName = appt.patient.name ?? "Patient"
+          const doctorName = doctorUser.name ?? "Doctor"
+          const patientName = patient.name ?? "Patient"
 
           // Each recipient is notified independently — a failure on one side
           // must not block the other or prevent marking the reminder as sent.
@@ -1137,14 +1143,14 @@ export class AppointmentsService {
 
           try {
             await this.notifications.createNotification(
-              appt.doctor.user.id,
+              doctorUser.id,
               "APPOINTMENT_REMINDER",
               "Upcoming Appointment Reminder",
               `You have a consultation with ${patientName} scheduled for ${formattedTime}.`,
             )
           } catch (err) {
             this.logger.error(
-              `Failed to notify doctor ${appt.doctor.user.id} (${appt.id}):`,
+              `Failed to notify doctor ${doctorUser.id} (${appt.id}):`,
               err,
             )
           }
@@ -1156,13 +1162,13 @@ export class AppointmentsService {
           }).updateFirst({ reminderSentAt: now })
 
           // Email reminders (best-effort)
-          const patientEmail = appt.patient.email
-          const doctorEmail = appt.doctor.user.email
+          const patientEmail = patient.email
+          const doctorEmail = doctorUser.email
           if (patientEmail) {
             this.email
               .sendAppointmentReminder(
                 patientEmail,
-                appt.patient.name ?? "Patient",
+                patient.name ?? "Patient",
                 `Dr. ${doctorName}`,
                 formattedTime,
               )

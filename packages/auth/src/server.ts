@@ -1,7 +1,7 @@
 import type { Db } from "@telehealth/db"
 import "@telehealth/env/load"
-import { CURRENT_PRIVACY_POLICY_VERSION } from "@workspace/shared"
 import { prismaAdapter } from "@prisma/orm-better-auth"
+import { CURRENT_PRIVACY_POLICY_VERSION } from "@workspace/shared"
 import { type Auth, betterAuth } from "better-auth"
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { twoFactor } from "better-auth/plugins/two-factor"
@@ -436,7 +436,9 @@ Telehealth App`,
 
             if (isSuccess && user) {
               // Reset failed attempts on successful login
-              await deps.prisma.orm.public.User.where({ id: user.id }).updateFirst({
+              await deps.prisma.orm.public.User.where({
+                id: user.id,
+              }).updateFirst({
                 failedLoginAttempts: 0,
                 lockoutUntil: null,
               })
@@ -456,9 +458,9 @@ Telehealth App`,
                       lockoutUntil: getLockoutDuration(),
                     }
                   : { failedLoginAttempts: newCount }
-              await deps.prisma.orm.public.User.where({ id: user.id }).updateFirst(
-                updateData,
-              )
+              await deps.prisma.orm.public.User.where({
+                id: user.id,
+              }).updateFirst(updateData)
               await deps.prisma.orm.public.AuditLog.create({
                 action: "User Login Failed",
                 actorId: user.id,

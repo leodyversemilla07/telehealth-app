@@ -269,7 +269,8 @@ From the repository root:
 ```bash
 pnpm install
 cp .env.example .env
-pnpm db:reset
+pnpm migrate
+pnpm seed
 pnpm dev
 ```
 

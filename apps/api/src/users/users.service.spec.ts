@@ -1,45 +1,19 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryContext,
+  queryLimit,
+  queryOffset,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { SecurityAlertsService } from "../security-alerts/security-alerts.service"
 import { StorageService } from "../storage/storage.service"
 import { UsersService } from "./users.service"
-
-type MockPrisma = {
-  user: {
-    findUnique: jest.Mock
-    findMany: jest.Mock
-    update: jest.Mock
-    count: jest.Mock
-    groupBy: jest.Mock
-  }
-  patientProfile: { updateMany: jest.Mock }
-  doctorProfile: { updateMany: jest.Mock }
-  account: { deleteMany: jest.Mock }
-  session: {
-    findMany: jest.Mock
-    findFirst: jest.Mock
-    delete: jest.Mock
-    deleteMany: jest.Mock
-  }
-  twoFactor: { deleteMany: jest.Mock }
-  notificationPreference: { deleteMany: jest.Mock }
-  pushSubscription: { deleteMany: jest.Mock }
-  notification: { deleteMany: jest.Mock }
-  securityAlert: { deleteMany: jest.Mock }
-  verification: { deleteMany: jest.Mock }
-  consentLog: { updateMany: jest.Mock }
-  chatMessage: { updateMany: jest.Mock }
-  medicalDocument: {
-    findMany: jest.Mock
-    updateMany: jest.Mock
-  }
-  review: { deleteMany: jest.Mock }
-  auditLog: { create: jest.Mock; updateMany: jest.Mock }
-  $transaction: jest.Mock
-}
 
 type MockAuditLogs = {
   createLog: jest.Mock
@@ -51,50 +25,15 @@ type MockAlerts = {
 
 describe("UsersService", () => {
   let service: UsersService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
   let auditLogs: MockAuditLogs
   let alerts: MockAlerts
   let storage: { deleteFile: jest.Mock; listFiles: jest.Mock }
   let socket: { disconnectUser: jest.Mock }
 
-  function buildPrismaMock(): MockPrisma {
-    return {
-      user: {
-        findUnique: jest.fn(),
-        findMany: jest.fn(),
-        update: jest.fn(),
-        count: jest.fn(),
-        groupBy: jest.fn(),
-      },
-      account: { deleteMany: jest.fn() },
-      session: {
-        findMany: jest.fn(),
-        findFirst: jest.fn(),
-        delete: jest.fn(),
-        deleteMany: jest.fn(),
-      },
-      patientProfile: { updateMany: jest.fn() },
-      doctorProfile: { updateMany: jest.fn() },
-      twoFactor: { deleteMany: jest.fn() },
-      notificationPreference: { deleteMany: jest.fn() },
-      pushSubscription: { deleteMany: jest.fn() },
-      notification: { deleteMany: jest.fn() },
-      securityAlert: { deleteMany: jest.fn() },
-      verification: { deleteMany: jest.fn() },
-      consentLog: { updateMany: jest.fn() },
-      chatMessage: { updateMany: jest.fn() },
-      medicalDocument: {
-        findMany: jest.fn(),
-        updateMany: jest.fn(),
-      },
-      review: { deleteMany: jest.fn() },
-      auditLog: { create: jest.fn(), updateMany: jest.fn() },
-      $transaction: jest.fn(),
-    }
-  }
-
   beforeEach(async () => {
-    const prismaMock = buildPrismaMock()
+    const prismaMock = createPrisma8Mock()
+    prisma = prismaMock
     const auditMock: MockAuditLogs = { createLog: jest.fn() }
     const alertsMock: MockAlerts = { createAlert: jest.fn() }
     socket = { disconnectUser: jest.fn() }
@@ -127,7 +66,6 @@ describe("UsersService", () => {
     }).compile()
 
     service = module.get<UsersService>(UsersService)
-    prisma = module.get<PrismaService>(PrismaService) as unknown as MockPrisma
     auditLogs = module.get<AuditLogsService>(
       AuditLogsService,
     ) as unknown as MockAuditLogs
@@ -138,14 +76,10 @@ describe("UsersService", () => {
       deleteFile: jest.Mock
       listFiles: jest.Mock
     }
-    prisma.$transaction.mockImplementation(
-      async (callback: (tx: MockPrisma) => Promise<unknown>) =>
-        callback(prisma),
-    )
   })
 
   it("findById should throw when user is missing", async () => {
-    prisma.user.findUnique.mockResolvedValue(null)
+    prisma.orm.public.User.first.mockResolvedValue(null)
 
     await expect(service.findById("missing")).rejects.toThrow(NotFoundException)
   })
@@ -159,8 +93,11 @@ describe("UsersService", () => {
   })
 
   it("updateProfile should update and emit audit/security alerts", async () => {
-    prisma.user.findUnique.mockResolvedValueOnce({ id: "u1", email: "u@x.com" })
-    prisma.user.update.mockResolvedValue({
+    prisma.orm.public.User.first.mockResolvedValueOnce({
+      id: "u1",
+      email: "u@x.com",
+    })
+    prisma.orm.public.User.updateFirst.mockResolvedValue({
       id: "u1",
       name: "New",
       role: "PATIENT",
@@ -181,7 +118,7 @@ describe("UsersService", () => {
   })
 
   it("getActiveSessions should map sessions and mark current", async () => {
-    prisma.session.findMany.mockResolvedValue([
+    prisma.orm.public.Session.all.mockResolvedValue([
       {
         id: "s1",
         ipAddress: "127.0.0.1",
@@ -204,7 +141,7 @@ describe("UsersService", () => {
   })
 
   it("revokeSession should throw when session is not found", async () => {
-    prisma.session.findFirst.mockResolvedValue(null)
+    prisma.orm.public.Session.first.mockResolvedValue(null)
 
     await expect(service.revokeSession("u1", "missing")).rejects.toThrow(
       NotFoundException,
@@ -212,14 +149,19 @@ describe("UsersService", () => {
   })
 
   it("revokeSession should delete session and log alert", async () => {
-    prisma.session.findFirst.mockResolvedValue({ id: "s1", userId: "u1" })
-    prisma.session.delete.mockResolvedValue({ id: "s1" })
+    prisma.orm.public.Session.first.mockResolvedValue({
+      id: "s1",
+      userId: "u1",
+    })
+    prisma.orm.public.Session.deleteFirst.mockResolvedValue({ id: "s1" })
 
     await expect(service.revokeSession("u1", "s1")).resolves.toEqual({
       success: true,
     })
 
-    expect(prisma.session.delete).toHaveBeenCalledWith({ where: { id: "s1" } })
+    expect(queryWhere(prisma.orm.public.Session.deleteFirst)).toEqual({
+      id: "s1",
+    })
     expect(auditLogs.createLog).toHaveBeenCalledWith(
       "u1",
       "Revoked active session",
@@ -234,7 +176,10 @@ describe("UsersService", () => {
   })
 
   it("revokeOtherSessions should delete others and log", async () => {
-    prisma.session.deleteMany.mockResolvedValue({ count: 2 })
+    prisma.orm.public.Session.deleteAll.mockResolvedValue([
+      { id: "s2" },
+      { id: "s3" },
+    ])
 
     await expect(service.revokeOtherSessions("u1", "current")).resolves.toEqual(
       {
@@ -242,8 +187,8 @@ describe("UsersService", () => {
       },
     )
 
-    expect(prisma.session.deleteMany).toHaveBeenCalledWith({
-      where: { userId: "u1", id: { not: "current" } },
+    expect(queryWhere(prisma.orm.public.Session.deleteAll)).toEqual({
+      AND: [{ userId: "u1" }, { id: { neq: "current" } }],
     })
     expect(auditLogs.createLog).toHaveBeenCalledWith(
       "u1",
@@ -253,7 +198,7 @@ describe("UsersService", () => {
   })
 
   it("deleteAccount should anonymize direct identifiers and revoke account access", async () => {
-    prisma.user.findUnique.mockResolvedValue({
+    prisma.orm.public.User.first.mockResolvedValue({
       email: "u1@x.com",
       doctorProfile: null,
     })
@@ -268,10 +213,12 @@ describe("UsersService", () => {
     expect(storage.deleteFile).toHaveBeenCalledTimes(2)
     expect(storage.deleteFile).toHaveBeenCalledWith("avatar-u1-100.jpg")
     expect(storage.deleteFile).toHaveBeenCalledWith("avatar-u1-123.png")
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1)
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: "u1" },
-      data: expect.objectContaining({
+    expect(prisma.transaction).toHaveBeenCalledTimes(1)
+    expect(queryWhere(prisma.orm.public.User.updateFirst)).toEqual({
+      id: "u1",
+    })
+    expect(prisma.orm.public.User.updateFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
         email: "deleted-u1@invalid.telehealth",
         emailVerified: false,
         mobile: null,
@@ -281,58 +228,60 @@ describe("UsersService", () => {
         twoFactorSecret: null,
         twoFactorBackupCodes: null,
       }),
+    )
+    expect(queryWhere(prisma.orm.public.PatientProfile.updateAll)).toEqual({
+      userId: "u1",
     })
-    expect(prisma.patientProfile.updateMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
-      data: {
-        phone: null,
-        address: null,
-        philhealthNumber: null,
-      },
+    expect(prisma.orm.public.PatientProfile.updateAll).toHaveBeenCalledWith({
+      phone: null,
+      address: null,
+      philhealthNumber: null,
     })
-    expect(prisma.session.deleteMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
+    expect(queryWhere(prisma.orm.public.Session.deleteAll)).toEqual({
+      userId: "u1",
     })
-    expect(prisma.account.deleteMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
+    expect(queryWhere(prisma.orm.public.Account.deleteAll)).toEqual({
+      userId: "u1",
     })
-    expect(prisma.twoFactor.deleteMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
+    expect(queryWhere(prisma.orm.public.twoFactor.deleteAll)).toEqual({
+      userId: "u1",
     })
-    expect(prisma.notification.deleteMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
+    expect(queryWhere(prisma.orm.public.Notification.deleteAll)).toEqual({
+      userId: "u1",
     })
-    expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
+    expect(queryWhere(prisma.orm.public.PushSubscription.deleteAll)).toEqual({
+      userId: "u1",
     })
-    expect(prisma.verification.deleteMany).toHaveBeenCalledWith({
-      where: {
-        OR: [{ identifier: "u1@x.com" }, { identifier: "u1" }],
-      },
+    expect(queryWhere(prisma.orm.public.Verification.deleteAll)).toEqual({
+      OR: [{ identifier: "u1@x.com" }, { identifier: "u1" }],
     })
-    expect(prisma.consentLog.updateMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
-      data: { ipAddress: null },
+    expect(queryWhere(prisma.orm.public.ConsentLog.updateAll)).toEqual({
+      userId: "u1",
     })
-    expect(prisma.chatMessage.updateMany).toHaveBeenCalledWith({
-      where: { OR: [{ senderId: "u1" }, { receiverId: "u1" }] },
-      data: { content: "[Message removed with deleted account]" },
+    expect(prisma.orm.public.ConsentLog.updateAll).toHaveBeenCalledWith({
+      ipAddress: null,
     })
-    expect(prisma.medicalDocument.updateMany).toHaveBeenCalledWith({
-      where: { OR: [{ patientId: "u1" }, { uploadedById: "u1" }] },
-      data: { fileName: "redacted-document" },
+    expect(queryWhere(prisma.orm.public.ChatMessage.updateAll)).toEqual({
+      OR: [{ senderId: "u1" }, { receiverId: "u1" }],
     })
-    expect(prisma.review.deleteMany).toHaveBeenCalledWith({
-      where: { patientId: "u1" },
+    expect(prisma.orm.public.ChatMessage.updateAll).toHaveBeenCalledWith({
+      content: "[Message removed with deleted account]",
     })
-    expect(prisma.auditLog.create).toHaveBeenCalledWith({
-      data: {
-        action: "Anonymized own account",
-        actorId: "u1",
-        actorEmail: "deleted-u1@invalid.telehealth",
-        targetId: "u1",
-        targetEmail: "deleted-u1@invalid.telehealth",
-      },
+    expect(queryWhere(prisma.orm.public.MedicalDocument.updateAll)).toEqual({
+      OR: [{ patientId: "u1" }, { uploadedById: "u1" }],
+    })
+    expect(prisma.orm.public.MedicalDocument.updateAll).toHaveBeenCalledWith({
+      fileName: "redacted-document",
+    })
+    expect(queryWhere(prisma.orm.public.Review.deleteAll)).toEqual({
+      patientId: "u1",
+    })
+    expect(prisma.orm.public.AuditLog.create).toHaveBeenCalledWith({
+      action: "Anonymized own account",
+      actorId: "u1",
+      actorEmail: "deleted-u1@invalid.telehealth",
+      targetId: "u1",
+      targetEmail: "deleted-u1@invalid.telehealth",
     })
     expect(auditLogs.createLog).not.toHaveBeenCalled()
     expect(socket.disconnectUser).toHaveBeenCalledWith("u1")
@@ -340,7 +289,7 @@ describe("UsersService", () => {
   })
 
   it("deleteAccount should hide a doctor profile and scrub its credentials", async () => {
-    prisma.user.findUnique.mockResolvedValue({
+    prisma.orm.public.User.first.mockResolvedValue({
       email: "doctor@x.com",
       doctorProfile: { id: "doctor-1" },
     })
@@ -348,9 +297,11 @@ describe("UsersService", () => {
 
     await service.deleteAccount("doctor-user")
 
-    expect(prisma.doctorProfile.updateMany).toHaveBeenCalledWith({
-      where: { userId: "doctor-user" },
-      data: expect.objectContaining({
+    expect(queryWhere(prisma.orm.public.DoctorProfile.updateAll)).toEqual({
+      userId: "doctor-user",
+    })
+    expect(prisma.orm.public.DoctorProfile.updateAll).toHaveBeenCalledWith(
+      expect.objectContaining({
         prcLicenseNumber: "deleted-doctor-user",
         philhealthAccreditation: null,
         pdeaS2License: null,
@@ -359,15 +310,17 @@ describe("UsersService", () => {
         isApproved: false,
         isVerified: false,
       }),
+    )
+    expect(queryWhere(prisma.orm.public.AuditLog.updateAll)).toEqual({
+      targetId: { in: ["doctor-user", "doctor-1"] },
     })
-    expect(prisma.auditLog.updateMany).toHaveBeenCalledWith({
-      where: { targetId: { in: ["doctor-user", "doctor-1"] } },
-      data: { targetEmail: "deleted-doctor-user@invalid.telehealth" },
+    expect(prisma.orm.public.AuditLog.updateAll).toHaveBeenCalledWith({
+      targetEmail: "deleted-doctor-user@invalid.telehealth",
     })
   })
 
   it("deleteAccount should keep the account when storage cleanup fails", async () => {
-    prisma.user.findUnique.mockResolvedValue({
+    prisma.orm.public.User.first.mockResolvedValue({
       email: "u1@x.com",
       doctorProfile: null,
     })
@@ -375,72 +328,89 @@ describe("UsersService", () => {
     storage.deleteFile.mockRejectedValue(new Error("S3 unavailable"))
 
     await expect(service.deleteAccount("u1")).rejects.toThrow("S3 unavailable")
-    expect(prisma.$transaction).not.toHaveBeenCalled()
-    expect(prisma.user.update).not.toHaveBeenCalled()
-    expect(prisma.auditLog.create).not.toHaveBeenCalled()
+    expect(prisma.transaction).not.toHaveBeenCalled()
+    expect(prisma.orm.public.User.updateFirst).not.toHaveBeenCalled()
+    expect(prisma.orm.public.AuditLog.create).not.toHaveBeenCalled()
   })
 
   describe("findAll", () => {
+    const mockAggregateResults = (
+      total = 0,
+      roleGroups: Array<{ role: string; count: number }> = [],
+    ) => {
+      prisma.orm.public.User.aggregate
+        .mockResolvedValueOnce({ count: total })
+        .mockResolvedValueOnce(roleGroups)
+    }
+
     beforeEach(() => {
-      prisma.user.findMany.mockResolvedValue([])
-      prisma.user.count.mockResolvedValue(0)
-      prisma.user.groupBy.mockResolvedValue([])
+      prisma.orm.public.User.all.mockResolvedValue([])
     })
 
     it("should filter by a case-insensitive search term", async () => {
+      mockAggregateResults()
+
       await service.findAll(25, 0, { search: "alice" })
 
-      expect(prisma.user.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
+      expect(queryWhere(prisma.orm.public.User.all)).toEqual({
+        AND: [
+          {
             OR: [
-              { email: { contains: "alice", mode: "insensitive" } },
-              { name: { contains: "alice", mode: "insensitive" } },
-              { firstName: { contains: "alice", mode: "insensitive" } },
-              { lastName: { contains: "alice", mode: "insensitive" } },
+              { email: { ilike: "%alice%" } },
+              { name: { ilike: "%alice%" } },
+              { firstName: { ilike: "%alice%" } },
+              { lastName: { ilike: "%alice%" } },
             ],
           },
-          take: 25,
-          skip: 0,
-        }),
-      )
+        ],
+      })
+      expect(queryLimit(prisma.orm.public.User.all)).toBe(25)
+      expect(queryOffset(prisma.orm.public.User.all)).toBe(0)
     })
 
     it("should restrict the result to a single role", async () => {
+      mockAggregateResults()
+
       await service.findAll(50, 0, { role: "DOCTOR" })
 
-      expect(prisma.user.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { role: "DOCTOR" } }),
-      )
+      expect(queryWhere(prisma.orm.public.User.all)).toEqual({
+        AND: [{ role: "DOCTOR" }],
+      })
     })
 
     it("should combine the search term and the role filter", async () => {
+      mockAggregateResults()
+
       await service.findAll(50, 0, { search: "alice", role: "PATIENT" })
 
-      expect(prisma.user.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            OR: expect.any(Array),
-            role: "PATIENT",
+      expect(queryWhere(prisma.orm.public.User.all)).toEqual({
+        AND: [
+          {
+            OR: [
+              { email: { ilike: "%alice%" } },
+              { name: { ilike: "%alice%" } },
+              { firstName: { ilike: "%alice%" } },
+              { lastName: { ilike: "%alice%" } },
+            ],
           },
-        }),
-      )
+          { role: "PATIENT" },
+        ],
+      })
     })
 
     it("should ignore a blank search term", async () => {
+      mockAggregateResults()
+
       await service.findAll(50, 0, { search: "   " })
 
-      expect(prisma.user.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: {} }),
-      )
+      expect(queryWhere(prisma.orm.public.User.all)).toEqual({})
     })
 
     it("should return role counts that ignore the selected role", async () => {
-      prisma.user.count.mockResolvedValue(2)
-      prisma.user.groupBy.mockResolvedValue([
-        { role: "PATIENT", _count: { id: 5 } },
-        { role: "DOCTOR", _count: { id: 3 } },
-        { role: "ADMIN", _count: { id: 1 } },
+      mockAggregateResults(2, [
+        { role: "PATIENT", count: 5 },
+        { role: "DOCTOR", count: 3 },
+        { role: "ADMIN", count: 1 },
       ])
 
       const result = await service.findAll(50, 0, { role: "PATIENT" })
@@ -451,8 +421,9 @@ describe("UsersService", () => {
         ADMIN: 1,
       })
       // The facet must ignore the selected role so the pills stay stable.
-      expect(prisma.user.groupBy).toHaveBeenCalledWith(
-        expect.objectContaining({ where: {} }),
+      expect(queryWhere(prisma.orm.public.User.aggregate, 1)).toEqual({})
+      expect(queryContext(prisma.orm.public.User.aggregate, 1).groupBy).toEqual(
+        [["role"]],
       )
     })
   })

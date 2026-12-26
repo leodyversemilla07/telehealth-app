@@ -105,8 +105,7 @@ export class AvailabilityService {
   async setAvailability(userId: string, dto: SetAvailabilityDto) {
     const doctor = await this.getDoctorProfile(userId)
 
-    const data: Partial<Record<DayKey, string>> & { slotDuration?: number } =
-      {}
+    const data: Partial<Record<DayKey, string>> & { slotDuration?: number } = {}
     for (const day of DAYS) {
       const value = dto[day]
       if (value !== undefined) {
@@ -176,16 +175,16 @@ export class AvailabilityService {
       id: doctorId,
     })
       .select("isApproved", "prcLicenseExpiry")
-      .include("user", (user) =>
-        user.select("role", "banned", "banExpires"),
-      )
+      .include("user", (user) => user.select("role", "banned", "banExpires"))
       .first()
+    const doctorUser = doctor?.user
     if (
       !doctor?.isApproved ||
       doctor.prcLicenseExpiry <= new Date() ||
-      doctor.user.role !== "DOCTOR" ||
-      (doctor.user.banned &&
-        (!doctor.user.banExpires || doctor.user.banExpires > new Date()))
+      !doctorUser ||
+      doctorUser.role !== "DOCTOR" ||
+      (doctorUser.banned &&
+        (!doctorUser.banExpires || doctorUser.banExpires > new Date()))
     ) {
       throw new NotFoundException("Schedule not found")
     }
@@ -312,16 +311,16 @@ export class AvailabilityService {
       id: doctorId,
     })
       .select("isApproved", "prcLicenseExpiry")
-      .include("user", (user) =>
-        user.select("role", "banned", "banExpires"),
-      )
+      .include("user", (user) => user.select("role", "banned", "banExpires"))
       .first()
+    const doctorUser = doctor?.user
     if (
       !doctor?.isApproved ||
       doctor.prcLicenseExpiry <= new Date() ||
-      doctor.user.role !== "DOCTOR" ||
-      (doctor.user.banned &&
-        (!doctor.user.banExpires || doctor.user.banExpires > new Date()))
+      !doctorUser ||
+      doctorUser.role !== "DOCTOR" ||
+      (doctorUser.banned &&
+        (!doctorUser.banExpires || doctorUser.banExpires > new Date()))
     ) {
       return []
     }

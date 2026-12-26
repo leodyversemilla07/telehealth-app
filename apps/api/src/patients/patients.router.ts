@@ -23,6 +23,10 @@ import { PatientsService } from "./patients.service"
  * Exported for direct unit coverage.
  */
 export function toPatientProfileDto(row: PatientProfileRow): PatientProfileDto {
+  const user = row.user
+  if (!user) {
+    throw new Error("Patient profile is missing user relation")
+  }
   return {
     id: row.id,
     userId: row.userId,
@@ -42,13 +46,13 @@ export function toPatientProfileDto(row: PatientProfileRow): PatientProfileDto {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     user: {
-      id: row.user.id,
-      name: row.user.name,
-      firstName: row.user.firstName ?? null,
-      middleName: row.user.middleName ?? null,
-      lastName: row.user.lastName ?? null,
-      email: row.user.email,
-      image: row.user.image,
+      id: user.id,
+      name: user.name,
+      firstName: user.firstName ?? null,
+      middleName: user.middleName ?? null,
+      lastName: user.lastName ?? null,
+      email: user.email,
+      image: user.image,
     },
   }
 }

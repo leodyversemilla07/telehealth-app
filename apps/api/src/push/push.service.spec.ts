@@ -1,5 +1,10 @@
 import { ConfigService } from "@nestjs/config"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import webPush from "web-push"
 import { PrismaService } from "../prisma/prisma.service"
 import { PushService } from "./push.service"
@@ -12,33 +17,11 @@ jest.mock("web-push", () => ({
   },
 }))
 
-type MockPrisma = {
-  pushSubscription: {
-    findUnique: jest.Mock
-    findMany: jest.Mock
-    upsert: jest.Mock
-    delete: jest.Mock
-    deleteMany: jest.Mock
-  }
-}
-
-function buildPrismaMock(): MockPrisma {
-  return {
-    pushSubscription: {
-      findUnique: jest.fn(),
-      findMany: jest.fn(),
-      upsert: jest.fn(),
-      delete: jest.fn(),
-      deleteMany: jest.fn(),
-    },
-  }
-}
-
 const sendNotificationMock = webPush.sendNotification as jest.Mock
 
 describe("PushService", () => {
   let service: PushService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
 
   const dto = {
     endpoint: "https://push.example.com/sub/abc",
@@ -47,7 +30,7 @@ describe("PushService", () => {
   }
 
   beforeEach(async () => {
-    prisma = buildPrismaMock()
+    prisma = createPrisma8Mock()
     jest.clearAllMocks()
 
     const configMock = {
@@ -96,14 +79,15 @@ describe("PushService", () => {
 
   describe("subscribe", () => {
     it("should upsert a new subscription when endpoint is free", async () => {
-      prisma.pushSubscription.findUnique.mockResolvedValue(null)
-      prisma.pushSubscription.upsert.mockResolvedValue({ id: "sub-1" })
+      prisma.orm.public.PushSubscription.first.mockResolvedValue(null)
+      prisma.orm.public.PushSubscription.upsert.mockResolvedValue({
+        id: "sub-1",
+      })
 
       const result = await service.subscribe("u1", dto)
 
       expect(result).toEqual({ id: "sub-1" })
-      expect(prisma.pushSubscription.upsert).toHaveBeenCalledWith({
-        where: { endpoint: dto.endpoint },
+      expect(prisma.orm.public.PushSubscription.upsert).toHaveBeenCalledWith({
         create: {
           userId: "u1",
           endpoint: dto.endpoint,
@@ -117,31 +101,43 @@ describe("PushService", () => {
           auth: dto.keys.auth,
           userAgent: dto.userAgent,
         },
+        conflictOn: ["endpoint"],
       })
-      expect(prisma.pushSubscription.delete).not.toHaveBeenCalled()
+      expect(
+        prisma.orm.public.PushSubscription.deleteFirst,
+      ).not.toHaveBeenCalled()
     })
 
     it("should steal the endpoint from another user", async () => {
-      prisma.pushSubscription.findUnique.mockResolvedValue({ userId: "other" })
-      prisma.pushSubscription.upsert.mockResolvedValue({ id: "sub-2" })
+      prisma.orm.public.PushSubscription.first.mockResolvedValue({
+        userId: "other",
+      })
+      prisma.orm.public.PushSubscription.upsert.mockResolvedValue({
+        id: "sub-2",
+      })
 
       await service.subscribe("u1", dto)
 
-      expect(prisma.pushSubscription.delete).toHaveBeenCalledWith({
-        where: { endpoint: dto.endpoint },
-      })
+      expect(prisma.orm.public.PushSubscription.deleteFirst).toHaveBeenCalled()
+      expect(
+        queryWhere(prisma.orm.public.PushSubscription.deleteFirst),
+      ).toEqual({ endpoint: dto.endpoint })
     })
   })
 
   describe("unsubscribe", () => {
     it("should delete matching subscriptions for the user", async () => {
-      prisma.pushSubscription.deleteMany.mockResolvedValue({ count: 1 })
+      prisma.orm.public.PushSubscription.deleteAll.mockResolvedValue([
+        { id: "sub-1" },
+      ])
 
       const result = await service.unsubscribe("u1", dto.endpoint)
 
       expect(result).toEqual({ success: true })
-      expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({
-        where: { userId: "u1", endpoint: dto.endpoint },
+      expect(prisma.orm.public.PushSubscription.deleteAll).toHaveBeenCalled()
+      expect(queryWhere(prisma.orm.public.PushSubscription.deleteAll)).toEqual({
+        userId: "u1",
+        endpoint: dto.endpoint,
       })
     })
   })
@@ -151,12 +147,12 @@ describe("PushService", () => {
       // Fresh service (onModuleInit not called) → vapidConfigured = false
       await service.sendToUser("u1", { title: "Hi" })
 
-      expect(prisma.pushSubscription.findMany).not.toHaveBeenCalled()
+      expect(prisma.orm.public.PushSubscription.all).not.toHaveBeenCalled()
     })
 
     it("should do nothing when the user has no subscriptions", async () => {
       service.onModuleInit() // configure VAPID with the mocked keys
-      prisma.pushSubscription.findMany.mockResolvedValue([])
+      prisma.orm.public.PushSubscription.all.mockResolvedValue([])
 
       await service.sendToUser("u1", { title: "Hi" })
 
@@ -166,7 +162,7 @@ describe("PushService", () => {
     it("should send a JSON payload to every subscription", async () => {
       service.onModuleInit()
       sendNotificationMock.mockResolvedValue({})
-      prisma.pushSubscription.findMany.mockResolvedValue([
+      prisma.orm.public.PushSubscription.all.mockResolvedValue([
         {
           endpoint: "https://push.example.com/sub/1",
           p256dh: "p1",
@@ -196,7 +192,7 @@ describe("PushService", () => {
       sendNotificationMock
         .mockRejectedValueOnce({ statusCode: 410 })
         .mockResolvedValueOnce({})
-      prisma.pushSubscription.findMany.mockResolvedValue([
+      prisma.orm.public.PushSubscription.all.mockResolvedValue([
         {
           endpoint: "https://push.example.com/sub/stale",
           p256dh: "p",
@@ -208,25 +204,30 @@ describe("PushService", () => {
           auth: "a",
         },
       ])
-      prisma.pushSubscription.deleteMany.mockResolvedValue({ count: 1 })
+      prisma.orm.public.PushSubscription.deleteAll.mockResolvedValue([
+        { endpoint: "https://push.example.com/sub/stale" },
+      ])
 
       await service.sendToUser("u1", { title: "Hi" })
 
-      expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({
-        where: { endpoint: { in: ["https://push.example.com/sub/stale"] } },
+      expect(prisma.orm.public.PushSubscription.deleteAll).toHaveBeenCalled()
+      expect(queryWhere(prisma.orm.public.PushSubscription.deleteAll)).toEqual({
+        endpoint: { in: ["https://push.example.com/sub/stale"] },
       })
     })
 
     it("should ignore non-410 failures", async () => {
       service.onModuleInit()
       sendNotificationMock.mockRejectedValueOnce(new Error("network"))
-      prisma.pushSubscription.findMany.mockResolvedValue([
+      prisma.orm.public.PushSubscription.all.mockResolvedValue([
         { endpoint: "https://push.example.com/sub/x", p256dh: "p", auth: "a" },
       ])
 
       await service.sendToUser("u1", { title: "Hi" })
 
-      expect(prisma.pushSubscription.deleteMany).not.toHaveBeenCalled()
+      expect(
+        prisma.orm.public.PushSubscription.deleteAll,
+      ).not.toHaveBeenCalled()
     })
   })
 })

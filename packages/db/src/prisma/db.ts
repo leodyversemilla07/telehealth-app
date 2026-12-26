@@ -1,5 +1,5 @@
 // Prisma 8 client for the database package. It owns a pg Pool so the runtime
-// keeps the same TLS behaviour the old Prisma 7 driver adapter provided
+// keeps the same TLS behaviour the previous driver adapter provided
 // (DATABASE_SSL_CA, sslmode=require|prefer, TLS for remote non-localhost hosts).
 import "@telehealth/env/load"
 import postgres from "@prisma/orm-postgres/runtime"

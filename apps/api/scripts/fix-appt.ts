@@ -1,33 +1,34 @@
 import "@telehealth/env/load"
-import { PrismaPg } from "@prisma/adapter-pg"
-import pg from "pg"
-import { PrismaClient } from "../generated/prisma/client.js"
-
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
-const adapter = new PrismaPg(pool)
-const prisma = new PrismaClient({ adapter })
+import { closeDb, db } from "@telehealth/db"
 
 async function main() {
   const apptId = process.argv[2] || "cmpqfsdvy0000boiehhifasym"
 
-  const consultation = await prisma.consultation.findUnique({
-    where: { appointmentId: apptId },
-  })
+  const consultation = await db.orm.public.Consultation.where({
+    appointmentId: apptId,
+  }).first()
   console.log("Consultation exists:", !!consultation)
 
   if (consultation) {
-    await prisma.prescription.deleteMany({
-      where: { consultationId: consultation.id },
-    })
-    await prisma.consultation.delete({ where: { id: consultation.id } })
+    await db.orm.public.Prescription.where({
+      consultationId: consultation.id,
+    }).deleteAll()
+    await db.orm.public.Consultation.where({
+      id: consultation.id,
+    }).deleteFirst()
     console.log("Deleted consultation record")
   }
 
-  await prisma.appointment.update({
-    where: { id: apptId },
-    data: { status: "CONFIRMED", roomUrl: null },
+  await db.orm.public.Appointment.where({ id: apptId }).updateFirst({
+    status: "CONFIRMED",
+    roomUrl: null,
   })
   console.log("Reset appointment to CONFIRMED")
 }
 
-main().finally(() => prisma.$disconnect())
+main()
+  .catch((err) => {
+    console.error("Failed to reset appointment:", err)
+    process.exitCode = 1
+  })
+  .finally(() => closeDb())

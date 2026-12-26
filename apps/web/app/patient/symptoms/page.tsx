@@ -319,12 +319,12 @@ export default function SymptomCheckerPage() {
                       <div className="flex items-center gap-3">
                         <Avatar className="shrink-0">
                           <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs">
-                            {doctor.user.name?.[0] || "?"}
+                            {doctor.user?.name?.[0] || "?"}
                           </AvatarFallback>
                         </Avatar>
                         <div className="space-y-1">
                           <p className="text-sm font-medium">
-                            {doctor.user.name}
+                            {doctor.user?.name || "Doctor"}
                           </p>
                           <Badge variant="secondary" className="text-xs">
                             {doctor.specialty}

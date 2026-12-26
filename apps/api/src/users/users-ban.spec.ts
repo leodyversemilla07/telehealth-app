@@ -1,5 +1,10 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
@@ -7,47 +12,14 @@ import { SecurityAlertsService } from "../security-alerts/security-alerts.servic
 import { StorageService } from "../storage/storage.service"
 import { UsersService } from "./users.service"
 
-type MockPrisma = {
-  user: {
-    findUnique: jest.Mock
-    findMany: jest.Mock
-    count: jest.Mock
-    update: jest.Mock
-  }
-  session: {
-    findMany: jest.Mock
-    findFirst: jest.Mock
-    delete: jest.Mock
-    deleteMany: jest.Mock
-  }
-  $transaction: jest.Mock
-}
-
-function buildPrismaMock(): MockPrisma {
-  return {
-    user: {
-      findUnique: jest.fn(),
-      findMany: jest.fn(),
-      count: jest.fn(),
-      update: jest.fn(),
-    },
-    session: {
-      findMany: jest.fn(),
-      findFirst: jest.fn(),
-      delete: jest.fn(),
-      deleteMany: jest.fn(),
-    },
-    $transaction: jest.fn(),
-  }
-}
-
 describe("Banned user security", () => {
   let service: UsersService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
   let socketMock: { disconnectUser: jest.Mock }
 
   beforeEach(async () => {
-    const prismaMock = buildPrismaMock()
+    const prismaMock = createPrisma8Mock()
+    prisma = prismaMock
     const auditMock = { createLog: jest.fn() }
     const alertsMock = { createAlert: jest.fn() }
     const socketMockValue = { disconnectUser: jest.fn() }
@@ -80,58 +52,50 @@ describe("Banned user security", () => {
     }).compile()
 
     service = module.get<UsersService>(UsersService)
-    prisma = module.get<PrismaService>(PrismaService) as unknown as MockPrisma
   })
 
   describe("banUser", () => {
     it("should revoke all active sessions when banning a user", async () => {
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.orm.public.User.first.mockResolvedValue({
         id: "u1",
         email: "u@test.com",
       })
-      prisma.session.deleteMany.mockResolvedValue({ count: 3 })
-      prisma.user.update.mockResolvedValue({
+      prisma.orm.public.Session.deleteAll.mockResolvedValue([
+        { id: "s1" },
+        { id: "s2" },
+        { id: "s3" },
+      ])
+      prisma.orm.public.User.updateFirst.mockResolvedValue({
         id: "u1",
         banned: true,
         banReason: "Spam",
         banExpires: null,
       })
-      prisma.$transaction.mockImplementation(
-        async (fn: (tx: MockPrisma) => Promise<unknown>) => {
-          return fn({
-            user: prisma.user,
-            session: prisma.session,
-          } as unknown as MockPrisma)
-        },
-      )
 
       await service.banUser("admin-id", "u1", { reason: "Spam" })
 
-      expect(prisma.session.deleteMany).toHaveBeenCalledWith({
-        where: { userId: "u1" },
+      expect(prisma.transaction).toHaveBeenCalledTimes(1)
+      expect(queryWhere(prisma.orm.public.Session.deleteAll)).toEqual({
+        userId: "u1",
       })
     })
 
     it("disconnects the banned user's live sockets", async () => {
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.orm.public.User.first.mockResolvedValue({
         id: "u1",
         email: "u@test.com",
       })
-      prisma.session.deleteMany.mockResolvedValue({ count: 3 })
-      prisma.user.update.mockResolvedValue({
+      prisma.orm.public.Session.deleteAll.mockResolvedValue([
+        { id: "s1" },
+        { id: "s2" },
+        { id: "s3" },
+      ])
+      prisma.orm.public.User.updateFirst.mockResolvedValue({
         id: "u1",
         banned: true,
         banReason: null,
         banExpires: null,
       })
-      prisma.$transaction.mockImplementation(
-        async (fn: (tx: MockPrisma) => Promise<unknown>) => {
-          return fn({
-            user: prisma.user,
-            session: prisma.session,
-          } as unknown as MockPrisma)
-        },
-      )
 
       await service.banUser("admin-id", "u1", { reason: "Spam" })
 
@@ -139,25 +103,17 @@ describe("Banned user security", () => {
     })
 
     it("should set ban reason and expiry", async () => {
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.orm.public.User.first.mockResolvedValue({
         id: "u1",
         email: "u@test.com",
       })
-      prisma.session.deleteMany.mockResolvedValue({ count: 0 })
-      prisma.user.update.mockResolvedValue({
+      prisma.orm.public.Session.deleteAll.mockResolvedValue([])
+      prisma.orm.public.User.updateFirst.mockResolvedValue({
         id: "u1",
         banned: true,
         banReason: "TOS violation",
         banExpires: new Date("2026-12-31"),
       })
-      prisma.$transaction.mockImplementation(
-        async (fn: (tx: MockPrisma) => Promise<unknown>) => {
-          return fn({
-            user: prisma.user,
-            session: prisma.session,
-          } as unknown as MockPrisma)
-        },
-      )
 
       const result = await service.banUser("admin-id", "u1", {
         reason: "TOS violation",
@@ -166,18 +122,18 @@ describe("Banned user security", () => {
 
       expect(result.banned).toBe(true)
       expect(result.banReason).toBe("TOS violation")
-      expect(prisma.user.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            banned: true,
-            banReason: "TOS violation",
-          }),
-        }),
-      )
+      expect(queryWhere(prisma.orm.public.User.updateFirst)).toEqual({
+        id: "u1",
+      })
+      expect(prisma.orm.public.User.updateFirst).toHaveBeenCalledWith({
+        banned: true,
+        banReason: "TOS violation",
+        banExpires: new Date("2026-12-31"),
+      })
     })
 
     it("should throw when user does not exist", async () => {
-      prisma.user.findUnique.mockResolvedValue(null)
+      prisma.orm.public.User.first.mockResolvedValue(null)
 
       await expect(service.banUser("admin-id", "missing", {})).rejects.toThrow(
         NotFoundException,
@@ -187,11 +143,11 @@ describe("Banned user security", () => {
 
   describe("unbanUser", () => {
     it("should clear ban fields when unbanning", async () => {
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.orm.public.User.first.mockResolvedValue({
         id: "u1",
         email: "u@test.com",
       })
-      prisma.user.update.mockResolvedValue({
+      prisma.orm.public.User.updateFirst.mockResolvedValue({
         id: "u1",
         banned: false,
         banReason: null,
@@ -201,34 +157,37 @@ describe("Banned user security", () => {
       const result = await service.unbanUser("admin-id", "u1")
 
       expect(result.banned).toBe(false)
-      expect(prisma.user.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            banned: false,
-            banReason: null,
-            banExpires: null,
-          }),
-        }),
-      )
+      expect(queryWhere(prisma.orm.public.User.updateFirst)).toEqual({
+        id: "u1",
+      })
+      expect(prisma.orm.public.User.updateFirst).toHaveBeenCalledWith({
+        banned: false,
+        banReason: null,
+        banExpires: null,
+      })
     })
   })
 
   describe("setRole", () => {
     it("should update user role and log the change", async () => {
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.orm.public.User.first.mockResolvedValue({
         id: "u1",
         email: "u@test.com",
       })
-      prisma.user.update.mockResolvedValue({ id: "u1", role: "DOCTOR" })
+      prisma.orm.public.User.updateFirst.mockResolvedValue({
+        id: "u1",
+        role: "DOCTOR",
+      })
 
       const result = await service.setRole("admin-id", "u1", "DOCTOR")
 
       expect(result.role).toBe("DOCTOR")
-      expect(prisma.user.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ role: "DOCTOR" }),
-        }),
-      )
+      expect(queryWhere(prisma.orm.public.User.updateFirst)).toEqual({
+        id: "u1",
+      })
+      expect(prisma.orm.public.User.updateFirst).toHaveBeenCalledWith({
+        role: "DOCTOR",
+      })
     })
   })
 

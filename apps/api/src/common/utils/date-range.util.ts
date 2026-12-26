@@ -27,7 +27,7 @@ export function addCalendarDays(dateStr: string, days: number): string {
 
 /**
  * Convert a `from`/`to` pair of PHT calendar days (YYYY-MM-DD) into a UTC
- * instant range suitable for Prisma date filters.
+ * instant range.
  *
  * The admin UI reports dates in PHT (SRS §5.1: "All times displayed in
  * Philippine Standard Time (UTC+8)"), so a range the admin reads as
@@ -49,11 +49,11 @@ export function isEmptyRange(range: PhtDateRange): boolean {
 }
 
 /**
- * Spread an instant range into a Prisma date filter object.
- * Returns undefined when the range is unbounded so callers can omit the
- * filter entirely instead of sending an empty `{}`.
+ * Turn an instant range into a filter object, or undefined when the range is
+ * unbounded so callers can omit the filter entirely instead of sending an
+ * empty `{}`.
  */
-export function toPrismaDateFilter(
+export function toDateRangeFilter(
   range: PhtDateRange,
 ): { gte?: Date; lt?: Date } | undefined {
   if (isEmptyRange(range)) return undefined

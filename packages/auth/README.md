@@ -6,7 +6,7 @@ Authentication utilities for the Telehealth App: the server-side Better Auth con
 
 `createAuth(deps)` builds the Better Auth instance used by the API. Key properties:
 
-- Wired to the shared Prisma client via `prismaAdapter` (structural `AuthPrisma` interface, decoupled from generated types)
+- Wired to the shared Prisma 8 client via `@prisma/orm-better-auth`'s `prismaAdapter` (`AuthPrisma` aliases the real `Db` type from `@telehealth/db`, so the adapter and hooks stay in lockstep with the emitted contract)
 - Email/password sign-up with **required email verification**; password rules: 8–128 characters with upper, lower, number, and special characters
 - Sessions expire after 7 days (`SESSION_EXPIRY_SECONDS`, default 604800) and rotate every 24 hours; `CORS_ORIGIN` supplies trusted origins
 - Two-factor plugin with TOTP + backup codes (the plugin also uses the `twoFactor` Prisma model for secrets/backup codes)

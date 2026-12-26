@@ -4,45 +4,27 @@ import {
   NotFoundException,
 } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import { createPrisma8Mock, type Prisma8Mock } from "@test/mocks/prisma8"
 import { ChatService } from "../chat/chat.service"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
 
 describe("ChatService (service-level, mocked Prisma)", () => {
   let service: ChatService
-  let prisma: {
-    user: { findUnique: jest.Mock; findMany: jest.Mock }
-    appointment: { findFirst: jest.Mock; findMany: jest.Mock }
-    chatMessage: {
-      create: jest.Mock
-      findMany: jest.Mock
-      updateMany: jest.Mock
-      count: jest.Mock
-      groupBy: jest.Mock
-    }
-    $queryRaw: jest.Mock
-  }
+  let prisma: Prisma8Mock
   let socket: { emitToUser: jest.Mock }
 
   beforeEach(async () => {
-    prisma = {
-      user: { findUnique: jest.fn(), findMany: jest.fn() },
-      appointment: { findFirst: jest.fn(), findMany: jest.fn() },
-      chatMessage: {
-        create: jest.fn(),
-        findMany: jest.fn(),
-        updateMany: jest.fn(),
-        count: jest.fn(),
-        groupBy: jest.fn(),
-      },
-      $queryRaw: jest.fn(),
-    }
+    prisma = createPrisma8Mock()
     socket = { emitToUser: jest.fn() }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ChatService,
-        { provide: PrismaService, useValue: prisma },
+        {
+          provide: PrismaService,
+          useValue: prisma as unknown as PrismaService,
+        },
         { provide: SocketService, useValue: socket },
       ],
     }).compile()
@@ -52,7 +34,7 @@ describe("ChatService (service-level, mocked Prisma)", () => {
 
   describe("sendMessage()", () => {
     it("should throw NotFoundException if receiver not found", async () => {
-      prisma.user.findUnique.mockResolvedValue(null)
+      prisma.orm.public.User.first.mockResolvedValue(null)
 
       await expect(
         service.sendMessage("sender-1", "missing", "Hello"),
@@ -60,7 +42,7 @@ describe("ChatService (service-level, mocked Prisma)", () => {
     })
 
     it("should throw BadRequestException when sending to self", async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: "sender-1" })
+      prisma.orm.public.User.first.mockResolvedValue({ id: "sender-1" })
 
       await expect(
         service.sendMessage("sender-1", "sender-1", "Hello"),
@@ -68,8 +50,8 @@ describe("ChatService (service-level, mocked Prisma)", () => {
     })
 
     it("should throw ForbiddenException if no shared appointment exists", async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: "receiver-1" })
-      prisma.appointment.findFirst.mockResolvedValue(null)
+      prisma.orm.public.User.first.mockResolvedValue({ id: "receiver-1" })
+      prisma.orm.public.Appointment.first.mockResolvedValue(null)
 
       await expect(
         service.sendMessage("sender-1", "receiver-1", "Hello"),
@@ -77,9 +59,9 @@ describe("ChatService (service-level, mocked Prisma)", () => {
     })
 
     it("should create message and emit via socket when authorized", async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: "receiver-1" })
-      prisma.appointment.findFirst.mockResolvedValue({ id: "appt-1" })
-      prisma.chatMessage.create.mockResolvedValue({
+      prisma.orm.public.User.first.mockResolvedValue({ id: "receiver-1" })
+      prisma.orm.public.Appointment.first.mockResolvedValue({ id: "appt-1" })
+      prisma.orm.public.ChatMessage.create.mockResolvedValue({
         id: "msg-1",
         senderId: "sender-1",
         receiverId: "receiver-1",
@@ -93,14 +75,14 @@ describe("ChatService (service-level, mocked Prisma)", () => {
       )
 
       expect(result.id).toBe("msg-1")
-      expect(prisma.chatMessage.create).toHaveBeenCalled()
+      expect(prisma.orm.public.ChatMessage.create).toHaveBeenCalled()
       expect(socket.emitToUser).toHaveBeenCalledTimes(2) // receiver + sender
     })
   })
 
   describe("getUnreadCount()", () => {
     it("should return unread count", async () => {
-      prisma.chatMessage.count.mockResolvedValue(5)
+      prisma.orm.public.ChatMessage.aggregate.mockResolvedValue({ count: 5 })
 
       const result = await service.getUnreadCount("user-1")
       expect(result.count).toBe(5)

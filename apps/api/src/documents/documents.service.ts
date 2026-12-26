@@ -72,7 +72,7 @@ export class DocumentsService {
       throw new NotFoundException("Appointment not found")
     }
     const isPatient = appointment.patientId === userId
-    const isDoctor = appointment.doctor.userId === userId
+    const isDoctor = appointment.doctor?.userId === userId
     if (role !== "ADMIN" && !isPatient && !isDoctor) {
       throw new ForbiddenException("You do not have access to this appointment")
     }

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "@jest/globals"
 import { type INestApplication, NotFoundException } from "@nestjs/common"
 import { ConfigModule } from "@nestjs/config"
 import { Test, type TestingModule } from "@nestjs/testing"
+import type { ModelMock } from "@test/mocks/prisma8"
 import { NotificationsModule } from "../src/notifications/notifications.module"
 import { NotificationsService } from "../src/notifications/notifications.service"
 import { PrismaService } from "../src/prisma/prisma.service"
@@ -9,7 +10,7 @@ import { PrismaService } from "../src/prisma/prisma.service"
 /**
  * Module-level spec for the notifications surface (CRM-style in-process
  * tests): boot the REAL NotificationsModule graph (service + socket + push
- * peers) with the mocked PrismaClient underneath, and exercise the service
+ * peers) with the mocked Prisma 8 runtime underneath, and exercise the service
  * the way the tRPC router would.
  */
 describe("Notifications (module e2e)", () => {
@@ -37,10 +38,9 @@ describe("Notifications (module e2e)", () => {
   })
 
   it("lists notifications with defaults", async () => {
-    ;(prisma.notification.findMany as jest.Mock).mockResolvedValue([
-      { id: "n1" },
-    ])
-    ;(prisma.notification.count as jest.Mock).mockResolvedValue(1)
+    const notifications = prisma.orm.public.Notification as unknown as ModelMock
+    notifications.all.mockResolvedValue([{ id: "n1" }])
+    notifications.aggregate.mockResolvedValue({ count: 1 })
 
     await expect(service.getNotifications("u-1", {})).resolves.toEqual({
       items: [{ id: "n1" }],
@@ -51,8 +51,9 @@ describe("Notifications (module e2e)", () => {
   })
 
   it("honors explicit pagination", async () => {
-    ;(prisma.notification.findMany as jest.Mock).mockResolvedValue([])
-    ;(prisma.notification.count as jest.Mock).mockResolvedValue(0)
+    const notifications = prisma.orm.public.Notification as unknown as ModelMock
+    notifications.all.mockResolvedValue([])
+    notifications.aggregate.mockResolvedValue({ count: 0 })
 
     await expect(
       service.getNotifications("u-1", { limit: 10, offset: 20 }),
@@ -60,19 +61,22 @@ describe("Notifications (module e2e)", () => {
   })
 
   it("returns the unread count", async () => {
-    ;(prisma.notification.count as jest.Mock).mockResolvedValue(3)
+    const notifications = prisma.orm.public.Notification as unknown as ModelMock
+    notifications.aggregate.mockResolvedValue({ count: 3 })
     await expect(service.getUnreadCount("u-1")).resolves.toEqual({ count: 3 })
   })
 
   it("raises NotFoundException for a missing notification", async () => {
-    ;(prisma.notification.findUnique as jest.Mock).mockResolvedValue(null)
+    const notifications = prisma.orm.public.Notification as unknown as ModelMock
+    notifications.first.mockResolvedValue(null)
     await expect(service.markAsRead("u-1", "missing")).rejects.toBeInstanceOf(
       NotFoundException,
     )
   })
 
   it("refuses to mark another user's notification", async () => {
-    ;(prisma.notification.findUnique as jest.Mock).mockResolvedValue({
+    const notifications = prisma.orm.public.Notification as unknown as ModelMock
+    notifications.first.mockResolvedValue({
       id: "n1",
       userId: "someone-else",
     })
@@ -82,12 +86,13 @@ describe("Notifications (module e2e)", () => {
   })
 
   it("marks an unread notification as read", async () => {
-    ;(prisma.notification.findUnique as jest.Mock).mockResolvedValue({
+    const notifications = prisma.orm.public.Notification as unknown as ModelMock
+    notifications.first.mockResolvedValue({
       id: "n1",
       userId: "u-1",
       isRead: false,
     })
-    ;(prisma.notification.update as jest.Mock).mockResolvedValue({
+    notifications.updateFirst.mockResolvedValue({
       id: "n1",
       isRead: true,
     })
@@ -99,26 +104,26 @@ describe("Notifications (module e2e)", () => {
   })
 
   it("returns the existing record when already read", async () => {
+    const notifications = prisma.orm.public.Notification as unknown as ModelMock
     const notification = { id: "n1", userId: "u-1", isRead: true }
-    ;(prisma.notification.findUnique as jest.Mock).mockResolvedValue(
-      notification,
-    )
+    notifications.first.mockResolvedValue(notification)
 
     await expect(service.markAsRead("u-1", "n1")).resolves.toBe(notification)
-    expect(prisma.notification.update).not.toHaveBeenCalled()
+    expect(notifications.updateFirst).not.toHaveBeenCalled()
   })
 
   it("marks all notifications read", async () => {
-    ;(prisma.notification.updateMany as jest.Mock).mockResolvedValue({
-      count: 4,
-    })
+    const notifications = prisma.orm.public.Notification as unknown as ModelMock
+    notifications.updateAll.mockResolvedValue([])
     await expect(service.markAllAsRead("u-1")).resolves.toEqual({
       success: true,
     })
   })
 
   it("returns the user's preferences", async () => {
-    ;(prisma.notificationPreference.upsert as jest.Mock).mockResolvedValue({
+    const preferences = prisma.orm.public
+      .NotificationPreference as unknown as ModelMock
+    preferences.first.mockResolvedValue({
       userId: "u-1",
       appointmentReminder: true,
       appointmentConfirmation: true,

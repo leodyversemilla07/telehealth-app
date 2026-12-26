@@ -133,12 +133,12 @@ export class AdminService {
       this.prisma.orm.public.Appointment.aggregate((a) => ({
         count: a.count(),
       })),
-      this.prisma.orm.public.DoctorProfile.where({ isApproved: false }).aggregate(
-        (a) => ({ count: a.count() }),
-      ),
-      this.prisma.orm.public.DoctorProfile.where({ isApproved: true }).aggregate(
-        (a) => ({ count: a.count() }),
-      ),
+      this.prisma.orm.public.DoctorProfile.where({
+        isApproved: false,
+      }).aggregate((a) => ({ count: a.count() })),
+      this.prisma.orm.public.DoctorProfile.where({
+        isApproved: true,
+      }).aggregate((a) => ({ count: a.count() })),
       this.prisma.orm.public.User.where({ banned: true }).aggregate((a) => ({
         count: a.count(),
       })),
@@ -161,7 +161,15 @@ export class AdminService {
       pendingDoctors: pendingDoctorsResult.count,
       approvedDoctors: approvedDoctorsResult.count,
       bannedUsers: bannedUsersResult.count,
-      recentAppointments,
+      recentAppointments: recentAppointments.map((appointment) => ({
+        id: appointment.id,
+        status: appointment.status,
+        startTime: appointment.startTime,
+        patient: { name: appointment.patient?.name ?? null },
+        doctor: {
+          user: { name: appointment.doctor?.user?.name ?? null },
+        },
+      })),
     }
 
     await this.cache.set("admin:dashboard", stats, 60_000)
@@ -211,11 +219,11 @@ export class AdminService {
       }
       return collection
     }
-    const completedAppointments = () =>
+    const completedAppointmentsQuery = () =>
       hasRange
         ? appointments().where({ status: "COMPLETED" })
         : this.prisma.orm.public.Appointment.where({ status: "COMPLETED" })
-    const cancelledAppointments = () =>
+    const cancelledAppointmentsQuery = () =>
       hasRange
         ? appointments().where({ status: "CANCELLED" })
         : this.prisma.orm.public.Appointment.where({ status: "CANCELLED" })
@@ -251,8 +259,8 @@ export class AdminService {
         .all(),
       auditLogs().aggregate((a) => ({ count: a.count() })),
       appointments().aggregate((a) => ({ count: a.count() })),
-      completedAppointments().aggregate((a) => ({ count: a.count() })),
-      cancelledAppointments().aggregate((a) => ({ count: a.count() })),
+      completedAppointmentsQuery().aggregate((a) => ({ count: a.count() })),
+      cancelledAppointmentsQuery().aggregate((a) => ({ count: a.count() })),
     ])
 
     const auditLogsByAction = [...auditLogsByActionRaw]

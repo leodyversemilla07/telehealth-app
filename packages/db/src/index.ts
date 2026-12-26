@@ -4,21 +4,31 @@
 import type { Scalars } from "@prisma/orm-postgres/components/runtime"
 import type { Models } from "./prisma/contract.d.js"
 
-export { closeDb, contract, db, prisma } from "./prisma/db.js"
-export type { Db } from "./prisma/db.js"
-export type { Contract, Models } from "./prisma/contract.d.js"
+export {
+  SqlConnectionError,
+  SqlQueryError,
+} from "@prisma/orm-family-sql/errors"
+export type { ResultType, Shape } from "@prisma/orm-postgres/components/runtime"
+export type { JsonValue } from "@prisma/orm-postgres/contract-types"
+export type { CreateInput } from "@prisma/orm-postgres/orm-client"
+export {
+  all,
+  and,
+  not,
+  optionalFilters,
+  or,
+} from "@prisma/orm-postgres/orm-client"
 export {
   BigNumber,
   isStructuredError,
   type PostgresTransactionContext,
 } from "@prisma/orm-postgres/runtime"
-export { SqlConnectionError, SqlQueryError } from "@prisma/orm-family-sql/errors"
-export { all, and, not, optionalFilters, or } from "@prisma/orm-postgres/orm-client"
-export type { ResultType, Shape } from "@prisma/orm-postgres/components/runtime"
-export type { CreateInput } from "@prisma/orm-postgres/orm-client"
+export type { Contract, Models } from "./prisma/contract.d.js"
+export type { Db } from "./prisma/db.js"
+export { closeDb, contract, db, prisma } from "./prisma/db.js"
 
 // Native Postgres enums are string unions in the Prisma 8 contract. Re-export
-// const objects + matching union types to preserve the Prisma 7 API shape.
+// const objects + matching union types to preserve the existing API shape.
 export const Role = {
   PATIENT: "PATIENT",
   DOCTOR: "DOCTOR",
@@ -49,8 +59,7 @@ export const PaymentStatus = {
   REFUNDED: "REFUNDED",
   CANCELLED: "CANCELLED",
 } as const
-export type PaymentStatus =
-  (typeof PaymentStatus)[keyof typeof PaymentStatus]
+export type PaymentStatus = (typeof PaymentStatus)[keyof typeof PaymentStatus]
 
 export const VisitType = {
   VIDEO: "VIDEO",
@@ -89,7 +98,8 @@ export type Consultation = Scalars<Models.public_Consultation>
 export type DoctorProfile = Scalars<Models.public_DoctorProfile>
 export type MedicalDocument = Scalars<Models.public_MedicalDocument>
 export type Notification = Scalars<Models.public_Notification>
-export type NotificationPreference = Scalars<Models.public_NotificationPreference>
+export type NotificationPreference =
+  Scalars<Models.public_NotificationPreference>
 export type PatientProfile = Scalars<Models.public_PatientProfile>
 export type Payment = Scalars<Models.public_Payment>
 export type Prescription = Scalars<Models.public_Prescription>

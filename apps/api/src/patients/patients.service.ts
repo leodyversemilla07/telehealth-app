@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
+import type { JsonValue } from "@telehealth/db"
 import type { z } from "zod"
 import { PrismaService } from "../prisma/prisma.service"
 import { updatePatientProfileInput } from "./patients.contracts"
@@ -46,7 +47,7 @@ export class PatientsService {
       ...(data.weight !== undefined ? { weight: data.weight } : {}),
       ...(data.height !== undefined ? { height: data.height } : {}),
       ...(data.medicalHistory !== undefined
-        ? { medicalHistory: data.medicalHistory }
+        ? { medicalHistory: data.medicalHistory as unknown as JsonValue }
         : {}),
     })
   }

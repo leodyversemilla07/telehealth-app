@@ -2,12 +2,12 @@
  * ESM-compatible path alias registration.
  *
  * In development (ts-node / nest start --watch), TypeScript resolves
- * `@/` and `@generated/` via tsconfig.json `paths` automatically.
+ * `@/` via tsconfig.json `paths` automatically.
  *
  * This file is used only when running the compiled JS output WITHOUT
  * `tsc-alias` (e.g., quick dev iteration with `node`). It registers
- * the same path mappings at runtime so `@/` → `dist/src/` and
- * `@generated/` → `dist/generated/` resolve correctly.
+ * the same path mapping at runtime so `@/` → `dist/src/` resolves
+ * correctly.
  *
  * For production builds, `tsc-alias` bakes relative paths into the JS
  * output — no runtime registration needed.
@@ -29,6 +29,5 @@ tsConfigPaths.register({
   baseUrl,
   paths: {
     "@/*": ["dist/src/*"],
-    "@generated/*": ["dist/generated/*"],
   },
 })

@@ -86,8 +86,10 @@ export default function PatientRecordsPage() {
       {!isPending && !error && consultations.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {consultations.map((record) => {
+            const appointment = record.appointment
+            if (!appointment) return null
             const visitDate = new Date(
-              record.appointment.startTime,
+              appointment.startTime,
             ).toLocaleDateString(undefined, {
               year: "numeric",
               month: "long",
@@ -135,10 +137,10 @@ export default function PatientRecordsPage() {
                           <User className="h-3 w-3" /> Doctor
                         </span>
                         <p className="text-foreground font-semibold text-sm">
-                          {record.appointment.doctor?.user?.name || "Doctor"}
+                          {appointment.doctor?.user?.name || "Doctor"}
                         </p>
                         <p className="text-xs text-muted-foreground font-medium">
-                          {record.appointment.doctor?.specialty}
+                          {appointment.doctor?.specialty}
                         </p>
                       </div>
 
@@ -149,23 +151,25 @@ export default function PatientRecordsPage() {
                           <Clock className="h-3 w-3" /> Visit Time
                         </span>
                         <p className="text-foreground font-medium text-sm">
-                          {new Date(
-                            record.appointment.startTime,
-                          ).toLocaleTimeString(undefined, {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            hour12: true,
-                            timeZone: "Asia/Manila",
-                          })}{" "}
+                          {new Date(appointment.startTime).toLocaleTimeString(
+                            undefined,
+                            {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              hour12: true,
+                              timeZone: "Asia/Manila",
+                            },
+                          )}{" "}
                           &mdash;{" "}
-                          {new Date(
-                            record.appointment.endTime,
-                          ).toLocaleTimeString(undefined, {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            hour12: true,
-                            timeZone: "Asia/Manila",
-                          })}
+                          {new Date(appointment.endTime).toLocaleTimeString(
+                            undefined,
+                            {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              hour12: true,
+                              timeZone: "Asia/Manila",
+                            },
+                          )}
                         </p>
                       </div>
                     </div>

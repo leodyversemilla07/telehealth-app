@@ -1,25 +1,18 @@
 import { ServiceUnavailableException } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import { LlmService } from "../ai/llm.service"
 import { ConsentService } from "../consent/consent.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { RecommendationsService } from "./recommendations.service"
 
-type MockPrisma = {
-  doctorProfile: {
-    findMany: jest.Mock
-  }
-}
-
-function buildPrismaMock(): MockPrisma {
-  return {
-    doctorProfile: { findMany: jest.fn() },
-  }
-}
-
 describe("RecommendationsService", () => {
   let service: RecommendationsService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
   let consent: { hasConsented: jest.Mock }
   let llm: {
     completeJson: jest.Mock
@@ -27,14 +20,17 @@ describe("RecommendationsService", () => {
   }
 
   beforeEach(async () => {
-    prisma = buildPrismaMock()
+    prisma = createPrisma8Mock()
     consent = { hasConsented: jest.fn().mockResolvedValue(true) }
     llm = { completeJson: jest.fn(), isConfigured: true }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RecommendationsService,
-        { provide: PrismaService, useValue: prisma },
+        {
+          provide: PrismaService,
+          useValue: prisma as unknown as PrismaService,
+        },
         { provide: ConsentService, useValue: consent },
         { provide: LlmService, useValue: llm },
       ],
@@ -58,7 +54,7 @@ describe("RecommendationsService", () => {
       const doctors = [
         { id: "d1", pricePerVisit: 500, user: { name: "Dr. A" } },
       ]
-      prisma.doctorProfile.findMany.mockResolvedValue(doctors)
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue(doctors)
 
       const result = await service.getRecommendation("pat-1", "chest pain")
 
@@ -66,19 +62,17 @@ describe("RecommendationsService", () => {
         specialties: ["Cardiology", "Internal Medicine"],
         doctors,
       })
-      expect(prisma.doctorProfile.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            isApproved: true,
-            specialty: { in: ["Cardiology", "Internal Medicine"] },
-          }),
-        }),
-      )
+      expect(queryWhere(prisma.orm.public.DoctorProfile.all)).toMatchObject({
+        AND: expect.arrayContaining([
+          { isApproved: true },
+          { specialty: { in: ["Cardiology", "Internal Medicine"] } },
+        ]),
+      })
     })
 
     it("asks the model provider for a list of known specialties", async () => {
       llm.completeJson.mockResolvedValue(["Dermatology"])
-      prisma.doctorProfile.findMany.mockResolvedValue([])
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue([])
 
       await service.getRecommendation("pat-1", "rash")
 
@@ -116,7 +110,7 @@ describe("RecommendationsService", () => {
 
       expect(result.specialties).toEqual([])
       expect(result.doctors).toEqual([])
-      expect(prisma.doctorProfile.findMany).not.toHaveBeenCalled()
+      expect(prisma.orm.public.DoctorProfile.all).not.toHaveBeenCalled()
     })
   })
 
@@ -129,7 +123,7 @@ describe("RecommendationsService", () => {
         specialties: ["General Practice"],
       })
       const doctors = [{ id: "d1", pricePerVisit: 500 }]
-      prisma.doctorProfile.findMany.mockResolvedValue(doctors)
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue(doctors)
 
       const result = await service.checkSymptoms("pat-1", "runny nose")
 

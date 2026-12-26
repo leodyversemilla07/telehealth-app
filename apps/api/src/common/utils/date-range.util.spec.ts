@@ -2,7 +2,7 @@ import {
   addCalendarDays,
   isEmptyRange,
   parsePhtDateRange,
-  toPrismaDateFilter,
+  toDateRangeFilter,
 } from "./date-range.util"
 
 describe("date-range.util", () => {
@@ -55,13 +55,13 @@ describe("date-range.util", () => {
     })
   })
 
-  describe("toPrismaDateFilter", () => {
+  describe("toDateRangeFilter", () => {
     it("should return undefined for an unbounded range", () => {
-      expect(toPrismaDateFilter({})).toBeUndefined()
+      expect(toDateRangeFilter({})).toBeUndefined()
     })
 
     it("should carry both bounds when present", () => {
-      const filter = toPrismaDateFilter(
+      const filter = toDateRangeFilter(
         parsePhtDateRange("2026-11-22", "2026-11-22"),
       )
       expect(filter).toEqual({
@@ -71,7 +71,7 @@ describe("date-range.util", () => {
     })
 
     it("should carry only the lower bound when the range is open-ended", () => {
-      const filter = toPrismaDateFilter(parsePhtDateRange("2026-11-22"))
+      const filter = toDateRangeFilter(parsePhtDateRange("2026-11-22"))
       expect(filter).toEqual({
         gte: new Date("2026-11-21T16:00:00.000Z"),
       })

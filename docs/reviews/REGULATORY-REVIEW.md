@@ -46,7 +46,7 @@ the deployed environment and decides whether they satisfy the rules.
 
 | Control                                         | Evidence                                                                                                                                                                                     |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Doctor registration requires a PRC number       | `prcLicenseNumber` is required at registration (`apps/api/src/doctors/doctors.service.ts`, `packages/db/prisma/schema.prisma`); the PRC number is unique                                     |
+| Doctor registration requires a PRC number       | `prcLicenseNumber` is required at registration (`apps/api/src/doctors/doctors.service.ts`, `packages/db/src/prisma/contract.prisma`); the PRC number is unique                               |
 | Approval is manual and admin-gated              | A registered doctor is not bookable until an administrator approves them (`isApproved`); the `admin.approveDoctor` mutation (`apps/api/src/admin/admin.router.ts`)                           |
 | PRC details are not public                      | The public doctor listing uses an allowlist that excludes the PRC number and email (`apps/api/src/doctors/doctors.service.ts`)                                                               |
 | Expired licences deactivate the doctor          | Daily 2 AM cron (`apps/api/src/retention/retention.service.ts:17`) deactivates doctors whose `prcLicenseExpiry` has passed and cancels their future appointments (`:58-103`)                 |
@@ -185,7 +185,7 @@ that must be captured, and it becomes the schema.
 
 ### R-8 — No record of the consultation modality or the patient's consent to it
 
-**Severity: medium** · `packages/db/prisma/schema.prisma`
+**Severity: medium** · `packages/db/src/prisma/contract.prisma`
 
 `Appointment.type` records the visit modality (`VIDEO`, and any others),
 which is good, and the remote-consultation consent added for R-1 now

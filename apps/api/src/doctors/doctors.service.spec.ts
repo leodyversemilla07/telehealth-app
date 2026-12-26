@@ -1,33 +1,21 @@
 import { NotFoundException } from "@nestjs/common"
 import { Test, TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryInclude,
+  queryLimit,
+  queryOffset,
+  queryWhere,
+} from "@test/mocks/prisma8"
 import { CacheService } from "../common/cache/cache.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { RedisService } from "../redis/redis.service"
 import { DoctorsService } from "./doctors.service"
 
-type MockPrisma = {
-  doctorProfile: {
-    findUnique: jest.Mock
-    findFirst: jest.Mock
-    findMany: jest.Mock
-    update: jest.Mock
-    create: jest.Mock
-    count: jest.Mock
-  }
-  user: {
-    findUnique: jest.Mock
-    findMany: jest.Mock
-    update: jest.Mock
-  }
-  review: {
-    groupBy: jest.Mock
-  }
-  $transaction: jest.Mock
-}
-
 describe("DoctorsService", () => {
   let service: DoctorsService
-  let prisma: MockPrisma
+  let prisma: Prisma8Mock
   const originalRedisUrl = process.env.REDIS_URL
 
   afterEach(() => {
@@ -38,46 +26,27 @@ describe("DoctorsService", () => {
     }
   })
 
-  function buildMock(): MockPrisma {
-    return {
-      doctorProfile: {
-        findUnique: jest.fn(),
-        findFirst: jest.fn(),
-        findMany: jest.fn(),
-        update: jest.fn(),
-        create: jest.fn(),
-        count: jest.fn(),
-      },
-      user: {
-        findUnique: jest.fn(),
-        findMany: jest.fn(),
-        update: jest.fn(),
-      },
-      review: {
-        groupBy: jest.fn(),
-      },
-      $transaction: jest.fn(),
-    }
-  }
-
   beforeEach(async () => {
     delete process.env.REDIS_URL
-    const prismaMock = buildMock()
+    const prismaMock = createPrisma8Mock()
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DoctorsService,
         CacheService,
         RedisService,
-        { provide: PrismaService, useValue: prismaMock },
+        {
+          provide: PrismaService,
+          useValue: prismaMock as unknown as PrismaService,
+        },
       ],
     }).compile()
 
     service = module.get<DoctorsService>(DoctorsService)
     prisma = prismaMock
 
-    // Default mock for review.groupBy (used by findApproved and findById)
-    prisma.review.groupBy.mockResolvedValue([])
+    // Default mock for rating aggregates (used by findApproved and findById)
+    prisma.orm.public.Review.aggregate.mockResolvedValue([])
   })
 
   // ─── findApproved ─────────────────────────────────────────────────────
@@ -89,20 +58,18 @@ describe("DoctorsService", () => {
           id: "doc-1",
           specialty: "Cardiology",
           isApproved: true,
-          _count: { reviews: 2 },
           user: { name: "Dr. Cruz" },
         },
         {
           id: "doc-2",
           specialty: "Dermatology",
           isApproved: true,
-          _count: { reviews: 0 },
           user: { name: "Dr. Reyes" },
         },
       ]
-      prisma.doctorProfile.findMany.mockResolvedValue(doctors)
-      prisma.review.groupBy.mockResolvedValue([
-        { doctorId: "doc-1", _avg: { rating: 4.5 } },
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue(doctors)
+      prisma.orm.public.Review.aggregate.mockResolvedValue([
+        { doctorId: "doc-1", avgRating: 4.5, count: 2 },
       ])
 
       const result = await service.findApproved()
@@ -120,35 +87,36 @@ describe("DoctorsService", () => {
     })
 
     it("never requests the doctor's email on the public listing", async () => {
-      prisma.doctorProfile.findMany.mockResolvedValue([])
-      prisma.review.groupBy.mockResolvedValue([])
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue([])
+      prisma.orm.public.Review.aggregate.mockResolvedValue([])
 
       await service.findApproved()
 
-      const callArgs = prisma.doctorProfile.findMany.mock.calls[0][0]
-      const userSelect = (
-        callArgs as { select: { user: { select: Record<string, unknown> } } }
-      ).select.user.select
-      expect(userSelect).not.toHaveProperty("email")
-      expect(userSelect).toHaveProperty("name")
+      const include = queryInclude(prisma.orm.public.DoctorProfile.all)
+      const userSelect = (include.user as { select: string[] }).select
+      expect(userSelect).not.toContain("email")
+      expect(userSelect).toContain("name")
     })
 
     it("should filter by specialty when provided", async () => {
-      prisma.doctorProfile.findMany.mockResolvedValue([])
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue([])
 
       await service.findApproved({ specialty: "Cardiology" })
 
-      expect(prisma.doctorProfile.findMany).toHaveBeenCalled()
+      expect(prisma.orm.public.DoctorProfile.all).toHaveBeenCalled()
+      expect(queryWhere(prisma.orm.public.DoctorProfile.all)).toMatchObject({
+        specialty: { ilike: "%Cardiology%" },
+      })
     })
 
     it("should search by name when search term provided", async () => {
-      prisma.doctorProfile.findMany.mockResolvedValue([])
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue([])
 
       await service.findApproved({ search: "Cruz" })
 
-      expect(prisma.doctorProfile.findMany).toHaveBeenCalled()
-      const call = prisma.doctorProfile.findMany.mock.calls[0][0]
-      expect(JSON.stringify(call)).toContain("Cruz")
+      expect(prisma.orm.public.DoctorProfile.all).toHaveBeenCalled()
+      const where = queryWhere(prisma.orm.public.DoctorProfile.all)
+      expect(JSON.stringify(where)).toContain("Cruz")
     })
   })
 
@@ -168,32 +136,26 @@ describe("DoctorsService", () => {
         pricePerVisit: "500",
       }
 
-      prisma.user.findUnique.mockResolvedValue({ id: "user-1" })
-      prisma.doctorProfile.findUnique
+      prisma.orm.public.User.first.mockResolvedValue({ id: "user-1" })
+      prisma.orm.public.DoctorProfile.first
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(null)
-      prisma.$transaction.mockImplementation(async (callback) =>
-        callback({
-          user: { update: prisma.user.update },
-          doctorProfile: { create: prisma.doctorProfile.create },
-        }),
-      )
-      prisma.doctorProfile.create.mockResolvedValue(created)
+      prisma.orm.public.DoctorProfile.create.mockResolvedValue(created)
 
       await expect(service.register("user-1", dto)).resolves.toEqual({
         ...created,
         pricePerVisit: 500,
       })
-      expect(prisma.user.update).toHaveBeenCalledWith({
-        where: { id: "user-1" },
-        data: { role: "DOCTOR" },
+      expect(prisma.orm.public.User.updateFirst).toHaveBeenCalledWith({
+        role: "DOCTOR",
       })
-      expect(prisma.doctorProfile.create).toHaveBeenCalledWith(
+      expect(queryWhere(prisma.orm.public.User.updateFirst)).toEqual({
+        id: "user-1",
+      })
+      expect(prisma.orm.public.DoctorProfile.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({
-            userId: "user-1",
-            isApproved: false,
-          }),
+          userId: "user-1",
+          isApproved: false,
         }),
       )
     })
@@ -203,7 +165,7 @@ describe("DoctorsService", () => {
 
   describe("findById", () => {
     it("should throw NotFoundException if doctor not found", async () => {
-      prisma.doctorProfile.findFirst.mockResolvedValue(null)
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue(null)
 
       await expect(service.findById("nonexistent")).rejects.toThrow(
         NotFoundException,
@@ -215,11 +177,10 @@ describe("DoctorsService", () => {
         id: "doc-1",
         specialty: "Cardiology",
         isApproved: true,
-        _count: { reviews: 5 },
       }
-      prisma.doctorProfile.findFirst.mockResolvedValue(profile)
-      prisma.review.groupBy.mockResolvedValue([
-        { doctorId: "doc-1", _avg: { rating: 4.2 } },
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue(profile)
+      prisma.orm.public.Review.aggregate.mockResolvedValue([
+        { doctorId: "doc-1", avgRating: 4.2, count: 5 },
       ])
 
       const result = await service.findById("doc-1")
@@ -235,7 +196,7 @@ describe("DoctorsService", () => {
 
   describe("findByUserId", () => {
     it("should throw NotFoundException if no doctor profile for user", async () => {
-      prisma.doctorProfile.findUnique.mockResolvedValue(null)
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue(null)
 
       await expect(service.findByUserId("user-no-doc")).rejects.toThrow(
         NotFoundException,
@@ -249,7 +210,7 @@ describe("DoctorsService", () => {
         specialty: "Cardiology",
         pricePerVisit: "500",
       }
-      prisma.doctorProfile.findUnique.mockResolvedValue(profile)
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue(profile)
 
       const result = await service.findByUserId("user-1")
       expect(result).toEqual({ ...profile, pricePerVisit: 500 })
@@ -260,7 +221,7 @@ describe("DoctorsService", () => {
 
   describe("approve", () => {
     it("should throw NotFoundException if doctor not found", async () => {
-      prisma.doctorProfile.findUnique.mockResolvedValue(null)
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue(null)
 
       await expect(service.approve("nonexistent")).rejects.toThrow(
         NotFoundException,
@@ -270,14 +231,17 @@ describe("DoctorsService", () => {
     it("should update isApproved to true", async () => {
       const profile = { id: "doc-1", isApproved: false }
       const updated = { id: "doc-1", isApproved: true, pricePerVisit: "750" }
-      prisma.doctorProfile.findUnique.mockResolvedValue(profile)
-      prisma.doctorProfile.update.mockResolvedValue(updated)
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue(profile)
+      prisma.orm.public.DoctorProfile.updateFirst.mockResolvedValue(updated)
 
       const result = await service.approve("doc-1")
       expect(result).toEqual({ ...updated, pricePerVisit: 750 })
-      expect(prisma.doctorProfile.update).toHaveBeenCalledWith(
-        expect.objectContaining({ data: { isApproved: true } }),
-      )
+      expect(prisma.orm.public.DoctorProfile.updateFirst).toHaveBeenCalledWith({
+        isApproved: true,
+      })
+      expect(queryWhere(prisma.orm.public.DoctorProfile.updateFirst)).toEqual({
+        id: "doc-1",
+      })
     })
   })
 
@@ -285,7 +249,7 @@ describe("DoctorsService", () => {
 
   describe("reject", () => {
     it("should throw NotFoundException if doctor not found", async () => {
-      prisma.doctorProfile.findUnique.mockResolvedValue(null)
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue(null)
 
       await expect(service.reject("nonexistent")).rejects.toThrow(
         NotFoundException,
@@ -301,24 +265,23 @@ describe("DoctorsService", () => {
         rejectionReason: "PRC number could not be validated",
         pricePerVisit: "750",
       }
-      prisma.doctorProfile.findUnique.mockResolvedValue(profile)
-      prisma.doctorProfile.update.mockResolvedValue(updated)
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue(profile)
+      prisma.orm.public.DoctorProfile.updateFirst.mockResolvedValue(updated)
 
       const result = await service.reject(
         "doc-1",
         "PRC number could not be validated",
       )
       expect(result).toEqual({ ...updated, pricePerVisit: 750 })
-      expect(prisma.doctorProfile.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: {
-            isApproved: false,
-            rejectionReason: "PRC number could not be validated",
-            isVerified: false,
-            verifiedAt: null,
-          },
-        }),
-      )
+      expect(prisma.orm.public.DoctorProfile.updateFirst).toHaveBeenCalledWith({
+        isApproved: false,
+        rejectionReason: "PRC number could not be validated",
+        isVerified: false,
+        verifiedAt: null,
+      })
+      expect(queryWhere(prisma.orm.public.DoctorProfile.updateFirst)).toEqual({
+        id: "doc-1",
+      })
     })
   })
 
@@ -326,91 +289,101 @@ describe("DoctorsService", () => {
 
   describe("verify", () => {
     it("should set isVerified with a verifiedAt timestamp", async () => {
-      prisma.doctorProfile.findUnique.mockResolvedValue({ id: "doc-1" })
-      prisma.doctorProfile.update.mockResolvedValue({ id: "doc-1" })
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue({ id: "doc-1" })
+      prisma.orm.public.DoctorProfile.updateFirst.mockResolvedValue({
+        id: "doc-1",
+      })
 
       await service.verify("doc-1")
-      expect(prisma.doctorProfile.update).toHaveBeenCalledWith(
+      expect(prisma.orm.public.DoctorProfile.updateFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ isVerified: true }),
+          isVerified: true,
+          verifiedAt: expect.any(Date),
         }),
       )
+      expect(queryWhere(prisma.orm.public.DoctorProfile.updateFirst)).toEqual({
+        id: "doc-1",
+      })
     })
   })
 
   describe("unverify", () => {
     it("should clear isVerified and verifiedAt", async () => {
-      prisma.doctorProfile.findUnique.mockResolvedValue({ id: "doc-1" })
-      prisma.doctorProfile.update.mockResolvedValue({ id: "doc-1" })
+      prisma.orm.public.DoctorProfile.first.mockResolvedValue({ id: "doc-1" })
+      prisma.orm.public.DoctorProfile.updateFirst.mockResolvedValue({
+        id: "doc-1",
+      })
 
       await service.unverify("doc-1")
-      expect(prisma.doctorProfile.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: { isVerified: false, verifiedAt: null },
-        }),
-      )
+      expect(prisma.orm.public.DoctorProfile.updateFirst).toHaveBeenCalledWith({
+        isVerified: false,
+        verifiedAt: null,
+      })
+      expect(queryWhere(prisma.orm.public.DoctorProfile.updateFirst)).toEqual({
+        id: "doc-1",
+      })
     })
   })
 
   describe("findAll", () => {
     beforeEach(() => {
-      prisma.doctorProfile.findMany.mockResolvedValue([])
-      prisma.doctorProfile.count.mockResolvedValue(0)
+      prisma.orm.public.DoctorProfile.all.mockResolvedValue([])
+      prisma.orm.public.DoctorProfile.aggregate.mockResolvedValue({ count: 0 })
     })
 
     it("should filter by a case-insensitive search term", async () => {
       await service.findAll(25, 0, { search: "santos" })
 
-      expect(prisma.doctorProfile.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            OR: [
-              { specialty: { contains: "santos", mode: "insensitive" } },
-              { prcLicenseNumber: { contains: "santos", mode: "insensitive" } },
-              { user: { email: { contains: "santos", mode: "insensitive" } } },
-              { user: { name: { contains: "santos", mode: "insensitive" } } },
-            ],
+      expect(queryWhere(prisma.orm.public.DoctorProfile.all)).toEqual({
+        OR: [
+          { specialty: { ilike: "%santos%" } },
+          { prcLicenseNumber: { ilike: "%santos%" } },
+          {
+            user: {
+              some: {
+                OR: [
+                  { email: { ilike: "%santos%" } },
+                  { name: { ilike: "%santos%" } },
+                ],
+              },
+            },
           },
-          take: 25,
-          skip: 0,
-        }),
-      )
+        ],
+      })
+      expect(queryLimit(prisma.orm.public.DoctorProfile.all)).toBe(25)
+      expect(queryOffset(prisma.orm.public.DoctorProfile.all)).toBe(0)
     })
 
     it("should map PENDING to unapproved profiles without a reason", async () => {
       await service.findAll(50, 0, { status: "PENDING" })
 
-      expect(prisma.doctorProfile.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { isApproved: false, rejectionReason: null },
-        }),
-      )
+      expect(queryWhere(prisma.orm.public.DoctorProfile.all)).toEqual({
+        AND: [{ isApproved: false }, { rejectionReason: { isNull: true } }],
+      })
     })
 
     it("should map REJECTED to unapproved profiles carrying a reason", async () => {
       await service.findAll(50, 0, { status: "REJECTED" })
 
-      expect(prisma.doctorProfile.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { isApproved: false, rejectionReason: { not: null } },
-        }),
-      )
+      expect(queryWhere(prisma.orm.public.DoctorProfile.all)).toEqual({
+        AND: [{ isApproved: false }, { rejectionReason: { isNotNull: true } }],
+      })
     })
 
     it("should map APPROVED to approved profiles", async () => {
       await service.findAll(50, 0, { status: "APPROVED" })
 
-      expect(prisma.doctorProfile.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { isApproved: true } }),
-      )
+      expect(queryWhere(prisma.orm.public.DoctorProfile.all)).toEqual({
+        isApproved: true,
+      })
     })
 
     it("should return status counts that ignore the selected status", async () => {
-      prisma.doctorProfile.count
-        .mockResolvedValueOnce(3) // total (filtered by status)
-        .mockResolvedValueOnce(4) // pending
-        .mockResolvedValueOnce(5) // approved
-        .mockResolvedValueOnce(6) // rejected
+      prisma.orm.public.DoctorProfile.aggregate
+        .mockResolvedValueOnce({ count: 3 }) // total (filtered by status)
+        .mockResolvedValueOnce({ count: 4 }) // pending
+        .mockResolvedValueOnce({ count: 5 }) // approved
+        .mockResolvedValueOnce({ count: 6 }) // rejected
 
       const result = await service.findAll(50, 0, { status: "PENDING" })
 
@@ -419,9 +392,10 @@ describe("DoctorsService", () => {
         APPROVED: 5,
         REJECTED: 6,
       })
+      expect(prisma.orm.public.DoctorProfile.aggregate).toHaveBeenCalledTimes(4)
       // The facet must ignore the selected status so the pills stay stable.
-      expect(prisma.doctorProfile.count).toHaveBeenCalledWith({
-        where: { isApproved: true },
+      expect(queryWhere(prisma.orm.public.DoctorProfile.aggregate, 2)).toEqual({
+        isApproved: true,
       })
     })
   })

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 #
-# Telehealth API — production image (NestJS + Prisma 7 + driver adapter).
+# Telehealth API — production image (NestJS + Prisma ORM 8).
 #
 # Build from the REPOSITORY ROOT (the pnpm workspace must be complete):
 #   docker build -f apps/api/Dockerfile -t telehealth-api .
@@ -11,7 +11,7 @@
 #   builder  — full source, compiles the workspace packages and the API,
 #              then produces a self-contained production deployment of the
 #              api package (pnpm deploy: prod deps + workspace deps injected)
-#   migrator — builder image + Prisma CLI, used for `migrate deploy`/seed
+#   migrator — builder image + Prisma CLI, used for `db migrate`/seed
 #   runtime  — the deployed artifact only; no compilers, no dev dependencies
 #
 ARG NODE_VERSION=24
@@ -26,9 +26,8 @@ RUN corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate
 WORKDIR /app
 
 # ───────────────────────────────────────────────────────── toolchain ──
-# The Prisma schema engine (used by `migrate deploy`) is a native binary
-# linked against OpenSSL; node:bookworm-slim ships neither the `openssl`
-# binary nor the detection Prisma uses to pick its engine build.
+# OpenSSL + CA certificates for TLS connections to managed PostgreSQL and the
+# Prisma CLI/migration toolchain.
 FROM base AS toolchain
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssl ca-certificates \
@@ -50,11 +49,12 @@ COPY packages/typescript-config packages/typescript-config
 # already exist in the layer:
 #   - apps/api/scripts: the api postinstall (chmod of the nestjs-trpc binary)
 #   - packages/env:    the root postinstall builds it (tsc)
-#   - packages/db:     the root postinstall generates the Prisma client
+#   - packages/db:     the root postinstall emits the Prisma 8 contract
 COPY apps/api/scripts apps/api/scripts
 COPY packages/env/src packages/env/src
 COPY packages/env/tsconfig.json packages/env/tsconfig.json
 COPY packages/db/prisma packages/db/prisma
+COPY packages/db/src/prisma packages/db/src/prisma
 COPY packages/db/prisma.config.ts packages/db/prisma.config.ts
 COPY packages/db/tsconfig.json packages/db/tsconfig.json
 
@@ -76,12 +76,12 @@ RUN pnpm --filter @telehealth/env build \
  && pnpm deploy --filter api --prod /out
 
 # ────────────────────────────────────────────────────────── migrator ──
-# Same image as the builder (it carries the Prisma CLI, the schema and the
+# Same image as the builder (it carries the Prisma CLI, the contract and the
 # migrations) but with a one-shot command: schema changes are applied by an
 # explicit job, never by the API container on boot.
 FROM builder AS migrator
 ENV NODE_ENV=production
-CMD ["pnpm", "--filter", "@telehealth/db", "exec", "prisma", "migrate", "deploy"]
+CMD ["pnpm", "--filter", "@telehealth/db", "run", "migrate"]
 
 # ─────────────────────────────────────────────────────────── runtime ──
 FROM base AS runtime

@@ -42,7 +42,7 @@ flowchart TB
   REST --> Services
   Socket --> Services
 
-  Services --> Prisma["Prisma 7"]
+  Services --> Prisma["Prisma ORM 8"]
   Prisma --> PG[("PostgreSQL 16")]
   Services --> Redis[("Redis<br/>optional")]
   Services --> LiveKit["LiveKit"]
@@ -158,7 +158,7 @@ needs to re-compress the payload.
 | Language                     | TypeScript 6                                                               |
 | RPC                          | tRPC 11 via `nestjs-trpc`                                                  |
 | Validation                   | Zod (tRPC contracts, REST bodies, environment)                             |
-| Database                     | PostgreSQL 16, Prisma 7 with `@prisma/adapter-pg`                          |
+| Database                     | PostgreSQL 16, Prisma ORM 8                                                |
 | Auth                         | Better Auth 1.7 — email/password, verification, TOTP 2FA, lockout, RBAC    |
 | Real-time                    | Socket.IO with an optional Redis adapter                                   |
 | Video                        | LiveKit server SDK                                                         |
@@ -300,11 +300,11 @@ Additional safeguards:
 
 ## Database
 
-The schema, migrations, seed, and shared Prisma client live in `packages/db`:
+The contract, migrations, seed, and shared Prisma client live in `packages/db`:
 
-- Schema: `packages/db/prisma/schema.prisma`
-- Migrations: `packages/db/prisma/migrations`
-- Generated client: `packages/db/generated/prisma`, re-exported through `@telehealth/db`
+- Contract: `packages/db/src/prisma/contract.prisma`
+- Migrations: `packages/db/migrations/app`
+- Shared client: `packages/db/src/prisma/db.ts`, re-exported through `@telehealth/db`
 
 There are 21 models across five areas:
 
@@ -317,13 +317,13 @@ There are 21 models across five areas:
 Common database commands, from the repository root:
 
 ```bash
-pnpm migrate        # prisma7 migrate deploy
-pnpm db:reset       # reset, migrate, and seed
+pnpm migrate        # apply committed Prisma 8 migrations
+pnpm db:update      # reconcile a dev database with the contract (no migration file)
 pnpm seed           # seed demo data only
-pnpm db:studio      # Prisma Studio (Prisma 7 CLI)
+pnpm db:studio      # Prisma Studio
 ```
 
-The Prisma client uses `@prisma/adapter-pg`, which is compatible with PgBouncer-style connection poolers. `DATABASE_SSL_CA` can supply a PEM certificate for managed PostgreSQL.
+The shared client uses `pg` (node-postgres) directly, which is compatible with PgBouncer-style connection poolers. TLS is enabled automatically for remote hosts or `sslmode=require`/`prefer`; `DATABASE_SSL_CA` can supply a PEM certificate for managed PostgreSQL.
 
 ## Background jobs
 
@@ -476,7 +476,8 @@ From the repository root:
 ```bash
 pnpm install
 cp .env.example .env   # then fill in DATABASE_URL and BETTER_AUTH_SECRET
-pnpm db:reset
+pnpm migrate
+pnpm seed
 pnpm --filter api dev
 ```
 
@@ -502,7 +503,7 @@ Run these from `apps/api` or scope them with `pnpm --filter api <script>`.
 | `test`          | Jest unit and service tests                      |
 | `test:watch`    | Jest in watch mode                               |
 | `test:cov`      | Jest with coverage gates                         |
-| `test:e2e`      | HTTP e2e with a mocked Prisma client             |
+| `test:e2e`      | HTTP e2e with a mocked Prisma 8 client           |
 | `test:e2e:db`   | Full-stack e2e against real PostgreSQL and Redis |
 | `trpc:generate` | Regenerate the committed tRPC contract           |
 | `trpc:watch`    | Regenerate the contract on router changes        |
@@ -526,7 +527,7 @@ The `ci` workflow runs formatting, linting, type-checking, unit tests, coverage,
 ## Operations
 
 - **Health:** `GET /` is a lightweight liveness probe; `GET /health` is the readiness probe (database connectivity + latency, `503` when the database is unreachable) and `GET /api` returns the same payload.
-- **Container image:** `apps/api/Dockerfile` builds a multi-stage image whose runtime layer carries only the production dependency closure (`pnpm deploy --prod`). The `migrator` target provides the Prisma CLI for `migrate deploy`/seed jobs — the API never migrates on boot.
+- **Container image:** `apps/api/Dockerfile` builds a multi-stage image whose runtime layer carries only the production dependency closure (`pnpm deploy --prod`). The `migrator` target provides the Prisma CLI for `db migrate`/seed jobs — the API never migrates on boot.
 - **Logging:** Pino structured logs, with a request ID attached to every response as `X-Request-Id`.
 - **Errors:** stable machine-readable `code` values from the shared error table, plus `details` for validation failures.
 - **Rate limits:** `429` responses include `Retry-After` and `X-RateLimit-*` headers.
@@ -545,4 +546,4 @@ The `ci` workflow runs formatting, linting, type-checking, unit tests, coverage,
 - [Web README](../web/README.md) — routes, data fetching, and frontend architecture
 - [Software Requirements Specification](../../docs/SRS.md) — product scope, requirements, data model, and route map
 - [Design System](../../docs/DESIGN-SYSTEM.md) — color tokens and component usage
-- [Prisma schema](../../packages/db/prisma/schema.prisma) — database models and relations
+- [Prisma contract](../../packages/db/src/prisma/contract.prisma) — database models and relations

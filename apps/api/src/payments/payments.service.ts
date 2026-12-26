@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from "@nestjs/common"
 import type { Payment, PaymentStatus } from "@telehealth/db"
+import { BigNumber } from "@telehealth/db"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { ERROR_CODES } from "../common/errors/error-codes"
 import { PrismaService } from "../prisma/prisma.service"
@@ -50,9 +51,12 @@ export interface PaymentDto {
 type PaymentWithAppointment = Payment & {
   appointment: {
     startTime: Date
-    doctor: { userId: string; user: { name: string | null } }
-  }
-  patient: { name: string | null; email: string }
+    doctor: {
+      userId: string
+      user: { name: string | null } | null
+    } | null
+  } | null
+  patient: { name: string | null; email: string } | null
 }
 
 /**
@@ -79,10 +83,16 @@ export class PaymentsService {
   ) {}
 
   private paymentQuery() {
-    return this.prisma.orm.public.Payment.include("appointment", (appointment) =>
-      appointment.select("startTime").include("doctor", (doctor) =>
-        doctor.select("userId").include("user", (user) => user.select("name")),
-      ),
+    return this.prisma.orm.public.Payment.include(
+      "appointment",
+      (appointment) =>
+        appointment
+          .select("startTime")
+          .include("doctor", (doctor) =>
+            doctor
+              .select("userId")
+              .include("user", (user) => user.select("name")),
+          ),
     ).include("patient", (patient) => patient.select("name", "email"))
   }
 
@@ -105,10 +115,11 @@ export class PaymentsService {
       failureReason: payment.failureReason,
       createdAt: payment.createdAt.toISOString(),
       patientId: payment.patientId,
-      patientName: payment.patient.name,
-      patientEmail: payment.patient.email,
-      doctorName: payment.appointment.doctor.user.name,
-      appointmentStartTime: payment.appointment.startTime.toISOString(),
+      patientName: payment.patient?.name ?? null,
+      patientEmail: payment.patient?.email ?? null,
+      doctorName: payment.appointment?.doctor?.user?.name ?? null,
+      appointmentStartTime:
+        payment.appointment?.startTime.toISOString() ?? null,
     }
   }
 
@@ -132,6 +143,9 @@ export class PaymentsService {
       .first()
 
     if (!appointment) throw new NotFoundException("Appointment not found")
+    if (!appointment.doctor || !appointment.patient) {
+      throw new NotFoundException("Appointment not found")
+    }
     if (appointment.patientId !== patientId) {
       throw new ForbiddenException(
         "This appointment belongs to another patient",
@@ -176,7 +190,7 @@ export class PaymentsService {
       reference,
       amount: amountInMinorUnits,
       currency: this.providers.paymentCurrency,
-      description: `Consultation with Dr. ${appointment.doctor.user.name ?? "doctor"}`,
+      description: `Consultation with Dr. ${appointment.doctor.user?.name ?? "doctor"}`,
       successUrl: `${this.webUrl}/patient/appointments/${appointmentId}?payment=success`,
       cancelUrl: `${this.webUrl}/patient/appointments/${appointmentId}?payment=cancelled`,
       customer: {
@@ -190,7 +204,7 @@ export class PaymentsService {
       create: {
         appointmentId,
         patientId,
-        amount,
+        amount: new BigNumber(amount),
         currency: this.providers.paymentCurrency,
         provider: provider.name,
         reference,
@@ -239,7 +253,7 @@ export class PaymentsService {
     if (!payment) throw new NotFoundException("Payment not found")
 
     const isPatient = payment.patientId === actorId
-    const isDoctor = payment.appointment.doctor.userId === actorId
+    const isDoctor = payment.appointment?.doctor?.userId === actorId
     if (role !== "ADMIN" && !isPatient && !isDoctor) {
       throw new ForbiddenException("You cannot view this payment")
     }
@@ -291,6 +305,7 @@ export class PaymentsService {
         paidAt: new Date(),
         failureReason: null,
       })
+    if (!updated) throw new NotFoundException("Payment not found")
 
     try {
       await this.auditLogs.createLog(
@@ -450,6 +465,7 @@ export class PaymentsService {
     const updated = await this.paymentQuery()
       .where({ id: payment.id })
       .updateFirst({ status: "REFUNDED", refundedAt: new Date() })
+    if (!updated) throw new NotFoundException("Payment not found")
 
     try {
       await this.auditLogs.createLog(
@@ -500,6 +516,7 @@ export class PaymentsService {
         paidAt: status === "PAID" ? new Date() : payment.paidAt,
         refundedAt: status === "REFUNDED" ? new Date() : payment.refundedAt,
       })
+    if (!updated) throw new NotFoundException("Payment not found")
 
     try {
       await this.auditLogs.createLog(

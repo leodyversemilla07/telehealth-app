@@ -296,16 +296,20 @@ export class RecordsService {
     if (!consultation) {
       throw new NotFoundException("Consultation not found")
     }
+    const appointment = consultation.appointment
+    if (!appointment) {
+      throw new NotFoundException("Consultation not found")
+    }
 
     // Authorization checks
     if (role === "PATIENT") {
-      if (consultation.appointment.patientId !== userId) {
+      if (appointment.patientId !== userId) {
         throw new ForbiddenException("Not your medical record")
       }
     } else if (role === "DOCTOR") {
       const isAuthorized = await this.isDoctorAuthorized(
         userId,
-        consultation.appointment.doctorId,
+        appointment.doctorId,
       )
       if (!isAuthorized) {
         throw new ForbiddenException("Not your medical record")
@@ -317,7 +321,7 @@ export class RecordsService {
     await this.auditLogs.createLog(
       userId,
       "Viewed consultation record",
-      consultation.appointment.patientId,
+      appointment.patientId,
       `Appointment: ${appointmentId}; consultation: ${consultation.id}`,
     )
     return consultation

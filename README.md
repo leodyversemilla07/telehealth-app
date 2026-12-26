@@ -76,7 +76,7 @@ The monorepo is organized around a typed tRPC/REST API, a Next.js application, a
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | Frontend     | Next.js 16 (App Router, Turbopack), React 19, Tailwind CSS v4, Base UI, TanStack Query, Socket.IO client, LiveKit Components |
 | Backend      | NestJS 12, Express 5, tRPC 11, Zod, Pino, Socket.IO                                                                          |
-| Data         | PostgreSQL 16, Prisma 7 with `@prisma/adapter-pg`, Redis (optional for shared rate limits, cache, and Socket.IO rooms)       |
+| Data         | PostgreSQL 16, Prisma ORM 8, Redis (optional for shared rate limits, cache, and Socket.IO rooms)                             |
 | Auth         | Better Auth 1.7 — email/password, email verification, TOTP 2FA, account lockout, RBAC                                        |
 | Integrations | LiveKit (video), Resend (email), a configurable model provider (AI recommendations), S3-compatible storage, Web Push (VAPID) |
 | Tooling      | pnpm 12.23.0, Turborepo 2.11, Biome 2, TypeScript 6, Jest 30, Vitest 5, Playwright 1.65.1                                    |
@@ -111,7 +111,7 @@ telehealth-app/
 │   └── web/                 # Next.js app — patient, doctor, and admin portals
 ├── packages/
 │   ├── auth/                # Better Auth server/client config, password and lockout utilities
-│   ├── db/                  # Prisma schema, migrations, seed, shared PrismaClient
+│   ├── db/                  # Prisma 8 contract, migrations, seed, shared DB client
 │   ├── env/                 # Root .env loader and validation
 │   ├── shared/              # Shared Zod schemas, types, and utilities
 │   ├── typescript-config/   # Shared TypeScript configuration
@@ -151,7 +151,7 @@ cp .env.example .env
 Set at minimum:
 
 ```dotenv
-DATABASE_URL="postgresql://user:password@localhost:5432/telehealth?schema=public"
+DATABASE_URL="postgresql://user:password@localhost:5432/telehealth"
 BETTER_AUTH_SECRET="<at least 32 characters>"
 BETTER_AUTH_URL="http://localhost:3001"
 CORS_ORIGIN="http://localhost:3000,http://localhost:3001"
@@ -170,15 +170,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ### 3. Set up the database
 
 ```bash
-pnpm db:reset   # migrate, reset, and seed
-```
-
-Or run the steps separately:
-
-```bash
-pnpm migrate    # prisma migrate deploy
+pnpm migrate    # apply committed Prisma 8 migrations
 pnpm seed       # seed demo data
 ```
+
+While iterating on the schema locally, `pnpm db:update` reconciles a development database with the current contract without writing a migration file.
 
 The seed script creates demo admin, doctor, and patient accounts. See `packages/db/prisma/seed.ts` for the credentials and seeded profiles.
 
@@ -240,10 +236,11 @@ Run these from the repository root.
 | `pnpm test:api`              | Run API unit tests                         |
 | `pnpm test:web`              | Run web unit tests                         |
 | `pnpm test:e2e`              | Run the web Playwright suite               |
-| `pnpm migrate`               | Apply Prisma migrations                    |
-| `pnpm db:reset`              | Reset the database and seed it             |
+| `pnpm migrate`               | Apply committed Prisma 8 migrations        |
+| `pnpm db:update`             | Sync a dev database with the contract      |
 | `pnpm db:seed` / `pnpm seed` | Seed demo data                             |
 | `pnpm db:studio`             | Open Prisma Studio                         |
+| `pnpm contract:emit`         | Regenerate the emitted contract artefacts  |
 
 Scoped commands are also available, for example `pnpm --filter api test:e2e` and `pnpm --filter web test:cov`.
 
@@ -292,16 +289,18 @@ API errors use a consistent shape: `{ error, code, details? }`.
 
 ## Database
 
-The Prisma schema, migrations, seed, and shared client live in `packages/db`:
+The Prisma 8 contract, migrations, seed, and shared client live in `packages/db`:
 
-- Schema: `packages/db/prisma/schema.prisma`
-- Migrations: `packages/db/prisma/migrations`
-- Generated client: `packages/db/generated/prisma`, re-exported through `@telehealth/db`
+- Contract: `packages/db/src/prisma/contract.prisma` (emits `contract.json` and `contract.d.ts` beside it)
+- Migrations: `packages/db/migrations/app` with contract snapshots in `packages/db/migrations/snapshots`
+- Shared client: `packages/db/src/prisma/db.ts`, re-exported through `@telehealth/db`
 
-Create a new migration after editing the schema:
+Create a new migration after editing the contract:
 
 ```bash
-pnpm --filter @telehealth/db exec prisma7 migrate dev --name <migration-name>
+pnpm contract:emit
+pnpm --filter @telehealth/db exec prisma migration plan --name <migration-name>
+pnpm migrate
 ```
 
 There are 21 models across five areas:
@@ -331,7 +330,7 @@ There are 21 models across five areas:
 
 ```bash
 pnpm test                          # all unit tests
-pnpm --filter api test:e2e         # API HTTP e2e with a mocked Prisma client
+pnpm --filter api test:e2e         # API HTTP e2e with a mocked Prisma 8 runtime
 pnpm --filter api test:e2e:db      # API e2e against real Postgres and Redis
 pnpm --filter web test:e2e         # Playwright end-to-end suite
 pnpm --filter api test:cov         # API coverage gate

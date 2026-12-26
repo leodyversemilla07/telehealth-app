@@ -1,5 +1,12 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
+import {
+  createPrisma8Mock,
+  type Prisma8Mock,
+  queryContext,
+  queryWhere,
+  whereArgs,
+} from "@test/mocks/prisma8"
 import { AdminService } from "../admin/admin.service"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { CacheService } from "../common/cache/cache.service"
@@ -10,9 +17,44 @@ import { RedisService } from "../redis/redis.service"
 import { SecurityAlertsService } from "../security-alerts/security-alerts.service"
 import { UsersService } from "../users/users.service"
 
+/**
+ * Evaluate the raw `where` callbacks for one field. `queryWhere` normalizes
+ * `Date` values to `{}`, so this helper preserves the exact instant values.
+ */
+function evaluateFieldWhereCallbacks(
+  terminalMock: jest.Mock,
+  field: string,
+  callIndex = -1,
+): unknown[] {
+  const fieldProxy = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (prop !== field) return undefined
+        return new Proxy(
+          {},
+          {
+            get(_opTarget, op) {
+              if (typeof op !== "string") return undefined
+              return (value: unknown) => ({ [field]: { [op]: value } })
+            },
+          },
+        )
+      },
+    },
+  )
+
+  return (whereArgs(terminalMock, callIndex) as unknown[])
+    .filter(
+      (predicate): predicate is (record: unknown) => unknown =>
+        typeof predicate === "function",
+    )
+    .map((predicate) => predicate(fieldProxy))
+}
+
 describe("AdminService (service-level, mocked Prisma)", () => {
   let service: AdminService
-  let prisma: Record<string, jest.Mock | Record<string, jest.Mock>>
+  let prisma: Prisma8Mock
   let usersServiceMock: {
     findAll: jest.Mock
     findById: jest.Mock
@@ -36,41 +78,9 @@ describe("AdminService (service-level, mocked Prisma)", () => {
     }
   })
 
-  function createMockPrisma() {
-    return {
-      user: {
-        findUnique: jest.fn(),
-        findMany: jest.fn(),
-        count: jest.fn().mockResolvedValue(0),
-        update: jest.fn(),
-        groupBy: jest.fn().mockResolvedValue([]),
-      },
-      doctorProfile: {
-        findUnique: jest.fn(),
-        findMany: jest.fn(),
-        count: jest.fn().mockResolvedValue(0),
-        update: jest.fn(),
-      },
-      appointment: {
-        findMany: jest.fn().mockResolvedValue([]),
-        count: jest.fn().mockResolvedValue(0),
-        groupBy: jest.fn().mockResolvedValue([]),
-      },
-      auditLog: {
-        findMany: jest.fn().mockResolvedValue([]),
-        groupBy: jest.fn().mockResolvedValue([]),
-        count: jest.fn().mockResolvedValue(0),
-        create: jest.fn(),
-      },
-      notification: { create: jest.fn() },
-      securityAlert: { create: jest.fn() },
-      $transaction: jest.fn(),
-    }
-  }
-
   beforeEach(async () => {
     delete process.env.REDIS_URL
-    prisma = createMockPrisma()
+    prisma = createPrisma8Mock()
 
     usersServiceMock = {
       findAll: jest.fn(),
@@ -112,15 +122,18 @@ describe("AdminService (service-level, mocked Prisma)", () => {
 
   describe("getDashboardStats()", () => {
     it("should return aggregated dashboard statistics", async () => {
-      ;(prisma.user.count as jest.Mock)
-        .mockResolvedValueOnce(100) // totalUsers
-        .mockResolvedValueOnce(50) // totalPatients
-        .mockResolvedValueOnce(5) // bannedUsers
-      ;(prisma.doctorProfile.count as jest.Mock)
-        .mockResolvedValueOnce(20) // totalDoctors
-        .mockResolvedValueOnce(3) // pendingDoctors
-        .mockResolvedValueOnce(17) // approvedDoctors
-      ;(prisma.appointment.count as jest.Mock).mockResolvedValueOnce(500)
+      prisma.orm.public.User.aggregate
+        .mockResolvedValueOnce({ count: 100 }) // totalUsers
+        .mockResolvedValueOnce({ count: 50 }) // totalPatients
+        .mockResolvedValueOnce({ count: 5 }) // bannedUsers
+      prisma.orm.public.DoctorProfile.aggregate
+        .mockResolvedValueOnce({ count: 20 }) // totalDoctors
+        .mockResolvedValueOnce({ count: 3 }) // pendingDoctors
+        .mockResolvedValueOnce({ count: 17 }) // approvedDoctors
+      prisma.orm.public.Appointment.aggregate.mockResolvedValueOnce({
+        count: 500,
+      })
+      prisma.orm.public.Appointment.all.mockResolvedValueOnce([])
 
       const stats = await service.getDashboardStats()
 
@@ -199,24 +212,27 @@ describe("AdminService (service-level, mocked Prisma)", () => {
 
   describe("getReports()", () => {
     it("should return aggregated report data", async () => {
-      ;(prisma.appointment.groupBy as jest.Mock)
+      prisma.orm.public.Appointment.aggregate
         .mockResolvedValueOnce([
-          { status: "COMPLETED", _count: { id: 300 } },
-          { status: "CANCELLED", _count: { id: 50 } },
+          { status: "COMPLETED", count: 300 },
+          { status: "CANCELLED", count: 50 },
         ])
         .mockResolvedValueOnce([
-          { type: "VIDEO", _count: { id: 350 } },
-          { type: "PHONE", _count: { id: 100 } },
+          { type: "VIDEO", count: 350 },
+          { type: "PHONE", count: 100 },
         ])
-      ;(prisma.user.groupBy as jest.Mock).mockResolvedValueOnce([
-        { role: "PATIENT", _count: { id: 80 } },
-        { role: "DOCTOR", _count: { id: 15 } },
-        { role: "ADMIN", _count: { id: 5 } },
+        .mockResolvedValueOnce({ count: 500 }) // total
+        .mockResolvedValueOnce({ count: 300 }) // completed
+        .mockResolvedValueOnce({ count: 50 }) // cancelled
+      prisma.orm.public.User.aggregate.mockResolvedValueOnce([
+        { role: "PATIENT", count: 80 },
+        { role: "DOCTOR", count: 15 },
+        { role: "ADMIN", count: 5 },
       ])
-      ;(prisma.appointment.count as jest.Mock)
-        .mockResolvedValueOnce(500) // total
-        .mockResolvedValueOnce(300) // completed
-        .mockResolvedValueOnce(50) // cancelled
+      prisma.orm.public.AuditLog.aggregate
+        .mockResolvedValueOnce([]) // by action
+        .mockResolvedValueOnce({ count: 0 }) // total audit logs
+      prisma.orm.public.AuditLog.all.mockResolvedValueOnce([]) // recent audit logs
 
       const reports = await service.getReports()
 
@@ -231,6 +247,14 @@ describe("AdminService (service-level, mocked Prisma)", () => {
     })
 
     it("should scope the appointment and audit metrics to the requested PHT day range", async () => {
+      prisma.orm.public.Appointment.aggregate
+        .mockResolvedValueOnce([]) // by status
+        .mockResolvedValueOnce([]) // by type
+      prisma.orm.public.User.aggregate.mockResolvedValueOnce([])
+      prisma.orm.public.AuditLog.aggregate
+        .mockResolvedValueOnce([]) // by action
+        .mockResolvedValueOnce({ count: 0 }) // total audit logs
+
       await service.getReports("2026-11-22", "2026-11-22")
 
       // 2026-11-22 00:00 PHT = 2026-11-21T16:00:00Z; the day ends at
@@ -239,22 +263,57 @@ describe("AdminService (service-level, mocked Prisma)", () => {
         gte: new Date("2026-11-21T16:00:00.000Z"),
         lt: new Date("2026-11-22T16:00:00.000Z"),
       }
+      const expectedStartTimeCallbacks = [
+        { startTime: { gte: expectedRange.gte } },
+        { startTime: { lt: expectedRange.lt } },
+      ]
+      const expectedTimestampCallbacks = [
+        { timestamp: { gte: expectedRange.gte } },
+        { timestamp: { lt: expectedRange.lt } },
+      ]
 
-      expect(prisma.appointment.groupBy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { startTime: expectedRange },
-        }),
-      )
-      expect(prisma.auditLog.groupBy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { timestamp: expectedRange },
-        }),
-      )
+      const appointmentAggregate = prisma.orm.public.Appointment.aggregate
+      expect(queryContext(appointmentAggregate, 0).groupBy).toEqual([
+        ["status"],
+      ])
+      expect(
+        evaluateFieldWhereCallbacks(appointmentAggregate, "startTime", 0),
+      ).toEqual(expectedStartTimeCallbacks)
+      expect(queryContext(appointmentAggregate, 1).groupBy).toEqual([["type"]])
+      expect(
+        evaluateFieldWhereCallbacks(appointmentAggregate, "startTime", 1),
+      ).toEqual(expectedStartTimeCallbacks)
+      expect(
+        evaluateFieldWhereCallbacks(appointmentAggregate, "startTime", 2),
+      ).toEqual(expectedStartTimeCallbacks)
+      expect(
+        evaluateFieldWhereCallbacks(appointmentAggregate, "startTime", 3),
+      ).toEqual(expectedStartTimeCallbacks)
+      expect(queryWhere(appointmentAggregate, 3)).toEqual({
+        startTime: { gte: expect.any(Object), lt: expect.any(Object) },
+        status: "COMPLETED",
+      })
+      expect(
+        evaluateFieldWhereCallbacks(appointmentAggregate, "startTime", 4),
+      ).toEqual(expectedStartTimeCallbacks)
+      expect(queryWhere(appointmentAggregate, 4)).toEqual({
+        startTime: { gte: expect.any(Object), lt: expect.any(Object) },
+        status: "CANCELLED",
+      })
+
+      const auditAggregate = prisma.orm.public.AuditLog.aggregate
+      expect(queryContext(auditAggregate, 0).groupBy).toEqual([["action"]])
+      expect(
+        evaluateFieldWhereCallbacks(auditAggregate, "timestamp", 0),
+      ).toEqual(expectedTimestampCallbacks)
+      expect(
+        evaluateFieldWhereCallbacks(auditAggregate, "timestamp", 1),
+      ).toEqual(expectedTimestampCallbacks)
+
       // Role counts are a platform-wide snapshot and stay unscoped.
-      const roleGroupByArgs = (prisma.user.groupBy as jest.Mock).mock.calls.at(
-        -1,
-      )?.[0]
-      expect(roleGroupByArgs.where).toBeUndefined()
+      const userAggregate = prisma.orm.public.User.aggregate
+      expect(queryContext(userAggregate, 0).groupBy).toEqual([["role"]])
+      expect(queryWhere(userAggregate, 0)).toEqual({})
     })
   })
 })
