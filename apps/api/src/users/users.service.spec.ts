@@ -393,7 +393,7 @@ describe("UsersService", () => {
               { lastName: { ilike: "%alice%" } },
             ],
           },
-          { role: "PATIENT" },
+          { OR: [{ role: "PATIENT" }, { role: { isNull: true } }] },
         ],
       })
     })
@@ -409,6 +409,7 @@ describe("UsersService", () => {
     it("should return role counts that ignore the selected role", async () => {
       mockAggregateResults(2, [
         { role: "PATIENT", count: 5 },
+        { role: null, count: 1 },
         { role: "DOCTOR", count: 3 },
         { role: "ADMIN", count: 1 },
       ])
@@ -416,7 +417,7 @@ describe("UsersService", () => {
       const result = await service.findAll(50, 0, { role: "PATIENT" })
 
       expect(result.roleCounts).toEqual({
-        PATIENT: 5,
+        PATIENT: 6,
         DOCTOR: 3,
         ADMIN: 1,
       })

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'0fd0e4e8bff0b579f6738cfa893024976620c49216073c737781dc476af80177'>;
+  StorageHashBase<'a27a824b1621727b636da3f3665309ee5addb96735e1129d34ced65076ac45af'>;
 export type ExecutionHash =
   ExecutionHashBase<'594fe0b6730724fc91226b48a1596ebfff88361e300c574f100fa58fa903bb46'>;
 export type ProfileHash =
@@ -996,7 +996,7 @@ type ContractBase = Omit<
                 readonly role: {
                   readonly dataType: 'pg/enum';
                   readonly codecId: 'pg/enum@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/enum@1', 'PATIENT'>;
@@ -1013,7 +1013,7 @@ type ContractBase = Omit<
                 readonly twoFactorEnabled: {
                   readonly dataType: 'pg/bool';
                   readonly codecId: 'pg/bool@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/bool@1', false>;
@@ -3089,7 +3089,7 @@ type ContractBase = Omit<
                 readonly failedVerificationCount: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
@@ -3131,7 +3131,7 @@ type ContractBase = Omit<
                 readonly verified: {
                   readonly dataType: 'pg/bool';
                   readonly codecId: 'pg/bool@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/bool@1', false>;
@@ -5207,7 +5207,7 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly role: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: {
                   readonly kind: 'scalar';
                   readonly codecId: 'pg/enum@1';
@@ -5219,7 +5219,7 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly twoFactorEnabled: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
               readonly twoFactorSecret: {
@@ -5505,7 +5505,7 @@ type ContractBase = Omit<
                 };
               };
               readonly failedVerificationCount: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly id: {
@@ -5537,7 +5537,7 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly verified: {
-                readonly nullable: false;
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
             };

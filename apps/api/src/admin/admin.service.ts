@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common"
+import { or } from "@telehealth/db"
 import type { Role } from "@workspace/shared/types/user"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { CacheService } from "../common/cache/cache.service"
@@ -127,9 +128,9 @@ export class AdminService {
       this.prisma.orm.public.DoctorProfile.aggregate((a) => ({
         count: a.count(),
       })),
-      this.prisma.orm.public.User.where({ role: "PATIENT" }).aggregate((a) => ({
-        count: a.count(),
-      })),
+      this.prisma.orm.public.User.where((user) =>
+        or(user.role.eq("PATIENT"), user.role.isNull()),
+      ).aggregate((a) => ({ count: a.count() })),
       this.prisma.orm.public.Appointment.aggregate((a) => ({
         count: a.count(),
       })),
@@ -270,6 +271,12 @@ export class AdminService {
     const completedAppointments = completedAppointmentsResult.count
     const cancelledAppointments = cancelledAppointmentsResult.count
 
+    const roleCounts = new Map<string, number>()
+    for (const { role, count } of usersByRole) {
+      const label = role ?? "PATIENT"
+      roleCounts.set(label, (roleCounts.get(label) ?? 0) + count)
+    }
+
     const reports: AdminReports = {
       appointmentsByStatus: appointmentsByStatus.map((s) => ({
         status: s.status,
@@ -279,10 +286,7 @@ export class AdminService {
         type: t.type,
         count: t.count,
       })),
-      usersByRole: usersByRole.map((r) => ({
-        role: r.role,
-        count: r.count,
-      })),
+      usersByRole: Array.from(roleCounts, ([role, count]) => ({ role, count })),
       auditLogsByAction,
       recentAuditLogs,
       auditLogCount: auditLogCountResult.count,

@@ -3109,7 +3109,7 @@
                 }
               },
               "role": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/enum@1",
                   "kind": "scalar",
@@ -3126,7 +3126,7 @@
                 }
               },
               "twoFactorEnabled": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/bool@1",
                   "kind": "scalar"
@@ -3560,7 +3560,7 @@
                 }
               },
               "failedVerificationCount": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/int4@1",
                   "kind": "scalar"
@@ -3608,7 +3608,7 @@
                 }
               },
               "verified": {
-                "nullable": false,
+                "nullable": true,
                 "type": {
                   "codecId": "pg/bool@1",
                   "kind": "scalar"
@@ -3897,7 +3897,7 @@
                     "kind": "literal",
                     "value": "PATIENT"
                   },
-                  "nullable": false,
+                  "nullable": true,
                   "typeParams": {
                     "typeName": "Role"
                   },
@@ -3920,7 +3920,7 @@
                     "kind": "literal",
                     "value": false
                   },
-                  "nullable": false
+                  "nullable": true
                 },
                 "twoFactorSecret": {
                   "codecId": "pg/text@1",
@@ -6393,7 +6393,7 @@
                     "kind": "literal",
                     "value": 0
                   },
-                  "nullable": false
+                  "nullable": true
                 },
                 "id": {
                   "codecId": "pg/text@1",
@@ -6433,7 +6433,7 @@
                     "kind": "literal",
                     "value": false
                   },
-                  "nullable": false
+                  "nullable": true
                 }
               },
               "foreignKeys": [
@@ -6609,7 +6609,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "0fd0e4e8bff0b579f6738cfa893024976620c49216073c737781dc476af80177"
+    "storageHash": "a27a824b1621727b636da3f3665309ee5addb96735e1129d34ced65076ac45af"
   },
   "execution": {
     "executionHash": "594fe0b6730724fc91226b48a1596ebfff88361e300c574f100fa58fa903bb46",

@@ -41,7 +41,7 @@ namespace public {
     middleName              String?
     lastName                String?
     image                   String?
-    role                    pg.enum(Role)                 @default("PATIENT")
+    role                    pg.enum(Role)?                @default("PATIENT")
     banned                  Boolean                       @default(false)
     banReason               String?
     banExpires              DateTime(storage: timestamp)?
@@ -51,7 +51,7 @@ namespace public {
     privacyPolicyVersion    String?
     createdAt               DateTime(storage: timestamp)  @default(now()) @onCreate(now())
     updatedAt               DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
-    twoFactorEnabled        Boolean                       @default(false)
+    twoFactorEnabled        Boolean?                      @default(false)
     twoFactorSecret         String?
     twoFactorBackupCodes    String?
     accounts                Account[]
@@ -456,8 +456,8 @@ namespace public {
     secret                  String
     backupCodes             String
     userId                  String
-    verified                Boolean                       @default(false)
-    failedVerificationCount Int                           @default(0)
+    verified                Boolean?                      @default(false)
+    failedVerificationCount Int?                          @default(0)
     lockedUntil             DateTime(storage: timestamp)?
     createdAt               DateTime(storage: timestamp)  @default(now()) @onCreate(now())
     updatedAt               DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())

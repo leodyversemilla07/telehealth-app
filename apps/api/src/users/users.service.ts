@@ -58,7 +58,13 @@ export class UsersService {
             ),
           )
         }
-        if (role) conditions.push(user.role.eq(role))
+        if (role) {
+          conditions.push(
+            role === "PATIENT"
+              ? or(user.role.eq(role), user.role.isNull())
+              : user.role.eq(role),
+          )
+        }
         return and(...conditions)
       })
     })
@@ -111,10 +117,19 @@ export class UsersService {
       ADMIN: 0,
     }
     for (const group of roleGroups) {
-      roleCounts[group.role] = group.count
+      roleCounts[group.role ?? "PATIENT"] += group.count
     }
 
-    return { items, total: totalResult.count, limit, offset, roleCounts }
+    return {
+      items: items.map((item) => ({
+        ...item,
+        role: item.role ?? "PATIENT",
+      })),
+      total: totalResult.count,
+      limit,
+      offset,
+      roleCounts,
+    }
   }
 
   /**
@@ -310,7 +325,7 @@ export class UsersService {
 
     await this.auditLogs.createLog(actorId, `Changed role to ${role}`, id)
 
-    return updated
+    return { ...updated, role: updated.role ?? role }
   }
 
   /**
