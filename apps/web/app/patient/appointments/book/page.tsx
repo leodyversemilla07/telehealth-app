@@ -6,6 +6,7 @@ import {
   REMOTE_CONSULTATION_NOTICE_TEXT,
   REMOTE_CONSULTATION_NOTICE_VERSION,
 } from "@workspace/shared/constants/consent"
+import { toPHTDate } from "@workspace/shared/utils/pht.util"
 
 /**
  * The subset of a doctor record the booking modal needs. The tRPC doctor list
@@ -114,8 +115,8 @@ export default function BookAppointmentPage() {
   const [selectedDoctor, setSelectedDoctor] = useState<DoctorForBooking | null>(
     null,
   )
-  const [bookingDate, setBookingDate] = useState<string>(
-    new Date().toISOString().split("T")[0] ?? "",
+  const [bookingDate, setBookingDate] = useState<string>(() =>
+    toPHTDate(new Date()),
   )
   const [selectedSlot, setSelectedSlot] = useState<AvailableSlotDto | null>(
     null,
@@ -198,7 +199,7 @@ export default function BookAppointmentPage() {
   // Handle Booking Trigger
   const handleOpenBooking = (doctor: DoctorForBooking) => {
     setSelectedDoctor(doctor)
-    setBookingDate(new Date().toISOString().split("T")[0] ?? "")
+    setBookingDate(toPHTDate(new Date()))
     setSelectedSlot(null)
     setVisitReason("")
     setVisitSymptoms("")
@@ -662,7 +663,7 @@ export default function BookAppointmentPage() {
               <DatePicker
                 id="booking-date"
                 value={bookingDate}
-                min={new Date().toISOString().split("T")[0]}
+                min={toPHTDate(new Date())}
                 onChange={(val) => {
                   setBookingDate(val)
                   setSelectedSlot(null)

@@ -1,6 +1,7 @@
 "use client"
 
 import type { AvailableSlotDto } from "@workspace/shared"
+import { toPHTDate } from "@workspace/shared/utils/pht.util"
 import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -664,9 +665,7 @@ export default function AppointmentDetailPage() {
                       size="sm"
                       className="text-xs h-9 border-border/60"
                       onClick={() => {
-                        setRescheduleDate(
-                          new Date().toISOString().split("T")[0] ?? "",
-                        )
+                        setRescheduleDate(toPHTDate(new Date()))
                         setShowRescheduleDialog(true)
                       }}
                     >
@@ -733,7 +732,7 @@ export default function AppointmentDetailPage() {
                 <Label htmlFor="reschedule-date">New Date</Label>
                 <DatePicker
                   id="reschedule-date"
-                  min={new Date().toISOString().split("T")[0]}
+                  min={toPHTDate(new Date())}
                   value={rescheduleDate}
                   onChange={(val) => {
                     setRescheduleDate(val)
