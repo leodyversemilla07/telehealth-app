@@ -1,7 +1,8 @@
+import type { Db } from "@telehealth/db"
 import "@telehealth/env/load"
 import { CURRENT_PRIVACY_POLICY_VERSION } from "@workspace/shared"
+import { prismaAdapter } from "@prisma/orm-better-auth"
 import { type Auth, betterAuth } from "better-auth"
-import { prismaAdapter } from "better-auth/adapters/prisma"
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { twoFactor } from "better-auth/plugins/two-factor"
 import {
@@ -30,45 +31,14 @@ function trustedClientIp(request?: Request | undefined): string | null {
 }
 
 /**
- * Minimal structural type for the subset of Prisma the auth hooks touch.
- * Keeps this package decoupled from the generated client (which lives in the
- * API app); the API's generated PrismaClient is structurally compatible.
+ * The subset of the shared Prisma 8 client the auth package consumes. It is
+ * the real client type from `@telehealth/db`, so the adapter and the hooks
+ * stay in lockstep with the emitted contract.
  */
-export interface AuthPrisma {
-  user: {
-    findUnique: (args: { where: { email: string } }) => Promise<{
-      id: string
-      email: string
-      banned: boolean
-      banExpires: Date | null
-      lockoutUntil: Date | null
-      failedLoginAttempts: number
-    } | null>
-    update: (args: {
-      where: { id: string }
-      data: { failedLoginAttempts?: number; lockoutUntil?: Date | null }
-    }) => Promise<unknown>
-  }
-  session: {
-    deleteMany: (args: {
-      where: { userId: string; NOT?: { id: string } }
-    }) => Promise<unknown>
-  }
-  securityAlert: {
-    // create args are DB-specific generated types this package can't name;
-    // keep the param loose (callers pass the exact data shape) while the
-    // reads below stay strictly typed.
-    // biome-ignore lint/suspicious/noExplicitAny: structural boundary for the generated Prisma client
-    create: (args: { data: any }) => Promise<unknown>
-  }
-  auditLog: {
-    // biome-ignore lint/suspicious/noExplicitAny: structural boundary for the generated Prisma client
-    create: (args: { data: any }) => Promise<unknown>
-  }
-}
+export type AuthPrisma = Db
 
 export interface AuthDependencies {
-  /** The shared Prisma client (generated client from the API app). */
+  /** The shared Prisma 8 client from `@telehealth/db`. */
   prisma: AuthPrisma
   /** Sends a plain-text email (used for password reset + verification). */
   sendEmail: (options: {
@@ -109,9 +79,7 @@ export function createAuth(deps: AuthDependencies): Auth {
     secret: process.env.BETTER_AUTH_SECRET,
     baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3001",
     trustedOrigins,
-    database: prismaAdapter(deps.prisma, {
-      provider: "postgresql",
-    }),
+    database: prismaAdapter(deps.prisma),
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: true,
@@ -390,9 +358,9 @@ Telehealth App`,
         if (ctx.path === "/sign-in/email") {
           const userEmail = ctx.body?.email as string | undefined
           if (userEmail) {
-            const user = await deps.prisma.user.findUnique({
-              where: { email: userEmail },
-            })
+            const user = await deps.prisma.orm.public.User.where({
+              email: userEmail,
+            }).first()
             // Account-enumeration mitigation: banned and locked-out accounts
             // return the SAME generic 401 as bad credentials, so a probing
             // client cannot distinguish "wrong password" from "exists but
@@ -435,21 +403,18 @@ Telehealth App`,
             // Revoke all OTHER sessions so a compromised device can't keep a
             // live session after a password change. The current device stays
             // signed in. (Better Auth does not revoke sessions on its own.)
-            await deps.prisma.session.deleteMany({
-              where: {
-                userId: session.user.id,
-                NOT: { id: session.session.id },
-              },
+            await deps.prisma.orm.public.Session.where({
+              userId: session.user.id,
             })
-            await deps.prisma.securityAlert.create({
-              data: {
-                userId: session.user.id,
-                title: "Security Update",
-                message:
-                  "Your account password was successfully updated. All other sessions were signed out.",
-                ipAddress: trustedClientIp(ctx.request),
-                userAgent: ctx.request?.headers.get("user-agent") || null,
-              },
+              .where((s) => s.id.neq(session.session.id))
+              .deleteAll()
+            await deps.prisma.orm.public.SecurityAlert.create({
+              userId: session.user.id,
+              title: "Security Update",
+              message:
+                "Your account password was successfully updated. All other sessions were signed out.",
+              ipAddress: trustedClientIp(ctx.request),
+              userAgent: ctx.request?.headers.get("user-agent") || null,
             })
             await deps.sendSecurityAlertEmail(
               session.user.email,
@@ -465,59 +430,47 @@ Telehealth App`,
           const isSuccess = !(ctx.context.returned instanceof Error)
           const ipAddress = trustedClientIp(ctx.request)
           if (userEmail) {
-            const user = await deps.prisma.user.findUnique({
-              where: { email: userEmail },
-            })
+            const user = await deps.prisma.orm.public.User.where({
+              email: userEmail,
+            }).first()
 
             if (isSuccess && user) {
               // Reset failed attempts on successful login
-              await deps.prisma.user.update({
-                where: { id: user.id },
-                data: {
-                  failedLoginAttempts: 0,
-                  lockoutUntil: null,
-                },
+              await deps.prisma.orm.public.User.where({ id: user.id }).updateFirst({
+                failedLoginAttempts: 0,
+                lockoutUntil: null,
               })
-              await deps.prisma.auditLog.create({
-                data: {
-                  action: "User Login",
-                  actorId: user.id,
-                  actorEmail: user.email,
-                  reason: `Successful email login from IP: ${ipAddress ?? "unknown"}`,
-                },
+              await deps.prisma.orm.public.AuditLog.create({
+                action: "User Login",
+                actorId: user.id,
+                actorEmail: user.email,
+                reason: `Successful email login from IP: ${ipAddress ?? "unknown"}`,
               })
             } else if (user) {
               // Increment failed attempts and lock if threshold reached
               const newCount = user.failedLoginAttempts + 1
-              const updateData: {
-                failedLoginAttempts: number
-                lockoutUntil?: Date
-              } = {
-                failedLoginAttempts: newCount,
-              }
-              if (newCount >= LOCKOUT_THRESHOLD) {
-                updateData.lockoutUntil = getLockoutDuration()
-              }
-              await deps.prisma.user.update({
-                where: { id: user.id },
-                data: updateData,
-              })
-              await deps.prisma.auditLog.create({
-                data: {
-                  action: "User Login Failed",
-                  actorId: user.id,
-                  actorEmail: userEmail,
-                  reason: `Failed login attempt ${newCount}/${LOCKOUT_THRESHOLD} (IP: ${ipAddress ?? "unknown"})`,
-                },
+              const updateData =
+                newCount >= LOCKOUT_THRESHOLD
+                  ? {
+                      failedLoginAttempts: newCount,
+                      lockoutUntil: getLockoutDuration(),
+                    }
+                  : { failedLoginAttempts: newCount }
+              await deps.prisma.orm.public.User.where({ id: user.id }).updateFirst(
+                updateData,
+              )
+              await deps.prisma.orm.public.AuditLog.create({
+                action: "User Login Failed",
+                actorId: user.id,
+                actorEmail: userEmail,
+                reason: `Failed login attempt ${newCount}/${LOCKOUT_THRESHOLD} (IP: ${ipAddress ?? "unknown"})`,
               })
             } else {
-              await deps.prisma.auditLog.create({
-                data: {
-                  action: "User Login Failed",
-                  actorId: "unknown",
-                  actorEmail: userEmail,
-                  reason: `Login attempt for non-existent user (IP: ${ipAddress ?? "unknown"})`,
-                },
+              await deps.prisma.orm.public.AuditLog.create({
+                action: "User Login Failed",
+                actorId: "unknown",
+                actorEmail: userEmail,
+                reason: `Login attempt for non-existent user (IP: ${ipAddress ?? "unknown"})`,
               })
             }
           }
@@ -534,13 +487,11 @@ Telehealth App`,
             } | null) ?? (await getSessionFromCtx(ctx))
           if (session) {
             const ipAddress = trustedClientIp(ctx.request)
-            await deps.prisma.auditLog.create({
-              data: {
-                action: "User Logout",
-                actorId: session.user.id,
-                actorEmail: session.user.email,
-                reason: `Successful logout (IP: ${ipAddress ?? "unknown"})`,
-              },
+            await deps.prisma.orm.public.AuditLog.create({
+              action: "User Logout",
+              actorId: session.user.id,
+              actorEmail: session.user.email,
+              reason: `Successful logout (IP: ${ipAddress ?? "unknown"})`,
             })
           }
         }

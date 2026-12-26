@@ -28,6 +28,11 @@
     "dist"
   ],
   "dependencies": {
+    "@prisma/orm-better-auth": "8.0.1",
+    "@prisma/orm-family-sql": "8.0.1",
+    "@prisma/orm-framework": "8.0.1",
+    "@prisma/orm-toolchain": "8.0.1",
+    "@telehealth/db": "workspace:*",
     "@telehealth/env": "workspace:*",
     "@workspace/shared": "workspace:*",
     "better-auth": "^1.7.28"

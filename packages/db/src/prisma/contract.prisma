@@ -1,0 +1,516 @@
+// use prisma-8
+// Printed from prisma/schema.prisma by `prisma contract print`.
+
+capabilities {
+  conn.interactiveTransactions
+  db.checkConstraint
+  db.defaultInInsert
+  db.distinctOn
+  db.forKeyShare
+  db.forNoKeyUpdate
+  db.forShare
+  db.forUpdate
+  db.fullJoin
+  db.indexNullsOrder
+  db.insertOnConflictSkip
+  db.insertOnConflictTarget
+  db.insertOnConflictWithoutTarget
+  db.jsonAgg
+  db.jsonAggWithoutTruncation
+  db.lateral
+  db.lockNowait
+  db.lockOf
+  db.lockSkipLocked
+  db.outerReferencesInDerivedTables
+  db.returning
+  db.rightJoin
+  db.scalarList
+}
+
+namespace public {
+  model User {
+    id                      String                        @id @onCreate(uuid())
+    email                   String
+    emailVerified           Boolean                       @default(false)
+    mobile                  String?
+    mobileVerified          Boolean                       @default(false)
+    preferredLang           pg.enum(Language)             @default("FILIPINO")
+    name                    String?
+    firstName               String?
+    middleName              String?
+    lastName                String?
+    image                   String?
+    role                    pg.enum(Role)                 @default("PATIENT")
+    banned                  Boolean                       @default(false)
+    banReason               String?
+    banExpires              DateTime(storage: timestamp)?
+    failedLoginAttempts     Int                           @default(0)
+    lockoutUntil            DateTime(storage: timestamp)?
+    privacyPolicyAcceptedAt DateTime(storage: timestamp)?
+    privacyPolicyVersion    String?
+    createdAt               DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt               DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    twoFactorEnabled        Boolean                       @default(false)
+    twoFactorSecret         String?
+    twoFactorBackupCodes    String?
+    accounts                Account[]
+    appointments            Appointment[]
+    consentLogs             ConsentLog[]
+    doctorProfile           DoctorProfile?
+    notificationPreference  NotificationPreference?
+    notifications           Notification[]
+    patientProfile          PatientProfile?
+    payments                Payment[]
+    pushSubscriptions       PushSubscription[]
+    reviews                 Review[]
+    securityAlerts          SecurityAlert[]
+    sessions                Session[]
+    twoFactor               twoFactor?
+    receivedMessages        ChatMessage[]                 @relation(name: "ChatMessage_receiver")
+    sentMessages            ChatMessage[]                 @relation(name: "ChatMessage_sender")
+
+    @@index([email], map: "User_email_key", unique: true)
+    @@index([mobile], map: "User_mobile_key", unique: true)
+  }
+
+  model Account {
+    id                    String                        @id @onCreate(uuid())
+    accountId             String                        @default("")
+    providerId            String
+    userId                String
+    accessToken           String?
+    refreshToken          String?
+    idToken               String?
+    accessTokenExpiresAt  DateTime(storage: timestamp)?
+    refreshTokenExpiresAt DateTime(storage: timestamp)?
+    scope                 String?
+    password              String?
+    createdAt             DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt             DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    user                  User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([providerId], map: "accounts_providerId_idx")
+    @@index([userId], map: "accounts_userId_idx")
+    @@map("accounts")
+  }
+
+  model DoctorProfile {
+    id                      String                           @id @onCreate(uuid())
+    userId                  String
+    specialty               String
+    prcLicenseNumber        String
+    prcLicenseExpiry        DateTime(storage: timestamp)
+    philhealthAccreditation String?
+    pdeaS2License           String?
+    pdeaS2Expiry            DateTime(storage: timestamp)?
+    bio                     String?
+    clinicAddress           String?
+    pricePerVisit           Decimal(precision: 10, scale: 2)
+    isApproved              Boolean                          @default(false)
+    isVerified              Boolean                          @default(false)
+    verifiedAt              DateTime(storage: timestamp)?
+    rejectionReason         String?
+    createdAt               DateTime(storage: timestamp)     @default(now()) @onCreate(now())
+    updatedAt               DateTime(storage: timestamp)     @onCreate(now()) @onUpdate(now())
+    appointments            Appointment[]
+    availabilitySchedule    AvailabilitySchedule?
+    reviews                 Review[]
+    user                    User                             @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "doctor_profiles_userId_key", unique: true)
+    @@index([prcLicenseNumber], map: "doctor_profiles_prcLicenseNumber_key", unique: true)
+    @@map("doctor_profiles")
+  }
+
+  model AvailabilitySchedule {
+    id           String                       @id @onCreate(uuid())
+    doctorId     String
+    monday       String                       @default("[]")
+    tuesday      String                       @default("[]")
+    wednesday    String                       @default("[]")
+    thursday     String                       @default("[]")
+    friday       String                       @default("[]")
+    saturday     String                       @default("[]")
+    sunday       String                       @default("[]")
+    slotDuration Int                          @default(30)
+    createdAt    DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt    DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+    appointments Appointment[]
+    timeOffs     TimeOff[]
+    doctor       DoctorProfile                @relation(fields: [doctorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([doctorId], map: "availability_schedules_doctorId_key", unique: true)
+    @@map("availability_schedules")
+  }
+
+  model Appointment {
+    id             String                        @id @onCreate(uuid())
+    patientId      String
+    doctorId       String
+    scheduleId     String
+    startTime      DateTime(storage: timestamp)
+    endTime        DateTime(storage: timestamp)
+    status         pg.enum(AppointmentStatus)    @default("BOOKED")
+    reason         String?
+    symptoms       String?
+    type           pg.enum(VisitType)            @default("VIDEO")
+    roomUrl        String?
+    notes          String?
+    callMetadata   Json(storage: jsonb)?         @map("call_metadata")
+    reminderSentAt DateTime(storage: timestamp)? @map("reminder_sent_at")
+    createdAt      DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt      DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    chatMessages   ChatMessage[]
+    consentLogs    ConsentLog[]
+    consultation   Consultation?
+    documents      MedicalDocument[]
+    payments       Payment[]
+    reviews        Review[]
+    patient        User                          @relation(fields: [patientId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    doctor         DoctorProfile                 @relation(fields: [doctorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    schedule       AvailabilitySchedule          @relation(fields: [scheduleId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@index([patientId], map: "appointments_patientId_idx")
+    @@index([doctorId], map: "appointments_doctorId_idx")
+    @@index([startTime], map: "appointments_startTime_idx")
+    @@index([doctorId, status, startTime], map: "appointments_doctorId_status_startTime_idx")
+    @@map("appointments")
+  }
+
+  model AuditLog {
+    id          String                       @id @onCreate(uuid())
+    action      String
+    actorId     String
+    actorEmail  String
+    targetId    String?
+    targetEmail String?
+    reason      String?
+    timestamp   DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([actorId], map: "audit_logs_actorId_idx")
+    @@index([action], map: "audit_logs_action_idx")
+    @@index([timestamp], map: "audit_logs_timestamp_idx")
+    @@map("audit_logs")
+  }
+
+  model ChatMessage {
+    id            String                       @id @onCreate(uuid())
+    senderId      String
+    receiverId    String
+    appointmentId String?
+    content       String
+    isRead        Boolean                      @default(false)
+    createdAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    sender        User                         @relation(name: "ChatMessage_sender", fields: [senderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    receiver      User                         @relation(name: "ChatMessage_receiver", fields: [receiverId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    appointment   Appointment?                 @relation(fields: [appointmentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([senderId], map: "chat_messages_senderId_idx")
+    @@index([receiverId], map: "chat_messages_receiverId_idx")
+    @@index([senderId, receiverId], map: "chat_messages_senderId_receiverId_idx")
+    @@index([appointmentId], map: "chat_messages_appointmentId_idx")
+    @@index([createdAt], map: "chat_messages_createdAt_idx")
+    @@map("chat_messages")
+  }
+
+  model ConsentLog {
+    id            String                       @id @onCreate(uuid())
+    userId        String
+    consentType   String
+    granted       Boolean
+    ipAddress     String?
+    appointmentId String?
+    policyVersion String?
+    createdAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    user          User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    appointment   Appointment?                 @relation(fields: [appointmentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([userId], map: "consent_logs_userId_idx")
+    @@index([consentType], map: "consent_logs_consentType_idx")
+    @@index([appointmentId], map: "consent_logs_appointmentId_idx")
+    @@map("consent_logs")
+  }
+
+  model Consultation {
+    id            String                       @id @onCreate(uuid())
+    appointmentId String
+    patientNotes  String?
+    doctorNotes   String?
+    diagnosis     String?
+    plan          String?
+    createdAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt     DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+    prescriptions Prescription[]
+    appointment   Appointment                  @relation(fields: [appointmentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([appointmentId], map: "consultations_appointmentId_key", unique: true)
+    @@map("consultations")
+  }
+
+  model MedicalDocument {
+    id            String                       @id @onCreate(uuid())
+    appointmentId String
+    patientId     String
+    uploadedById  String
+    fileName      String
+    mimeType      String
+    sizeBytes     Int
+    storageKey    String
+    type          pg.enum(DocumentType)        @default("OTHER")
+    createdAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    appointment   Appointment                  @relation(fields: [appointmentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([storageKey], map: "medical_documents_storageKey_key", unique: true)
+    @@index([patientId], map: "medical_documents_patientId_idx")
+    @@index([appointmentId], map: "medical_documents_appointmentId_idx")
+    @@map("medical_documents")
+  }
+
+  model Notification {
+    id        String                        @id @onCreate(uuid())
+    userId    String
+    type      pg.enum(NotificationType)
+    title     String
+    body      String?
+    isRead    Boolean                       @default(false)
+    readAt    DateTime(storage: timestamp)?
+    createdAt DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    user      User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "notifications_userId_idx")
+    @@map("notifications")
+  }
+
+  model NotificationPreference {
+    id                      String  @id @onCreate(uuid())
+    userId                  String
+    appointmentReminder     Boolean @default(true)
+    appointmentConfirmation Boolean @default(true)
+    appointmentCancelled    Boolean @default(true)
+    newMessage              Boolean @default(true)
+    scheduleUpdated         Boolean @default(true)
+    system                  Boolean @default(true)
+    pushEnabled             Boolean @default(true)
+    user                    User    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "notification_preferences_userId_key", unique: true)
+    @@map("notification_preferences")
+  }
+
+  model PatientProfile {
+    id               String                        @id @onCreate(uuid())
+    userId           String
+    dob              DateTime(storage: timestamp)?
+    sex              String?
+    phone            String?
+    address          String?
+    philhealthNumber String?
+    weight           Float?
+    height           Float?
+    medicalHistory   Json(storage: jsonb)?
+    createdAt        DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt        DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    user             User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "patient_profiles_userId_key", unique: true)
+    @@map("patient_profiles")
+  }
+
+  model Payment {
+    id                String                           @id @onCreate(uuid())
+    appointmentId     String
+    patientId         String
+    amount            Decimal(precision: 10, scale: 2)
+    currency          String                           @default("PHP")
+    status            pg.enum(PaymentStatus)           @default("PENDING")
+    provider          String
+    reference         String
+    providerReference String?                          @map("provider_reference")
+    checkoutUrl       String?                          @map("checkout_url")
+    paidAt            DateTime(storage: timestamp)?    @map("paid_at")
+    refundedAt        DateTime(storage: timestamp)?    @map("refunded_at")
+    failureReason     String?                          @map("failure_reason")
+    lastEventId       String?                          @map("last_event_id")
+    metadata          Json(storage: jsonb)?
+    createdAt         DateTime(storage: timestamp)     @default(now()) @onCreate(now())
+    updatedAt         DateTime(storage: timestamp)     @onCreate(now()) @onUpdate(now())
+    appointment       Appointment                      @relation(fields: [appointmentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    patient           User                             @relation(fields: [patientId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([reference], map: "payments_reference_key", unique: true)
+    @@index([providerReference], map: "payments_provider_reference_key", unique: true)
+    @@index([appointmentId], map: "payments_appointmentId_idx")
+    @@index([patientId], map: "payments_patientId_idx")
+    @@index([status], map: "payments_status_idx")
+    @@index([provider], map: "payments_provider_idx")
+    @@map("payments")
+  }
+
+  model Prescription {
+    id             String                       @id @onCreate(uuid())
+    consultationId String
+    medicationName String
+    dosage         String
+    frequency      String
+    duration       String
+    instructions   String?
+    createdAt      DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    consultation   Consultation                 @relation(fields: [consultationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([consultationId], map: "prescriptions_consultationId_idx")
+    @@map("prescriptions")
+  }
+
+  model PushSubscription {
+    id        String                       @id @onCreate(uuid())
+    userId    String
+    endpoint  String
+    p256dh    String
+    auth      String
+    userAgent String?
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    user      User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([endpoint], map: "push_subscriptions_endpoint_key", unique: true)
+    @@index([userId], map: "push_subscriptions_userId_idx")
+    @@map("push_subscriptions")
+  }
+
+  model Review {
+    id            String                       @id @onCreate(uuid())
+    patientId     String
+    doctorId      String
+    appointmentId String
+    rating        Int
+    comment       String?
+    createdAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    patient       User                         @relation(fields: [patientId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "reviews_patientId_appointmentId_key")
+    doctor        DoctorProfile                @relation(fields: [doctorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    appointment   Appointment                  @relation(fields: [appointmentId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@index([patientId, appointmentId], map: "reviews_patientId_appointmentId_key", unique: true)
+    @@index([doctorId], map: "reviews_doctorId_idx")
+    @@index([createdAt], map: "reviews_createdAt_idx")
+    @@map("reviews")
+  }
+
+  model SecurityAlert {
+    id        String                       @id @onCreate(uuid())
+    userId    String
+    title     String
+    message   String
+    ipAddress String?
+    userAgent String?
+    read      Boolean                      @default(false)
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    user      User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "security_alerts_userId_idx")
+    @@map("security_alerts")
+  }
+
+  model Session {
+    id        String                       @id @onCreate(uuid())
+    expiresAt DateTime(storage: timestamp)
+    token     String
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+    ipAddress String?
+    userAgent String?
+    userId    String
+    user      User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([token], map: "sessions_token_key", unique: true)
+    @@index([userId], map: "sessions_userId_idx")
+    @@map("sessions")
+  }
+
+  model TimeOff {
+    id         String                       @id @onCreate(uuid())
+    scheduleId String
+    startDate  DateTime(storage: timestamp)
+    endDate    DateTime(storage: timestamp)
+    reason     String?
+    createdAt  DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    schedule   AvailabilitySchedule         @relation(fields: [scheduleId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([scheduleId], map: "time_offs_scheduleId_idx")
+    @@map("time_offs")
+  }
+
+  model Verification {
+    id         String                       @id @onCreate(uuid())
+    identifier String
+    value      String
+    expiresAt  DateTime(storage: timestamp)
+    createdAt  DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt  DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+
+    @@index([identifier], map: "verifications_identifier_idx")
+    @@map("verifications")
+  }
+
+  model twoFactor {
+    id                      String                        @id
+    secret                  String
+    backupCodes             String
+    userId                  String
+    verified                Boolean                       @default(false)
+    failedVerificationCount Int                           @default(0)
+    lockedUntil             DateTime(storage: timestamp)?
+    createdAt               DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt               DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    user                    User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "twoFactor_userId_key", unique: true)
+  }
+
+  native_enum Role {
+    PATIENT = "PATIENT"
+    DOCTOR = "DOCTOR"
+    ADMIN = "ADMIN"
+  }
+
+  native_enum Language {
+    FILIPINO = "FILIPINO"
+    ENGLISH = "ENGLISH"
+  }
+
+  native_enum AppointmentStatus {
+    BOOKED = "BOOKED"
+    CONFIRMED = "CONFIRMED"
+    IN_PROGRESS = "IN_PROGRESS"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+  }
+
+  native_enum PaymentStatus {
+    PENDING = "PENDING"
+    PAID = "PAID"
+    FAILED = "FAILED"
+    REFUNDED = "REFUNDED"
+    CANCELLED = "CANCELLED"
+  }
+
+  native_enum VisitType {
+    VIDEO = "VIDEO"
+    PHONE = "PHONE"
+    IN_PERSON = "IN_PERSON"
+  }
+
+  native_enum NotificationType {
+    APPOINTMENT_REMINDER = "APPOINTMENT_REMINDER"
+    APPOINTMENT_CONFIRMATION = "APPOINTMENT_CONFIRMATION"
+    APPOINTMENT_CANCELLED = "APPOINTMENT_CANCELLED"
+    NEW_MESSAGE = "NEW_MESSAGE"
+    SCHEDULE_UPDATED = "SCHEDULE_UPDATED"
+    SYSTEM = "SYSTEM"
+  }
+
+  native_enum DocumentType {
+    LAB_RESULT = "LAB_RESULT"
+    PRESCRIPTION = "PRESCRIPTION"
+    IMAGING = "IMAGING"
+    OTHER = "OTHER"
+  }
+}

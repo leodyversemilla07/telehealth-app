@@ -52,41 +52,43 @@ export class PushService implements OnModuleInit {
 
   async subscribe(userId: string, dto: SubscribeDto) {
     // Check if endpoint already belongs to a different user
-    const existing = await this.prisma.pushSubscription.findUnique({
-      where: { endpoint: dto.endpoint },
-      select: { userId: true },
+    const existing = await this.prisma.orm.public.PushSubscription.where({
+      endpoint: dto.endpoint,
     })
+      .select("userId")
+      .first()
 
     if (existing && existing.userId !== userId) {
       // Delete the old subscription for the other user, then create for this user
-      await this.prisma.pushSubscription.delete({
-        where: { endpoint: dto.endpoint },
-      })
+      await this.prisma.orm.public.PushSubscription.where({
+        endpoint: dto.endpoint,
+      }).deleteFirst()
     }
 
-    const sub = await this.prisma.pushSubscription.upsert({
-      where: { endpoint: dto.endpoint },
+    const sub = await this.prisma.orm.public.PushSubscription.upsert({
       create: {
         userId,
         endpoint: dto.endpoint,
         p256dh: dto.keys.p256dh,
         auth: dto.keys.auth,
-        userAgent: dto.userAgent,
+        ...(dto.userAgent !== undefined ? { userAgent: dto.userAgent } : {}),
       },
       update: {
         userId,
         p256dh: dto.keys.p256dh,
         auth: dto.keys.auth,
-        userAgent: dto.userAgent,
+        ...(dto.userAgent !== undefined ? { userAgent: dto.userAgent } : {}),
       },
+      conflictOn: ["endpoint"],
     })
     return sub
   }
 
   async unsubscribe(userId: string, endpoint: string) {
-    await this.prisma.pushSubscription.deleteMany({
-      where: { userId, endpoint },
-    })
+    await this.prisma.orm.public.PushSubscription.where({
+      userId,
+      endpoint,
+    }).deleteAll()
     return { success: true }
   }
 
@@ -96,9 +98,9 @@ export class PushService implements OnModuleInit {
   ) {
     if (!this.vapidConfigured) return
 
-    const subscriptions = await this.prisma.pushSubscription.findMany({
-      where: { userId },
-    })
+    const subscriptions = await this.prisma.orm.public.PushSubscription.where({
+      userId,
+    }).all()
 
     if (subscriptions.length === 0) return
 
@@ -141,9 +143,9 @@ export class PushService implements OnModuleInit {
     }
 
     if (staleEndpoints.length > 0) {
-      await this.prisma.pushSubscription.deleteMany({
-        where: { endpoint: { in: staleEndpoints } },
-      })
+      await this.prisma.orm.public.PushSubscription.where((sub) =>
+        sub.endpoint.in(staleEndpoints),
+      ).deleteAll()
       this.logger.log(
         `Removed ${staleEndpoints.length} stale push subscription(s)`,
       )

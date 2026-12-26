@@ -24,14 +24,19 @@ Notables:
 
 ## Migrations
 
-Applied with the Prisma CLI (from the repo root):
+Applied with the Prisma 7 CLI (`prisma7`, kept side by side with Prisma 8 during the migration; from the repo root):
 
 ```bash
-pnpm migrate        # prisma migrate deploy
+pnpm migrate        # prisma7 migrate deploy
 pnpm db:reset       # migrate reset --force + seed
 pnpm seed           # demo data only
 pnpm db:studio      # Prisma Studio
 ```
+
+Prisma 8 is installed side by side: `prisma.config.ts` reads `prisma/schema.prisma`
+through `prisma7Schema`, `prisma7.config.ts` holds the Prisma 7 config, and
+`pnpm contract:emit` regenerates `src/prisma/contract.{json,d.ts}`. Prisma 7 keeps
+owning schema migrations until the handoff (`prisma db sign`).
 
 There are **24 migrations** in `packages/db/prisma/migrations/`:
 
@@ -81,11 +86,12 @@ It also seeds the fixed TOTP secret (`JBSWY3DPEHPK3PXP`) shared by the privilege
 
 ## Scripts (from the repo root)
 
-| Script           | Description                    |
-| ---------------- | ------------------------------ |
-| `pnpm migrate`   | `prisma migrate deploy`        |
-| `pnpm db:reset`  | `migrate reset --force` + seed |
-| `pnpm seed`      | Demo data only                 |
-| `pnpm db:studio` | Prisma Studio                  |
+| Script           | Description                          |
+| ---------------- | ------------------------------------ |
+| `pnpm migrate`   | `prisma7 migrate deploy`             |
+| `pnpm db:reset`  | `migrate reset --force` + seed       |
+| `pnpm seed`      | Demo data only                       |
+| `pnpm db:studio` | Prisma Studio                        |
+| `pnpm contract:emit` | Emit the Prisma 8 contract       |
 
-Package-local scripts (via `pnpm --filter @telehealth/db ...`): `generate`, `migrate`, `migrate:dev`, `studio`, `seed`, `typecheck`, `build`.
+Package-local scripts (via `pnpm --filter @telehealth/db ...`): `generate` (Prisma 7), `contract:emit` (Prisma 8), `migrate`, `migrate:dev`, `studio`, `seed`, `typecheck`, `build`.

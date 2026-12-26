@@ -301,7 +301,7 @@ The Prisma schema, migrations, seed, and shared client live in `packages/db`:
 Create a new migration after editing the schema:
 
 ```bash
-pnpm --filter @telehealth/db exec prisma migrate dev --name <migration-name>
+pnpm --filter @telehealth/db exec prisma7 migrate dev --name <migration-name>
 ```
 
 There are 21 models across five areas:

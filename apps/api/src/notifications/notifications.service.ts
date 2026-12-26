@@ -21,29 +21,31 @@ export class NotificationsService {
     const offset = query.offset ?? 0
 
     const [items, total] = await Promise.all([
-      this.prisma.notification.findMany({
-        where: { userId },
-        orderBy: { createdAt: "desc" },
-        take: limit,
-        skip: offset,
-      }),
-      this.prisma.notification.count({ where: { userId } }),
+      this.prisma.orm.public.Notification.where({ userId })
+        .orderBy((notification) => notification.createdAt.desc())
+        .limit(limit)
+        .offset(offset)
+        .all(),
+      this.prisma.orm.public.Notification.where({ userId }).aggregate((a) => ({
+        count: a.count(),
+      })),
     ])
 
-    return { items, total, limit, offset }
+    return { items, total: total.count, limit, offset }
   }
 
   async getUnreadCount(userId: string) {
-    const count = await this.prisma.notification.count({
-      where: { userId, isRead: false },
-    })
-    return { count }
+    const result = await this.prisma.orm.public.Notification.where({
+      userId,
+      isRead: false,
+    }).aggregate((a) => ({ count: a.count() }))
+    return { count: result.count }
   }
 
   async markAsRead(userId: string, notificationId: string) {
-    const notification = await this.prisma.notification.findUnique({
-      where: { id: notificationId },
-    })
+    const notification = await this.prisma.orm.public.Notification.where({
+      id: notificationId,
+    }).first()
 
     if (!notification || notification.userId !== userId) {
       throw new NotFoundException("Notification not found")
@@ -53,24 +55,23 @@ export class NotificationsService {
       return notification
     }
 
-    return this.prisma.notification.update({
-      where: { id: notificationId },
-      data: { isRead: true, readAt: new Date() },
-    })
+    return this.prisma.orm.public.Notification.where({
+      id: notificationId,
+    }).updateFirst({ isRead: true, readAt: new Date() })
   }
 
   async markAllAsRead(userId: string) {
-    await this.prisma.notification.updateMany({
-      where: { userId, isRead: false },
-      data: { isRead: true, readAt: new Date() },
-    })
+    await this.prisma.orm.public.Notification.where({
+      userId,
+      isRead: false,
+    }).updateAll({ isRead: true, readAt: new Date() })
     return { success: true }
   }
 
   async getPreferences(userId: string) {
-    const prefs = await this.prisma.notificationPreference.findUnique({
-      where: { userId },
-    })
+    const prefs = await this.prisma.orm.public.NotificationPreference.where({
+      userId,
+    }).first()
     if (!prefs) {
       return {
         appointmentReminder: true,
@@ -97,10 +98,13 @@ export class NotificationsService {
       pushEnabled?: boolean
     },
   ) {
-    return this.prisma.notificationPreference.upsert({
-      where: { userId },
-      create: { userId, ...data },
-      update: data,
+    const values = Object.fromEntries(
+      Object.entries(data).filter(([, value]) => value !== undefined),
+    )
+    return this.prisma.orm.public.NotificationPreference.upsert({
+      create: { userId, ...values },
+      update: values,
+      conflictOn: ["userId"],
     })
   }
 
@@ -128,8 +132,11 @@ export class NotificationsService {
       return null
     }
 
-    const notification = await this.prisma.notification.create({
-      data: { userId, type, title, body },
+    const notification = await this.prisma.orm.public.Notification.create({
+      userId,
+      type,
+      title,
+      body,
     })
 
     if (prefs.pushEnabled) {

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { Cron, CronExpression } from "@nestjs/schedule"
+import { and, or } from "@telehealth/db"
 import { PrismaService } from "../prisma/prisma.service"
 import { RedisService } from "../redis/redis.service"
 
@@ -54,10 +55,12 @@ export class RetentionService {
     const sixMonthsFromNow = new Date()
     sixMonthsFromNow.setMonth(sixMonthsFromNow.getMonth() + 6)
 
-    const expiredDoctors = await this.prisma.doctorProfile.findMany({
-      where: { prcLicenseExpiry: { lt: now }, isApproved: true },
-      select: { id: true, userId: true, prcLicenseExpiry: true },
+    const expiredDoctors = await this.prisma.orm.public.DoctorProfile.where({
+      isApproved: true,
     })
+      .where((doctor) => doctor.prcLicenseExpiry.lt(now))
+      .select("id", "userId", "prcLicenseExpiry")
+      .all()
 
     let deactivated = 0
     let cancelledAppointments = 0
@@ -65,64 +68,63 @@ export class RetentionService {
     for (const doctor of expiredDoctors) {
       // Deactivate profile; a doctor whose PRC license lapsed must not be
       // bookable or continue taking new consultations.
-      await this.prisma.doctorProfile.update({
-        where: { id: doctor.id },
-        data: { isApproved: false },
-      })
+      await this.prisma.orm.public.DoctorProfile.where({
+        id: doctor.id,
+      }).updateFirst({ isApproved: false })
       deactivated++
 
       // Cancel the doctor's future bookings so patients aren't left with a
       // consultation against a deactivated doctor — and tell those patients
       // why their appointment no longer stands.
-      const upcoming = await this.prisma.appointment.findMany({
-        where: {
-          doctorId: doctor.id,
-          status: { in: ["BOOKED", "CONFIRMED"] },
-          startTime: { gt: now },
-        },
-        select: {
-          id: true,
-          patientId: true,
-          doctor: { select: { user: { select: { name: true } } } },
-        },
+      const upcoming = await this.prisma.orm.public.Appointment.where({
+        doctorId: doctor.id,
       })
+        .where((appointment) =>
+          and(
+            appointment.status.in(["BOOKED", "CONFIRMED"]),
+            appointment.startTime.gt(now),
+          ),
+        )
+        .select("id", "patientId")
+        .include("doctor", (doc) =>
+          doc.include("user", (user) => user.select("name")),
+        )
+        .all()
       if (upcoming.length > 0) {
-        const cancelled = await this.prisma.appointment.updateMany({
-          where: { id: { in: upcoming.map((a) => a.id) } },
-          data: { status: "CANCELLED" },
-        })
-        cancelledAppointments += cancelled.count
+        cancelledAppointments += await this.prisma.orm.public.Appointment.where(
+          (appointment) => appointment.id.in(upcoming.map((a) => a.id)),
+        ).updateAndCount({ status: "CANCELLED" })
       }
       const doctorName = upcoming[0]?.doctor.user.name ?? "your doctor"
       for (const appt of upcoming) {
-        await this.prisma.notification.create({
-          data: {
-            userId: appt.patientId,
-            type: "APPOINTMENT_CANCELLED",
-            title: "Appointment Cancelled — Doctor License Expired",
-            body: `Your appointment with Dr. ${doctorName} was cancelled because the doctor's license expired on ${doctor.prcLicenseExpiry.toLocaleDateString()}.`,
-          },
+        await this.prisma.orm.public.Notification.create({
+          userId: appt.patientId,
+          type: "APPOINTMENT_CANCELLED",
+          title: "Appointment Cancelled — Doctor License Expired",
+          body: `Your appointment with Dr. ${doctorName} was cancelled because the doctor's license expired on ${doctor.prcLicenseExpiry.toLocaleDateString()}.`,
         })
         patientNotices++
       }
 
-      await this.prisma.notification.create({
-        data: {
-          userId: doctor.userId,
-          type: "APPOINTMENT_CANCELLED",
-          title: "License Expired — Profile Deactivated",
-          body: `Your PRC license expired on ${doctor.prcLicenseExpiry.toLocaleDateString()}. Your profile has been deactivated. Please renew your license and contact support.`,
-        },
+      await this.prisma.orm.public.Notification.create({
+        userId: doctor.userId,
+        type: "APPOINTMENT_CANCELLED",
+        title: "License Expired — Profile Deactivated",
+        body: `Your PRC license expired on ${doctor.prcLicenseExpiry.toLocaleDateString()}. Your profile has been deactivated. Please renew your license and contact support.`,
       })
     }
 
-    const expiringSoon = await this.prisma.doctorProfile.findMany({
-      where: {
-        prcLicenseExpiry: { gt: now, lt: sixMonthsFromNow },
-        isApproved: true,
-      },
-      select: { id: true, userId: true, prcLicenseExpiry: true },
+    const expiringSoon = await this.prisma.orm.public.DoctorProfile.where({
+      isApproved: true,
     })
+      .where((doctor) =>
+        and(
+          doctor.prcLicenseExpiry.gt(now),
+          doctor.prcLicenseExpiry.lt(sixMonthsFromNow),
+        ),
+      )
+      .select("id", "userId", "prcLicenseExpiry")
+      .all()
 
     // Dedup: only warn once per ~6-month window. The cron runs daily and
     // without this every expiring doctor would get a duplicate "expiring
@@ -132,35 +134,32 @@ export class RetentionService {
     )
     let warned = 0
     for (const doctor of expiringSoon) {
-      const alreadyWarned = await this.prisma.notification.findFirst({
-        where: {
-          userId: doctor.userId,
-          title: "PRC License Expiring Soon",
-          createdAt: { gte: warningWindowStart },
-        },
-        select: { id: true },
+      const alreadyWarned = await this.prisma.orm.public.Notification.where({
+        userId: doctor.userId,
+        title: "PRC License Expiring Soon",
       })
+        .where((notification) =>
+          notification.createdAt.gte(warningWindowStart),
+        )
+        .select("id")
+        .first()
       if (alreadyWarned) continue
 
-      await this.prisma.notification.create({
-        data: {
-          userId: doctor.userId,
-          type: "APPOINTMENT_REMINDER",
-          title: "PRC License Expiring Soon",
-          body: `Your PRC license will expire on ${doctor.prcLicenseExpiry.toLocaleDateString()}. Please renew before the expiration date to avoid deactivation.`,
-        },
+      await this.prisma.orm.public.Notification.create({
+        userId: doctor.userId,
+        type: "APPOINTMENT_REMINDER",
+        title: "PRC License Expiring Soon",
+        body: `Your PRC license will expire on ${doctor.prcLicenseExpiry.toLocaleDateString()}. Please renew before the expiration date to avoid deactivation.`,
       })
       warned++
     }
 
     if (deactivated > 0 || warned > 0) {
-      await this.prisma.auditLog.create({
-        data: {
-          action: "LICENSE_VERIFICATION",
-          actorId: "system",
-          actorEmail: "system@telehealth",
-          reason: `NFR-COMP-05: Deactivated ${deactivated} expired (cancelled ${cancelledAppointments} future appointments, notified ${patientNotices} patients), warned ${warned} expiring doctors`,
-        },
+      await this.prisma.orm.public.AuditLog.create({
+        action: "LICENSE_VERIFICATION",
+        actorId: "system",
+        actorEmail: "system@telehealth",
+        reason: `NFR-COMP-05: Deactivated ${deactivated} expired (cancelled ${cancelledAppointments} future appointments, notified ${patientNotices} patients), warned ${warned} expiring doctors`,
       })
     }
 
@@ -170,10 +169,10 @@ export class RetentionService {
   private async purgeVerifications(): Promise<string> {
     const cutoff = new Date()
     cutoff.setHours(cutoff.getHours() - 24)
-    const count = await this.prisma.verification.deleteMany({
-      where: { createdAt: { lt: cutoff } },
-    })
-    return `Purged ${count.count} expired verification codes`
+    const count = await this.prisma.orm.public.Verification.where(
+      (verification) => verification.createdAt.lt(cutoff),
+    ).deleteAndCount()
+    return `Purged ${count} expired verification codes`
   }
 
   private async purgeNotifications(): Promise<string> {
@@ -181,10 +180,14 @@ export class RetentionService {
       this.config.get<number>("RETENTION_NOTIFICATIONS_DAYS") || 90
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - retentionDays)
-    const count = await this.prisma.notification.deleteMany({
-      where: { createdAt: { lt: cutoff }, isRead: true },
+    const count = await this.prisma.orm.public.Notification.where({
+      isRead: true,
     })
-    return `Purged ${count.count} read notifications older than ${retentionDays} days`
+      .where((notification) =>
+        notification.createdAt.lt(cutoff),
+      )
+      .deleteAndCount()
+    return `Purged ${count} read notifications older than ${retentionDays} days`
   }
 
   private async purgeSecurityAlerts(): Promise<string> {
@@ -192,10 +195,12 @@ export class RetentionService {
       this.config.get<number>("RETENTION_SECURITY_ALERTS_DAYS") || 730
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - retentionDays)
-    const count = await this.prisma.securityAlert.deleteMany({
-      where: { createdAt: { lt: cutoff }, read: true },
+    const count = await this.prisma.orm.public.SecurityAlert.where({
+      read: true,
     })
-    return `Purged ${count.count} read security alerts older than ${retentionDays} days`
+      .where((alert) => alert.createdAt.lt(cutoff))
+      .deleteAndCount()
+    return `Purged ${count} read security alerts older than ${retentionDays} days`
   }
 
   private async purgeAuditLogs(): Promise<string> {
@@ -203,9 +208,9 @@ export class RetentionService {
       this.config.get<number>("RETENTION_AUDIT_LOGS_DAYS") || 2555
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - retentionDays)
-    const count = await this.prisma.auditLog.deleteMany({
-      where: { timestamp: { lt: cutoff } },
-    })
-    return `Purged ${count.count} audit logs older than ${retentionDays} days (${Math.floor(retentionDays / 365)} years)`
+    const count = await this.prisma.orm.public.AuditLog.where((log) =>
+      log.timestamp.lt(cutoff),
+    ).deleteAndCount()
+    return `Purged ${count} audit logs older than ${retentionDays} days (${Math.floor(retentionDays / 365)} years)`
   }
 }

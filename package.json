@@ -17,9 +17,10 @@
     "format:check": "biome check",
     "seed": "pnpm --filter @telehealth/db exec tsx prisma/seed.ts",
     "db:seed": "pnpm seed",
-    "migrate": "pnpm --filter @telehealth/db exec prisma migrate deploy",
-    "db:reset": "pnpm --filter @telehealth/db exec prisma migrate reset --force && pnpm seed",
-    "db:studio": "pnpm --filter @telehealth/db exec prisma studio",
+    "migrate": "pnpm --filter @telehealth/db exec prisma7 migrate deploy",
+    "db:reset": "pnpm --filter @telehealth/db exec prisma7 migrate reset --force && pnpm seed",
+    "db:studio": "pnpm --filter @telehealth/db exec prisma7 studio",
+    "contract:emit": "pnpm --filter @telehealth/db contract:emit",
     "consent:notice:check": "node scripts/bump-consent-notice.mjs --check",
     "consent:notice:bump": "node scripts/bump-consent-notice.mjs --bump"
   },
@@ -28,7 +29,6 @@
     "@nestjs/cli": "^11.0.24",
     "@workspace/typescript-config": "workspace:*",
     "concurrently": "^10.1.0",
-    "prisma": "^7.10.1",
     "turbo": "^2.11.13",
     "typescript": "^6.0.3"
   },

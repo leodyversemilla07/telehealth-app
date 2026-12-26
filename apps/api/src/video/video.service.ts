@@ -143,20 +143,16 @@ export class VideoService {
     const { appointmentId } = dto
 
     // Validate appointment exists
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
-      include: {
-        patient: { select: { id: true, name: true } },
-        doctor: {
-          select: {
-            id: true,
-            userId: true,
-            specialty: true,
-            user: { select: { name: true } },
-          },
-        },
-      },
+    const appointment = await this.prisma.orm.public.Appointment.where({
+      id: appointmentId,
     })
+      .include("patient", (patient) => patient.select("id", "name"))
+      .include("doctor", (doctor) =>
+        doctor
+          .select("id", "userId", "specialty")
+          .include("user", (user) => user.select("name")),
+      )
+      .first()
 
     if (!appointment) {
       throw new NotFoundException("Appointment not found")
@@ -208,12 +204,13 @@ export class VideoService {
     let roomUrl = appointment.roomUrl
 
     if (!roomUrl) {
-      const room = await this.prisma.$transaction(async (tx) => {
+      const room = await this.prisma.transaction(async (tx) => {
         // Re-check inside transaction to prevent race condition
-        const fresh = await tx.appointment.findUnique({
-          where: { id: appointmentId },
-          select: { roomUrl: true, status: true },
+        const fresh = await tx.orm.public.Appointment.where({
+          id: appointmentId,
         })
+          .select("roomUrl", "status")
+          .first()
         if (fresh?.roomUrl) return { url: fresh.roomUrl }
 
         const room = await this.createRoom(
@@ -221,27 +218,24 @@ export class VideoService {
           doctorName,
           patientName,
         )
-        await tx.appointment.update({
-          where: { id: appointmentId },
-          data: {
-            roomUrl: room.url,
-            status: "IN_PROGRESS",
-          },
+        await tx.orm.public.Appointment.where({ id: appointmentId }).updateFirst({
+          roomUrl: room.url,
+          status: "IN_PROGRESS",
         })
         return room
       })
       roomUrl = room.url
     } else if (appointment.status === "CONFIRMED") {
-      await this.prisma.$transaction(async (tx) => {
-        const current = await tx.appointment.findUnique({
-          where: { id: appointmentId },
-          select: { status: true },
+      await this.prisma.transaction(async (tx) => {
+        const current = await tx.orm.public.Appointment.where({
+          id: appointmentId,
         })
+          .select("status")
+          .first()
         if (current?.status === "CONFIRMED") {
-          await tx.appointment.update({
-            where: { id: appointmentId },
-            data: { status: "IN_PROGRESS" },
-          })
+          await tx.orm.public.Appointment.where({
+            id: appointmentId,
+          }).updateFirst({ status: "IN_PROGRESS" })
         }
       })
     }
@@ -279,12 +273,11 @@ export class VideoService {
   }> {
     const { appointmentId } = dto
 
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
-      include: {
-        doctor: { select: { userId: true } },
-      },
+    const appointment = await this.prisma.orm.public.Appointment.where({
+      id: appointmentId,
     })
+      .include("doctor", (doctor) => doctor.select("userId"))
+      .first()
 
     if (!appointment) {
       throw new NotFoundException("Appointment not found")
@@ -329,20 +322,18 @@ export class VideoService {
       participants: ["doctor", "patient"],
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      const current = await tx.appointment.findUnique({
-        where: { id: appointmentId },
-        select: { status: true },
+    await this.prisma.transaction(async (tx) => {
+      const current = await tx.orm.public.Appointment.where({
+        id: appointmentId,
       })
+        .select("status")
+        .first()
       if (current?.status !== "IN_PROGRESS") {
         throw new ForbiddenException("Appointment is no longer in progress")
       }
-      await tx.appointment.update({
-        where: { id: appointmentId },
-        data: {
-          status: "COMPLETED",
-          callMetadata,
-        },
+      await tx.orm.public.Appointment.where({ id: appointmentId }).updateFirst({
+        status: "COMPLETED",
+        callMetadata,
       })
     })
 

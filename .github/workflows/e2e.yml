@@ -71,7 +71,7 @@ jobs:
         run: pnpm build
 
       - name: Apply migrations
-        run: pnpm --filter @telehealth/db exec prisma migrate deploy
+        run: pnpm --filter @telehealth/db exec prisma7 migrate deploy
 
       - name: Seed database
         run: pnpm --filter @telehealth/db exec tsx prisma/seed.ts

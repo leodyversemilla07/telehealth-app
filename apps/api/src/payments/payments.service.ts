@@ -6,7 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common"
-import type { PaymentStatus, Prisma } from "@telehealth/db"
+import type { Payment, PaymentStatus } from "@telehealth/db"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { ERROR_CODES } from "../common/errors/error-codes"
 import { PrismaService } from "../prisma/prisma.service"
@@ -47,19 +47,13 @@ export interface PaymentDto {
   appointmentStartTime: string | null
 }
 
-const PAYMENT_INCLUDE = {
+type PaymentWithAppointment = Payment & {
   appointment: {
-    select: {
-      startTime: true,
-      doctor: { select: { user: { select: { name: true } } } },
-    },
-  },
-  patient: { select: { name: true, email: true } },
-} satisfies Prisma.PaymentInclude
-
-type PaymentWithAppointment = Prisma.PaymentGetPayload<{
-  include: typeof PAYMENT_INCLUDE
-}>
+    startTime: Date
+    doctor: { userId: string; user: { name: string | null } }
+  }
+  patient: { name: string | null; email: string }
+}
 
 /**
  * Consultation payments.
@@ -83,6 +77,14 @@ export class PaymentsService {
     private readonly providers: PaymentProvidersService,
     @Inject("PAYMENT_WEB_URL") private readonly webUrl: string,
   ) {}
+
+  private paymentQuery() {
+    return this.prisma.orm.public.Payment.include("appointment", (appointment) =>
+      appointment.select("startTime").include("doctor", (doctor) =>
+        doctor.select("userId").include("user", (user) => user.select("name")),
+      ),
+    ).include("patient", (patient) => patient.select("name", "email"))
+  }
 
   /** Serialize a payment row for the API. */
   toDto(payment: PaymentWithAppointment): PaymentDto {
@@ -118,18 +120,16 @@ export class PaymentsService {
    * because the old one may have expired.
    */
   async createCheckout(patientId: string, appointmentId: string) {
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
-      include: {
-        patient: { select: { id: true, email: true, name: true } },
-        doctor: {
-          select: {
-            pricePerVisit: true,
-            user: { select: { name: true } },
-          },
-        },
-      },
+    const appointment = await this.prisma.orm.public.Appointment.where({
+      id: appointmentId,
     })
+      .include("patient", (patient) => patient.select("id", "email", "name"))
+      .include("doctor", (doctor) =>
+        doctor
+          .select("pricePerVisit")
+          .include("user", (user) => user.select("name")),
+      )
+      .first()
 
     if (!appointment) throw new NotFoundException("Appointment not found")
     if (appointment.patientId !== patientId) {
@@ -146,9 +146,10 @@ export class PaymentsService {
       )
     }
 
-    const paid = await this.prisma.payment.findFirst({
-      where: { appointmentId, status: "PAID" },
-    })
+    const paid = await this.prisma.orm.public.Payment.where({
+      appointmentId,
+      status: "PAID",
+    }).first()
     if (paid) {
       throw new BadRequestException("This appointment is already paid")
     }
@@ -160,10 +161,12 @@ export class PaymentsService {
       )
     }
 
-    const existing = await this.prisma.payment.findFirst({
-      where: { appointmentId, status: "PENDING" },
-      orderBy: { createdAt: "desc" },
+    const existing = await this.prisma.orm.public.Payment.where({
+      appointmentId,
+      status: "PENDING",
     })
+      .orderBy((payment) => payment.createdAt.desc())
+      .first()
 
     const reference = existing?.reference ?? this.buildReference(appointmentId)
     const amountInMinorUnits = Math.round(amount * 100)
@@ -183,8 +186,7 @@ export class PaymentsService {
       metadata: { appointmentId },
     })
 
-    const payment = await this.prisma.payment.upsert({
-      where: { reference },
+    const payment = await this.paymentQuery().upsert({
       create: {
         appointmentId,
         patientId,
@@ -200,7 +202,7 @@ export class PaymentsService {
         checkoutUrl: checkout.checkoutUrl,
         failureReason: null,
       },
-      include: PAYMENT_INCLUDE,
+      conflictOn: ["reference"],
     })
 
     try {
@@ -219,11 +221,10 @@ export class PaymentsService {
 
   /** The patient's own payments, newest first. */
   async findMyPayments(patientId: string) {
-    const payments = await this.prisma.payment.findMany({
-      where: { patientId },
-      include: PAYMENT_INCLUDE,
-      orderBy: { createdAt: "desc" },
-    })
+    const payments = await this.paymentQuery()
+      .where({ patientId })
+      .orderBy((payment) => payment.createdAt.desc())
+      .all()
     return payments.map((payment) => this.toDto(payment))
   }
 
@@ -234,23 +235,7 @@ export class PaymentsService {
    * see the payments for their consultations, and admins may see all.
    */
   async findOne(actorId: string, role: string, paymentId: string) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { id: paymentId },
-      include: {
-        ...PAYMENT_INCLUDE,
-        appointment: {
-          select: {
-            ...PAYMENT_INCLUDE.appointment.select,
-            doctor: {
-              select: {
-                userId: true,
-                user: { select: { name: true } },
-              },
-            },
-          },
-        },
-      },
-    })
+    const payment = await this.paymentQuery().where({ id: paymentId }).first()
     if (!payment) throw new NotFoundException("Payment not found")
 
     const isPatient = payment.patientId === actorId
@@ -264,13 +249,13 @@ export class PaymentsService {
 
   /** All payments (admin console). */
   async list(status?: PaymentStatus, limit = 50, offset = 0) {
-    const payments = await this.prisma.payment.findMany({
-      where: status ? { status } : undefined,
-      include: PAYMENT_INCLUDE,
-      orderBy: { createdAt: "desc" },
-      take: Math.min(Math.max(limit, 1), 100),
-      skip: Math.max(offset, 0),
-    })
+    let query = this.paymentQuery()
+    if (status) query = query.where({ status })
+    const payments = await query
+      .orderBy((payment) => payment.createdAt.desc())
+      .limit(Math.min(Math.max(limit, 1), 100))
+      .offset(Math.max(offset, 0))
+      .all()
     return payments.map((payment) => this.toDto(payment))
   }
 
@@ -284,10 +269,7 @@ export class PaymentsService {
    * without the gateway.
    */
   async confirmPayment(patientId: string, reference: string) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { reference },
-      include: PAYMENT_INCLUDE,
-    })
+    const payment = await this.paymentQuery().where({ reference }).first()
     if (!payment) throw new NotFoundException("Payment not found")
     if (payment.patientId !== patientId) {
       throw new ForbiddenException("This payment belongs to another patient")
@@ -302,11 +284,13 @@ export class PaymentsService {
       )
     }
 
-    const updated = await this.prisma.payment.update({
-      where: { id: payment.id },
-      data: { status: "PAID", paidAt: new Date(), failureReason: null },
-      include: PAYMENT_INCLUDE,
-    })
+    const updated = await this.paymentQuery()
+      .where({ id: payment.id })
+      .updateFirst({
+        status: "PAID",
+        paidAt: new Date(),
+        failureReason: null,
+      })
 
     try {
       await this.auditLogs.createLog(
@@ -335,9 +319,9 @@ export class PaymentsService {
       []
 
     for (const event of events) {
-      const payment = await this.prisma.payment.findUnique({
-        where: { reference: event.reference },
-      })
+      const payment = await this.prisma.orm.public.Payment.where({
+        reference: event.reference,
+      }).first()
       if (!payment) {
         this.logger.warn(
           `Payment webhook for unknown reference ${event.reference} — ignored`,
@@ -366,15 +350,14 @@ export class PaymentsService {
         continue
       }
 
-      await this.prisma.payment.update({
-        where: { id: payment.id },
-        data: {
-          status,
-          paidAt: status === "PAID" ? new Date() : payment.paidAt,
-          refundedAt: status === "REFUNDED" ? new Date() : payment.refundedAt,
-          failureReason: status === "FAILED" ? event.type : null,
-          lastEventId: event.id,
-        },
+      await this.prisma.orm.public.Payment.where({
+        id: payment.id,
+      }).updateFirst({
+        status,
+        paidAt: status === "PAID" ? new Date() : payment.paidAt,
+        refundedAt: status === "REFUNDED" ? new Date() : payment.refundedAt,
+        failureReason: status === "FAILED" ? event.type : null,
+        lastEventId: event.id,
       })
 
       try {
@@ -432,10 +415,7 @@ export class PaymentsService {
     paymentId: string,
     reason: string,
   ): Promise<PaymentDto> {
-    const payment = await this.prisma.payment.findUnique({
-      where: { id: paymentId },
-      include: PAYMENT_INCLUDE,
-    })
+    const payment = await this.paymentQuery().where({ id: paymentId }).first()
     if (!payment) throw new NotFoundException("Payment not found")
     if (payment.status !== "PAID") {
       throw new BadRequestException("Only a settled payment can be refunded")
@@ -467,11 +447,9 @@ export class PaymentsService {
       })
     }
 
-    const updated = await this.prisma.payment.update({
-      where: { id: payment.id },
-      data: { status: "REFUNDED", refundedAt: new Date() },
-      include: PAYMENT_INCLUDE,
-    })
+    const updated = await this.paymentQuery()
+      .where({ id: payment.id })
+      .updateFirst({ status: "REFUNDED", refundedAt: new Date() })
 
     try {
       await this.auditLogs.createLog(
@@ -494,10 +472,7 @@ export class PaymentsService {
    * the provider for the current state of a payment and apply it.
    */
   async reconcile(paymentId: string) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { id: paymentId },
-      include: PAYMENT_INCLUDE,
-    })
+    const payment = await this.paymentQuery().where({ id: paymentId }).first()
     if (!payment) throw new NotFoundException("Payment not found")
     if (!payment.providerReference) {
       throw new BadRequestException("This payment has no provider reference")
@@ -518,15 +493,13 @@ export class PaymentsService {
       return { reconciled: false, payment: this.toDto(payment) }
     }
 
-    const updated = await this.prisma.payment.update({
-      where: { id: payment.id },
-      data: {
+    const updated = await this.paymentQuery()
+      .where({ id: payment.id })
+      .updateFirst({
         status,
         paidAt: status === "PAID" ? new Date() : payment.paidAt,
         refundedAt: status === "REFUNDED" ? new Date() : payment.refundedAt,
-      },
-      include: PAYMENT_INCLUDE,
-    })
+      })
 
     try {
       await this.auditLogs.createLog(
@@ -553,10 +526,10 @@ export class PaymentsService {
    * stay payable.
    */
   async cancelPendingPayments(appointmentId: string) {
-    const { count } = await this.prisma.payment.updateMany({
-      where: { appointmentId, status: "PENDING" },
-      data: { status: "CANCELLED" },
-    })
+    const count = await this.prisma.orm.public.Payment.where({
+      appointmentId,
+      status: "PENDING",
+    }).updateAndCount({ status: "CANCELLED" })
     return count
   }
 

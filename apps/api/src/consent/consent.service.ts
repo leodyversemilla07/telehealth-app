@@ -15,13 +15,11 @@ export class ConsentService {
     granted: boolean,
     ipAddress?: string | null,
   ) {
-    return this.prisma.consentLog.create({
-      data: {
-        userId,
-        consentType,
-        granted,
-        ipAddress: ipAddress ?? null,
-      },
+    return this.prisma.orm.public.ConsentLog.create({
+      userId,
+      consentType,
+      granted,
+      ipAddress: ipAddress ?? null,
     })
   }
 
@@ -29,17 +27,18 @@ export class ConsentService {
    * Check if a user has granted a specific consent type.
    */
   async hasConsented(userId: string, consentType: string): Promise<boolean> {
-    const latest = await this.prisma.consentLog.findFirst({
-      where: { userId, consentType },
-      orderBy: { createdAt: "desc" },
+    const latest = await this.prisma.orm.public.ConsentLog.where({
+      userId,
+      consentType,
     })
+      .orderBy((log) => log.createdAt.desc())
+      .first()
     if (latest) return latest.granted
 
     if (consentType === "privacy_policy") {
-      const user = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: { privacyPolicyAcceptedAt: true },
-      })
+      const user = await this.prisma.orm.public.User.where({ id: userId })
+        .select("privacyPolicyAcceptedAt")
+        .first()
       return user?.privacyPolicyAcceptedAt != null
     }
 
@@ -51,17 +50,12 @@ export class ConsentService {
    */
   async getUserConsents(userId: string) {
     const [logs, user] = await Promise.all([
-      this.prisma.consentLog.findMany({
-        where: { userId },
-        orderBy: { createdAt: "desc" },
-      }),
-      this.prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          privacyPolicyAcceptedAt: true,
-          privacyPolicyVersion: true,
-        },
-      }),
+      this.prisma.orm.public.ConsentLog.where({ userId })
+        .orderBy((log) => log.createdAt.desc())
+        .all(),
+      this.prisma.orm.public.User.where({ id: userId })
+        .select("privacyPolicyAcceptedAt", "privacyPolicyVersion")
+        .first(),
     ])
 
     if (

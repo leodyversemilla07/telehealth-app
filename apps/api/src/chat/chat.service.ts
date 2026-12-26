@@ -5,6 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common"
+import { and, or } from "@telehealth/db"
 import { sanitize } from "../common/utils/sanitize"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
@@ -38,16 +39,24 @@ export class ChatService {
     otherUserId: string,
     appointmentId?: string,
   ) {
-    const appointment = await this.prisma.appointment.findFirst({
-      where: {
-        ...(appointmentId ? { id: appointmentId } : {}),
-        OR: [
-          { patientId: userId, doctor: { userId: otherUserId } },
-          { patientId: otherUserId, doctor: { userId } },
-        ],
-      },
-      select: { id: true },
-    })
+    const appointment = await this.prisma.orm.public.Appointment.with(
+      (appointments) =>
+        appointmentId ? appointments.where({ id: appointmentId }) : undefined,
+    )
+      .where((appointment) =>
+        or(
+          and(
+            appointment.patientId.eq(userId),
+            appointment.doctor.some((doctor) => doctor.userId.eq(otherUserId)),
+          ),
+          and(
+            appointment.patientId.eq(otherUserId),
+            appointment.doctor.some((doctor) => doctor.userId.eq(userId)),
+          ),
+        ),
+      )
+      .select("id")
+      .first()
 
     if (!appointment) {
       throw new ForbiddenException(
@@ -66,9 +75,9 @@ export class ChatService {
     appointmentId?: string,
   ) {
     // Verify receiver exists
-    const receiver = await this.prisma.user.findUnique({
-      where: { id: receiverId },
-    })
+    const receiver = await this.prisma.orm.public.User.where({
+      id: receiverId,
+    }).first()
     if (!receiver) {
       throw new NotFoundException("Receiver not found")
     }
@@ -81,18 +90,19 @@ export class ChatService {
 
     const safeContent = sanitize(content, 5000) ?? ""
 
-    const message = await this.prisma.chatMessage.create({
-      data: {
+    const message = await this.prisma.orm.public.ChatMessage.include(
+      "sender",
+      (sender) => sender.select("id", "name", "email", "image"),
+    )
+      .include("receiver", (receiver) =>
+        receiver.select("id", "name", "email"),
+      )
+      .create({
         senderId,
         receiverId,
         content: safeContent,
         appointmentId: appointmentId || null,
-      },
-      include: {
-        sender: { select: { id: true, name: true, email: true, image: true } },
-        receiver: { select: { id: true, name: true, email: true } },
-      },
-    })
+      })
 
     // Real-time delivery: emit to the receiver via Socket.io
     try {
@@ -114,23 +124,26 @@ export class ChatService {
   async getConversation(userId: string, otherUserId: string, limit = 50) {
     await this.assertCanChat(userId, otherUserId)
 
-    return this.prisma.chatMessage
-      .findMany({
-        where: {
-          OR: [
-            { senderId: userId, receiverId: otherUserId },
-            { senderId: otherUserId, receiverId: userId },
-          ],
-        },
-        include: {
-          sender: {
-            select: { id: true, name: true, email: true, image: true },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-        take: limit,
-      })
-      .then((messages) => messages.reverse())
+    const messages = await this.prisma.orm.public.ChatMessage.where(
+      (message) =>
+        or(
+          and(
+            message.senderId.eq(userId),
+            message.receiverId.eq(otherUserId),
+          ),
+          and(
+            message.senderId.eq(otherUserId),
+            message.receiverId.eq(userId),
+          ),
+        ),
+    )
+      .include("sender", (sender) =>
+        sender.select("id", "name", "email", "image"),
+      )
+      .orderBy((message) => message.createdAt.desc())
+      .limit(limit)
+      .all()
+    return [...messages].reverse()
   }
 
   /**
@@ -138,17 +151,19 @@ export class ChatService {
    */
   async getConversations(userId: string) {
     // Get distinct users the current user has chatted with
-    const sentMessages = await this.prisma.chatMessage.findMany({
-      where: { senderId: userId },
-      select: { receiverId: true },
-      distinct: ["receiverId"],
+    const sentMessages = await this.prisma.orm.public.ChatMessage.where({
+      senderId: userId,
     })
+      .select("receiverId")
+      .distinct("receiverId")
+      .all()
 
-    const receivedMessages = await this.prisma.chatMessage.findMany({
-      where: { receiverId: userId },
-      select: { senderId: true },
-      distinct: ["senderId"],
+    const receivedMessages = await this.prisma.orm.public.ChatMessage.where({
+      receiverId: userId,
     })
+      .select("senderId")
+      .distinct("senderId")
+      .all()
 
     const otherUserIds = [
       ...new Set([
@@ -163,18 +178,8 @@ export class ChatService {
     const [allLastMessages, allUnreadCounts, allUsers] = await Promise.all([
       // Use raw query to get only the latest message per conversation partner
       // instead of fetching all messages and discarding all but one
-      this.prisma.$queryRaw<
-        Array<{
-          id: string
-          content: string
-          senderId: string
-          receiverId: string
-          createdAt: Date
-          senderName: string | null
-          senderEmail: string
-          senderImage: string | null
-        }>
-      >`
+      this.prisma.query(
+        this.prisma.raw.sql`
         SELECT DISTINCT ON (partner_id)
           m.id, m.content, m."senderId", m."receiverId", m."createdAt",
           u.name AS "senderName", u.email AS "senderEmail", u.image AS "senderImage"
@@ -185,20 +190,31 @@ export class ChatService {
         ) p
         WHERE m."senderId" = ${userId} OR m."receiverId" = ${userId}
         ORDER BY partner_id, m."createdAt" DESC
-      `,
-      this.prisma.chatMessage.groupBy({
-        by: ["senderId"],
-        where: {
-          receiverId: userId,
-          isRead: false,
-          senderId: { in: otherUserIds },
-        },
-        _count: { id: true },
-      }),
-      this.prisma.user.findMany({
-        where: { id: { in: otherUserIds } },
-        select: { id: true, name: true, email: true, image: true },
-      }),
+      `
+          .returnsRow({
+            id: "pg/text@1",
+            content: "pg/text@1",
+            senderId: "pg/text@1",
+            receiverId: "pg/text@1",
+            createdAt: "pg/timestamp-date@1",
+            senderName: { codecId: "pg/text@1", nullable: true },
+            senderEmail: "pg/text@1",
+            senderImage: { codecId: "pg/text@1", nullable: true },
+          })
+          .build(),
+      ),
+      this.prisma.orm.public.ChatMessage.where((message) =>
+        and(
+          message.receiverId.eq(userId),
+          message.isRead.eq(false),
+          message.senderId.in(otherUserIds),
+        ),
+      )
+        .groupBy("senderId")
+        .aggregate((a) => ({ count: a.count() })),
+      this.prisma.orm.public.User.where((user) => user.id.in(otherUserIds))
+        .select("id", "name", "email", "image")
+        .all(),
     ])
 
     // Index batch results by conversation partner
@@ -221,7 +237,7 @@ export class ChatService {
       ]),
     )
     const unreadByUser = new Map(
-      allUnreadCounts.map((g) => [g.senderId, g._count.id]),
+      allUnreadCounts.map((g) => [g.senderId, g.count]),
     )
     const userById = new Map(allUsers.map((u) => [u.id, u]))
 
@@ -245,27 +261,23 @@ export class ChatService {
   async markAsRead(userId: string, senderId: string) {
     await this.assertCanChat(userId, senderId)
 
-    return this.prisma.chatMessage.updateMany({
-      where: {
-        senderId,
-        receiverId: userId,
-        isRead: false,
-      },
-      data: { isRead: true },
-    })
+    const count = await this.prisma.orm.public.ChatMessage.where({
+      senderId,
+      receiverId: userId,
+      isRead: false,
+    }).updateAndCount({ isRead: true })
+    return { count }
   }
 
   /**
    * Get unread count for a user.
    */
   async getUnreadCount(userId: string) {
-    const count = await this.prisma.chatMessage.count({
-      where: {
-        receiverId: userId,
-        isRead: false,
-      },
-    })
-    return { count }
+    const result = await this.prisma.orm.public.ChatMessage.where({
+      receiverId: userId,
+      isRead: false,
+    }).aggregate((a) => ({ count: a.count() }))
+    return { count: result.count }
   }
 
   /**
@@ -274,43 +286,37 @@ export class ChatService {
    * For doctors: returns patients they've had appointments with.
    */
   async getContacts(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    })
+    const user = await this.prisma.orm.public.User.where({ id: userId })
+      .select("role")
+      .first()
 
     if (!user) return []
 
     if (user.role === "PATIENT") {
       // Get doctors from appointments
-      const appointments = await this.prisma.appointment.findMany({
-        where: { patientId: userId },
-        select: {
-          doctor: {
-            select: {
-              user: {
-                select: { id: true, name: true, email: true, image: true },
-              },
-            },
-          },
-        },
-        distinct: ["doctorId"],
+      const appointments = await this.prisma.orm.public.Appointment.where({
+        patientId: userId,
       })
+        .include("doctor", (doctor) =>
+          doctor.select("userId").include("user", (user) =>
+            user.select("id", "name", "email", "image"),
+          ),
+        )
+        .distinct("doctorId")
+        .all()
 
       return appointments.map((appt) => appt.doctor.user)
     } else {
       // Get patients from appointments
-      const appointments = await this.prisma.appointment.findMany({
-        where: {
-          doctor: { userId },
-        },
-        select: {
-          patient: {
-            select: { id: true, name: true, email: true, image: true },
-          },
-        },
-        distinct: ["patientId"],
-      })
+      const appointments = await this.prisma.orm.public.Appointment.where(
+        (appointment) =>
+          appointment.doctor.some((doctor) => doctor.userId.eq(userId)),
+      )
+        .include("patient", (patient) =>
+          patient.select("id", "name", "email", "image"),
+        )
+        .distinct("patientId")
+        .all()
 
       return appointments.map((appt) => appt.patient)
     }

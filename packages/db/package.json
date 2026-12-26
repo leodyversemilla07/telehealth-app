@@ -2,7 +2,7 @@
   "name": "@telehealth/db",
   "version": "0.0.1",
   "private": true,
-  "description": "Single source of truth for the Telehealth App database: Prisma schema, migrations, seed and the shared PrismaClient.",
+  "description": "Single source of truth for the Telehealth App database: Prisma 8 contract, migrations, seed and the shared database client.",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
   "exports": {
@@ -12,24 +12,32 @@
     }
   },
   "scripts": {
-    "generate": "prisma generate",
-    "build": "tsc -p tsconfig.json",
+    "generate": "prisma contract emit",
+    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "clean": "rm -rf dist",
-    "migrate": "prisma migrate deploy",
-    "migrate:dev": "prisma migrate dev",
+    "migrate": "prisma db migrate",
+    "migrate:dev": "prisma db update",
     "studio": "prisma studio",
-    "seed": "tsx prisma/seed.ts"
+    "seed": "tsx prisma/seed.ts",
+    "contract:emit": "prisma contract emit"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
+    "@prisma/orm-family-sql": "^8.0.1",
+    "@prisma/orm-framework": "^8.0.1",
+    "@prisma/orm-postgres": "^8.0.1",
+    "@prisma/orm-target-postgres": "^8.0.1",
+    "@prisma/orm-toolchain": "^8.0.1",
     "@telehealth/env": "workspace:*",
-    "better-auth": "^1.7.28"
+    "@types/pg": "^8.23.1",
+    "better-auth": "^1.7.28",
+    "pg": "^8.23.1",
+    "temporal-polyfill": "^1.0.9"
   },
   "devDependencies": {
+    "@types/node": "^24.19.2",
     "@workspace/typescript-config": "workspace:*",
-    "prisma": "^7.10.1",
+    "prisma": "^8.0.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   }

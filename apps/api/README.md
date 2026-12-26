@@ -317,10 +317,10 @@ There are 21 models across five areas:
 Common database commands, from the repository root:
 
 ```bash
-pnpm migrate        # prisma migrate deploy
+pnpm migrate        # prisma7 migrate deploy
 pnpm db:reset       # reset, migrate, and seed
 pnpm seed           # seed demo data only
-pnpm db:studio      # Prisma Studio
+pnpm db:studio      # Prisma Studio (Prisma 7 CLI)
 ```
 
 The Prisma client uses `@prisma/adapter-pg`, which is compatible with PgBouncer-style connection poolers. `DATABASE_SSL_CA` can supply a PEM certificate for managed PostgreSQL.

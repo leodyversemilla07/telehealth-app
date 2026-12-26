@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common"
-import type { Prisma } from "@telehealth/db"
+import { and, or } from "@telehealth/db"
 import type { Role } from "@workspace/shared/types/user"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { SocketService } from "../notifications/socket.service"
@@ -19,27 +19,6 @@ export interface AdminUserFilters {
   search?: string
   /** Restrict the result to a single role. */
   role?: Role
-}
-
-/**
- * Build the Prisma `where` clause for the admin user search box.
- *
- * Kept separate from the role filter so the role-count facet can ignore the
- * selected role while still honouring the search term.
- */
-function buildUserSearchWhere(search?: string): Prisma.UserWhereInput {
-  const term = search?.trim()
-  if (!term) return {}
-
-  const contains = { contains: term, mode: "insensitive" as const }
-  return {
-    OR: [
-      { email: contains },
-      { name: contains },
-      { firstName: contains },
-      { lastName: contains },
-    ],
-  }
 }
 
 @Injectable()
@@ -62,42 +41,68 @@ export class UsersService {
    * each role without a second round-trip.
    */
   async findAll(limit = 50, offset = 0, filters?: AdminUserFilters) {
-    const searchWhere = buildUserSearchWhere(filters?.search)
-    const where: Prisma.UserWhereInput = { ...searchWhere }
-    if (filters?.role) where.role = filters.role
+    const term = filters?.search?.trim()
+    const role = filters?.role
 
-    const [items, total, roleGroups] = await Promise.all([
-      this.prisma.user.findMany({
-        where,
-        select: {
-          id: true,
-          name: true,
-          firstName: true,
-          middleName: true,
-          lastName: true,
-          email: true,
-          emailVerified: true,
-          mobile: true,
-          mobileVerified: true,
-          preferredLang: true,
-          image: true,
-          role: true,
-          banned: true,
-          banReason: true,
-          banExpires: true,
-          createdAt: true,
-          updatedAt: true,
-        },
-        orderBy: { createdAt: "desc" },
-        take: limit,
-        skip: offset,
-      }),
-      this.prisma.user.count({ where }),
-      this.prisma.user.groupBy({
-        by: ["role"],
-        where: searchWhere,
-        _count: { id: true },
-      }),
+    const scoped = this.prisma.orm.public.User.with((users) => {
+      if (!term && !role) return undefined
+      return users.where((user) => {
+        const conditions = []
+        if (term) {
+          conditions.push(
+            or(
+              user.email.ilike(`%${term}%`),
+              user.name.ilike(`%${term}%`),
+              user.firstName.ilike(`%${term}%`),
+              user.lastName.ilike(`%${term}%`),
+            ),
+          )
+        }
+        if (role) conditions.push(user.role.eq(role))
+        return and(...conditions)
+      })
+    })
+
+    const [items, totalResult, roleGroups] = await Promise.all([
+      scoped
+        .select(
+          "id",
+          "name",
+          "firstName",
+          "middleName",
+          "lastName",
+          "email",
+          "emailVerified",
+          "mobile",
+          "mobileVerified",
+          "preferredLang",
+          "image",
+          "role",
+          "banned",
+          "banReason",
+          "banExpires",
+          "createdAt",
+          "updatedAt",
+        )
+        .orderBy((user) => user.createdAt.desc())
+        .limit(limit)
+        .offset(offset)
+        .all(),
+      scoped.aggregate((a) => ({ count: a.count() })),
+      // Role counts ignore the selected role while honoring the search term.
+      this.prisma.orm.public.User.with((users) => {
+        if (!term) return undefined
+        return users.where((user) =>
+          or(
+            user.email.ilike(`%${term}%`),
+            user.name.ilike(`%${term}%`),
+            user.firstName.ilike(`%${term}%`),
+            user.lastName.ilike(`%${term}%`),
+          ),
+        )
+      })
+        .groupBy("role")
+        .aggregate((a) => ({ count: a.count() })),
     ])
 
     const roleCounts: Record<Role, number> = {
@@ -106,10 +111,10 @@ export class UsersService {
       ADMIN: 0,
     }
     for (const group of roleGroups) {
-      roleCounts[group.role] = group._count.id
+      roleCounts[group.role] = group.count
     }
 
-    return { items, total, limit, offset, roleCounts }
+    return { items, total: totalResult.count, limit, offset, roleCounts }
   }
 
   /**
@@ -117,28 +122,27 @@ export class UsersService {
    * Throws 404 if not found.
    */
   async findById(id: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        name: true,
-        firstName: true,
-        middleName: true,
-        lastName: true,
-        email: true,
-        emailVerified: true,
-        mobile: true,
-        mobileVerified: true,
-        preferredLang: true,
-        image: true,
-        role: true,
-        banned: true,
-        banReason: true,
-        banExpires: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    })
+    const user = await this.prisma.orm.public.User.where({ id })
+      .select(
+        "id",
+        "name",
+        "firstName",
+        "middleName",
+        "lastName",
+        "email",
+        "emailVerified",
+        "mobile",
+        "mobileVerified",
+        "preferredLang",
+        "image",
+        "role",
+        "banned",
+        "banReason",
+        "banExpires",
+        "createdAt",
+        "updatedAt",
+      )
+      .first()
 
     if (!user) {
       throw new NotFoundException(`User with id "${id}" not found`)
@@ -190,24 +194,19 @@ export class UsersService {
           .join(" ")
       : data.name?.trim() || undefined
 
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: {
-        firstName: data.firstName,
-        middleName: data.middleName,
-        lastName: data.lastName,
-        name,
-        image: data.image,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        image: true,
-        role: true,
-        updatedAt: true,
-      },
-    })
+    const updated = await this.prisma.orm.public.User.where({ id })
+      .select("id", "name", "email", "image", "role", "updatedAt")
+      .updateFirst({
+        ...(data.firstName !== undefined
+          ? { firstName: data.firstName }
+          : {}),
+        ...(data.middleName !== undefined
+          ? { middleName: data.middleName }
+          : {}),
+        ...(data.lastName !== undefined ? { lastName: data.lastName } : {}),
+        ...(name !== undefined ? { name } : {}),
+        ...(data.image !== undefined ? { image: data.image } : {}),
+      })
 
     await this.auditLogs.createLog(requesterId, "Updated profile", id)
 
@@ -244,24 +243,16 @@ export class UsersService {
     await this.findById(id) // ensure exists
 
     // Revoke all active sessions and ban user atomically
-    const updated = await this.prisma.$transaction(async (tx) => {
-      await tx.session.deleteMany({ where: { userId: id } })
+    const updated = await this.prisma.transaction(async (tx) => {
+      await tx.orm.public.Session.where({ userId: id }).deleteAll()
 
-      return tx.user.update({
-        where: { id },
-        data: {
+      return tx.orm.public.User.where({ id })
+        .select("id", "email", "banned", "banReason", "banExpires")
+        .updateFirst({
           banned: true,
           banReason: data.reason ?? null,
           banExpires: data.expiresAt ?? null,
-        },
-        select: {
-          id: true,
-          email: true,
-          banned: true,
-          banReason: true,
-          banExpires: true,
-        },
-      })
+        })
     })
 
     // Kill live socket connections: a revoked session must not keep
@@ -284,15 +275,9 @@ export class UsersService {
   async unbanUser(actorId: string, id: string) {
     await this.findById(id)
 
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: { banned: false, banReason: null, banExpires: null },
-      select: {
-        id: true,
-        email: true,
-        banned: true,
-      },
-    })
+    const updated = await this.prisma.orm.public.User.where({ id })
+      .select("id", "email", "banned")
+      .updateFirst({ banned: false, banReason: null, banExpires: null })
 
     await this.auditLogs.createLog(actorId, "Unbanned user", id)
 
@@ -308,11 +293,9 @@ export class UsersService {
     }
     await this.findById(id)
 
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: { role },
-      select: { id: true, email: true, role: true },
-    })
+    const updated = await this.prisma.orm.public.User.where({ id })
+      .select("id", "email", "role")
+      .updateFirst({ role })
 
     await this.auditLogs.createLog(actorId, `Changed role to ${role}`, id)
 
@@ -323,10 +306,9 @@ export class UsersService {
    * Fetch all active sessions for a user, sorted by creation date.
    */
   async getActiveSessions(userId: string, currentSessionId: string) {
-    const sessions = await this.prisma.session.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-    })
+    const sessions = await this.prisma.orm.public.Session.where({ userId })
+      .orderBy((session) => session.createdAt.desc())
+      .all()
 
     return sessions.map((s) => ({
       id: s.id,
@@ -343,17 +325,18 @@ export class UsersService {
    * Verify session ownership.
    */
   async revokeSession(userId: string, sessionId: string) {
-    const session = await this.prisma.session.findFirst({
-      where: { id: sessionId, userId },
-    })
+    const session = await this.prisma.orm.public.Session.where({
+      id: sessionId,
+      userId,
+    }).first()
 
     if (!session) {
       throw new NotFoundException(`Session with id "${sessionId}" not found`)
     }
 
-    await this.prisma.session.delete({
-      where: { id: sessionId },
-    })
+    await this.prisma.orm.public.Session.where({
+      id: sessionId,
+    }).deleteFirst()
 
     await this.auditLogs.createLog(
       userId,
@@ -376,12 +359,9 @@ export class UsersService {
    * Revoke all other sessions except the current active one.
    */
   async revokeOtherSessions(userId: string, currentSessionId: string) {
-    await this.prisma.session.deleteMany({
-      where: {
-        userId,
-        id: { not: currentSessionId },
-      },
-    })
+    await this.prisma.orm.public.Session.where((session) =>
+      and(session.userId.eq(userId), session.id.neq(currentSessionId)),
+    ).deleteAll()
 
     await this.auditLogs.createLog(
       userId,
@@ -407,13 +387,10 @@ export class UsersService {
    * account can never be left half-anonymized.
    */
   async deleteAccount(userId: string) {
-    const account = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        email: true,
-        doctorProfile: { select: { id: true } },
-      },
-    })
+    const account = await this.prisma.orm.public.User.where({ id: userId })
+      .select("email")
+      .include("doctorProfile", (profile) => profile.select("id"))
+      .first()
     if (!account) {
       throw new NotFoundException(`User with id "${userId}" not found`)
     }
@@ -425,135 +402,117 @@ export class UsersService {
 
     const anonymizedEmail = `deleted-${userId}@invalid.telehealth`
 
-    await this.prisma.$transaction(async (tx) => {
+    await this.prisma.transaction(async (tx) => {
       // Keep the row so appointment and clinical-record foreign keys remain
       // valid, but remove direct identifiers and all authentication access.
-      await tx.user.update({
-        where: { id: userId },
-        data: {
-          email: anonymizedEmail,
-          emailVerified: false,
-          mobile: null,
-          mobileVerified: false,
-          name: null,
-          firstName: null,
-          middleName: null,
-          lastName: null,
-          image: null,
-          banned: true,
-          banReason: "Account deleted by user",
-          banExpires: null,
-          failedLoginAttempts: 0,
-          lockoutUntil: null,
-          privacyPolicyAcceptedAt: null,
-          privacyPolicyVersion: null,
-          twoFactorEnabled: false,
-          twoFactorSecret: null,
-          twoFactorBackupCodes: null,
-        },
+      await tx.orm.public.User.where({ id: userId }).updateFirst({
+        email: anonymizedEmail,
+        emailVerified: false,
+        mobile: null,
+        mobileVerified: false,
+        name: null,
+        firstName: null,
+        middleName: null,
+        lastName: null,
+        image: null,
+        banned: true,
+        banReason: "Account deleted by user",
+        banExpires: null,
+        failedLoginAttempts: 0,
+        lockoutUntil: null,
+        privacyPolicyAcceptedAt: null,
+        privacyPolicyVersion: null,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+        twoFactorBackupCodes: null,
       })
 
       // Patient contact details and government identifiers are direct PII.
       // Clinical attributes (DOB, measurements, and medical history) remain
       // available for continuity of care.
-      await tx.patientProfile.updateMany({
-        where: { userId },
-        data: {
-          phone: null,
-          address: null,
-          philhealthNumber: null,
-        },
+      await tx.orm.public.PatientProfile.where({ userId }).updateAll({
+        phone: null,
+        address: null,
+        philhealthNumber: null,
       })
 
       // A doctor account may also be deleted. Keep the professional profile
       // for appointment/record foreign keys, but hide it and remove license,
       // accreditation, clinic, and biography identifiers.
-      await tx.doctorProfile.updateMany({
-        where: { userId },
-        data: {
-          prcLicenseNumber: `deleted-${userId}`,
-          philhealthAccreditation: null,
-          pdeaS2License: null,
-          pdeaS2Expiry: null,
-          bio: null,
-          clinicAddress: null,
-          isApproved: false,
-          isVerified: false,
-          verifiedAt: null,
-          rejectionReason: null,
-        },
+      await tx.orm.public.DoctorProfile.where({ userId }).updateAll({
+        prcLicenseNumber: `deleted-${userId}`,
+        philhealthAccreditation: null,
+        pdeaS2License: null,
+        pdeaS2Expiry: null,
+        bio: null,
+        clinicAddress: null,
+        isApproved: false,
+        isVerified: false,
+        verifiedAt: null,
+        rejectionReason: null,
       })
 
-      await tx.session.deleteMany({ where: { userId } })
-      await tx.account.deleteMany({ where: { userId } })
-      await tx.twoFactor.deleteMany({ where: { userId } })
-      await tx.notificationPreference.deleteMany({ where: { userId } })
-      await tx.pushSubscription.deleteMany({ where: { userId } })
-      await tx.notification.deleteMany({ where: { userId } })
-      await tx.securityAlert.deleteMany({ where: { userId } })
+      await tx.orm.public.Session.where({ userId }).deleteAll()
+      await tx.orm.public.Account.where({ userId }).deleteAll()
+      await tx.orm.public.twoFactor.where({ userId }).deleteAll()
+      await tx.orm.public.NotificationPreference.where({ userId }).deleteAll()
+      await tx.orm.public.PushSubscription.where({ userId }).deleteAll()
+      await tx.orm.public.Notification.where({ userId }).deleteAll()
+      await tx.orm.public.SecurityAlert.where({ userId }).deleteAll()
 
       // Pending verification records have no foreign key to User and may
       // contain the original email address, so remove them explicitly.
-      await tx.verification.deleteMany({
-        where: {
-          OR: [{ identifier: account.email }, { identifier: userId }],
-        },
-      })
+      await tx.orm.public.Verification.where((verification) =>
+        or(
+          verification.identifier.eq(account.email),
+          verification.identifier.eq(userId),
+        ),
+      ).deleteAll()
 
       // Consent history is retained for compliance, but request IP addresses
       // are direct account data and must not survive deactivation.
-      await tx.consentLog.updateMany({
-        where: { userId },
-        data: { ipAddress: null },
+      await tx.orm.public.ConsentLog.where({ userId }).updateAll({
+        ipAddress: null,
       })
 
       // Conversations are retained as clinical context, but message bodies may
       // contain identifiers that were not present in the structured profile.
-      await tx.chatMessage.updateMany({
-        where: { OR: [{ senderId: userId }, { receiverId: userId }] },
-        data: { content: "[Message removed with deleted account]" },
-      })
+      await tx.orm.public.ChatMessage.where((message) =>
+        or(message.senderId.eq(userId), message.receiverId.eq(userId)),
+      ).updateAll({ content: "[Message removed with deleted account]" })
 
       // Medical-document bytes are retained for care/legal obligations. Their
       // original filenames can contain patient identifiers, so redact those.
-      await tx.medicalDocument.updateMany({
-        where: { OR: [{ patientId: userId }, { uploadedById: userId }] },
-        data: { fileName: "redacted-document" },
-      })
+      await tx.orm.public.MedicalDocument.where((document) =>
+        or(
+          document.patientId.eq(userId),
+          document.uploadedById.eq(userId),
+        ),
+      ).updateAll({ fileName: "redacted-document" })
 
       // Reviews are user-authored public content rather than clinical records.
       // Remove a deleted patient's reviews instead of exposing a pseudonymous
       // account that still represents that person.
-      await tx.review.deleteMany({ where: { patientId: userId } })
+      await tx.orm.public.Review.where({ patientId: userId }).deleteAll()
 
       // Audit trails are retained, but email addresses are replaced with the
       // same stable pseudonym used by the deactivated account.
-      await tx.auditLog.updateMany({
-        where: { actorId: userId },
-        data: {
-          actorEmail: anonymizedEmail,
-          reason: null,
-        },
+      await tx.orm.public.AuditLog.where({ actorId: userId }).updateAll({
+        actorEmail: anonymizedEmail,
+        reason: null,
       })
-      await tx.auditLog.updateMany({
-        where: {
-          targetId: {
-            in: [
-              userId,
-              ...(account.doctorProfile ? [account.doctorProfile.id] : []),
-            ],
-          },
-        },
-        data: { targetEmail: anonymizedEmail },
-      })
-      await tx.auditLog.create({
-        data: {
-          action: "Anonymized own account",
-          actorId: userId,
-          actorEmail: anonymizedEmail,
-          targetId: userId,
-          targetEmail: anonymizedEmail,
-        },
+      await tx.orm.public.AuditLog.where((log) =>
+        log.targetId.in([
+          userId,
+          ...(account.doctorProfile ? [account.doctorProfile.id] : []),
+        ]),
+      ).updateAll({ targetEmail: anonymizedEmail })
+      await tx.orm.public.AuditLog.create({
+        action: "Anonymized own account",
+        actorId: userId,
+        actorEmail: anonymizedEmail,
+        targetId: userId,
+        targetEmail: anonymizedEmail,
       })
     })
 

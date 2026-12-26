@@ -1,12 +1,8 @@
 import { Injectable } from "@nestjs/common"
-import type { Prisma } from "@telehealth/db"
 import type { Role } from "@workspace/shared/types/user"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { CacheService } from "../common/cache/cache.service"
-import {
-  parsePhtDateRange,
-  toPrismaDateFilter,
-} from "../common/utils/date-range.util"
+import { parsePhtDateRange } from "../common/utils/date-range.util"
 import {
   type AdminDoctorFilters,
   DoctorsService,
@@ -118,42 +114,53 @@ export class AdminService {
     if (cached) return cached
 
     const [
-      totalUsers,
-      totalDoctors,
-      totalPatients,
-      totalAppointments,
-      pendingDoctors,
-      approvedDoctors,
-      bannedUsers,
+      totalUsersResult,
+      totalDoctorsResult,
+      totalPatientsResult,
+      totalAppointmentsResult,
+      pendingDoctorsResult,
+      approvedDoctorsResult,
+      bannedUsersResult,
       recentAppointments,
     ] = await Promise.all([
-      this.prisma.user.count(),
-      this.prisma.doctorProfile.count(),
-      this.prisma.user.count({ where: { role: "PATIENT" } }),
-      this.prisma.appointment.count(),
-      this.prisma.doctorProfile.count({ where: { isApproved: false } }),
-      this.prisma.doctorProfile.count({ where: { isApproved: true } }),
-      this.prisma.user.count({ where: { banned: true } }),
-      this.prisma.appointment.findMany({
-        take: 5,
-        orderBy: { createdAt: "desc" },
-        include: {
-          patient: { select: { name: true } },
-          doctor: {
-            select: { user: { select: { name: true } } },
-          },
-        },
-      }),
+      this.prisma.orm.public.User.aggregate((a) => ({ count: a.count() })),
+      this.prisma.orm.public.DoctorProfile.aggregate((a) => ({
+        count: a.count(),
+      })),
+      this.prisma.orm.public.User.where({ role: "PATIENT" }).aggregate((a) => ({
+        count: a.count(),
+      })),
+      this.prisma.orm.public.Appointment.aggregate((a) => ({
+        count: a.count(),
+      })),
+      this.prisma.orm.public.DoctorProfile.where({ isApproved: false }).aggregate(
+        (a) => ({ count: a.count() }),
+      ),
+      this.prisma.orm.public.DoctorProfile.where({ isApproved: true }).aggregate(
+        (a) => ({ count: a.count() }),
+      ),
+      this.prisma.orm.public.User.where({ banned: true }).aggregate((a) => ({
+        count: a.count(),
+      })),
+      this.prisma.orm.public.Appointment.orderBy((appointment) =>
+        appointment.createdAt.desc(),
+      )
+        .limit(5)
+        .include("patient", (patient) => patient.select("name"))
+        .include("doctor", (doctor) =>
+          doctor.select("id").include("user", (user) => user.select("name")),
+        )
+        .all(),
     ])
 
     const stats = {
-      totalUsers,
-      totalDoctors,
-      totalPatients,
-      totalAppointments,
-      pendingDoctors,
-      approvedDoctors,
-      bannedUsers,
+      totalUsers: totalUsersResult.count,
+      totalDoctors: totalDoctorsResult.count,
+      totalPatients: totalPatientsResult.count,
+      totalAppointments: totalAppointmentsResult.count,
+      pendingDoctors: pendingDoctorsResult.count,
+      approvedDoctors: approvedDoctorsResult.count,
+      bannedUsers: bannedUsersResult.count,
       recentAppointments,
     }
 
@@ -174,82 +181,103 @@ export class AdminService {
     // audit metrics by when the event was recorded. Both use the PHT
     // calendar days the admin picked.
     const range = parsePhtDateRange(from, to)
-    const startTimeFilter = toPrismaDateFilter(range)
-    const appointmentWhere: Prisma.AppointmentWhereInput = startTimeFilter
-      ? { startTime: startTimeFilter }
-      : {}
-    const timestampFilter = toPrismaDateFilter(range)
-    const auditWhere: Prisma.AuditLogWhereInput = timestampFilter
-      ? { timestamp: timestampFilter }
-      : {}
+    const hasRange = range.gte !== undefined || range.lt !== undefined
+
+    const appointments = () => {
+      let collection = this.prisma.orm.public.Appointment
+      if (range.gte) {
+        const gte = range.gte
+        collection = collection.where((appointment) =>
+          appointment.startTime.gte(gte),
+        )
+      }
+      if (range.lt) {
+        const lt = range.lt
+        collection = collection.where((appointment) =>
+          appointment.startTime.lt(lt),
+        )
+      }
+      return collection
+    }
+    const auditLogs = () => {
+      let collection = this.prisma.orm.public.AuditLog
+      if (range.gte) {
+        const gte = range.gte
+        collection = collection.where((log) => log.timestamp.gte(gte))
+      }
+      if (range.lt) {
+        const lt = range.lt
+        collection = collection.where((log) => log.timestamp.lt(lt))
+      }
+      return collection
+    }
+    const completedAppointments = () =>
+      hasRange
+        ? appointments().where({ status: "COMPLETED" })
+        : this.prisma.orm.public.Appointment.where({ status: "COMPLETED" })
+    const cancelledAppointments = () =>
+      hasRange
+        ? appointments().where({ status: "CANCELLED" })
+        : this.prisma.orm.public.Appointment.where({ status: "CANCELLED" })
 
     const [
       appointmentsByStatus,
       appointmentsByType,
       usersByRole,
-      auditLogsByAction,
+      auditLogsByActionRaw,
       recentAuditLogs,
-      auditLogCount,
-      totalAppointments,
-      completedAppointments,
-      cancelledAppointments,
+      auditLogCountResult,
+      totalAppointmentsResult,
+      completedAppointmentsResult,
+      cancelledAppointmentsResult,
     ] = await Promise.all([
-      this.prisma.appointment.groupBy({
-        by: ["status"],
-        where: appointmentWhere,
-        _count: { id: true },
-      }),
-      this.prisma.appointment.groupBy({
-        by: ["type"],
-        where: appointmentWhere,
-        _count: { id: true },
-      }),
+      appointments()
+        .groupBy("status")
+        .aggregate((a) => ({ count: a.count() })),
+      appointments()
+        .groupBy("type")
+        .aggregate((a) => ({ count: a.count() })),
       // Role counts are a platform-wide snapshot — they are not scoped by
       // the appointment/audit window.
-      this.prisma.user.groupBy({
-        by: ["role"],
-        _count: { id: true },
-      }),
-      this.prisma.auditLog.groupBy({
-        by: ["action"],
-        where: auditWhere,
-        _count: { id: true },
-        orderBy: { _count: { id: "desc" } },
-      }),
-      this.prisma.auditLog.findMany({
-        where: auditWhere,
-        take: 20,
-        orderBy: { timestamp: "desc" },
-      }),
-      this.prisma.auditLog.count({ where: auditWhere }),
-      this.prisma.appointment.count({ where: appointmentWhere }),
-      this.prisma.appointment.count({
-        where: { ...appointmentWhere, status: "COMPLETED" },
-      }),
-      this.prisma.appointment.count({
-        where: { ...appointmentWhere, status: "CANCELLED" },
-      }),
+      this.prisma.orm.public.User.groupBy("role").aggregate((a) => ({
+        count: a.count(),
+      })),
+      auditLogs()
+        .groupBy("action")
+        .aggregate((a) => ({ count: a.count() })),
+      auditLogs()
+        .orderBy((log) => log.timestamp.desc())
+        .limit(20)
+        .all(),
+      auditLogs().aggregate((a) => ({ count: a.count() })),
+      appointments().aggregate((a) => ({ count: a.count() })),
+      completedAppointments().aggregate((a) => ({ count: a.count() })),
+      cancelledAppointments().aggregate((a) => ({ count: a.count() })),
     ])
+
+    const auditLogsByAction = [...auditLogsByActionRaw]
+      .sort((a, b) => b.count - a.count)
+      .map((row) => ({ action: row.action, count: row.count }))
+    const totalAppointments = totalAppointmentsResult.count
+    const completedAppointments = completedAppointmentsResult.count
+    const cancelledAppointments = cancelledAppointmentsResult.count
 
     const reports: AdminReports = {
       appointmentsByStatus: appointmentsByStatus.map((s) => ({
         status: s.status,
-        count: s._count.id,
+        count: s.count,
       })),
       appointmentsByType: appointmentsByType.map((t) => ({
         type: t.type,
-        count: t._count.id,
+        count: t.count,
       })),
       usersByRole: usersByRole.map((r) => ({
         role: r.role,
-        count: r._count.id,
+        count: r.count,
       })),
-      auditLogsByAction: auditLogsByAction.map((a) => ({
-        action: a.action,
-        count: a._count.id,
-      })),
+      auditLogsByAction,
       recentAuditLogs,
-      auditLogCount,
+      auditLogCount: auditLogCountResult.count,
       totalAppointments,
       completedAppointments,
       cancelledAppointments,

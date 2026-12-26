@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common"
+import { and, SqlQueryError } from "@telehealth/db"
 import type { z } from "zod"
 import { NotificationsService } from "../notifications/notifications.service"
 import { PrismaService } from "../prisma/prisma.service"
@@ -89,9 +90,9 @@ export class AvailabilityService {
    * Get the doctor profile from a user ID, or throw.
    */
   private async getDoctorProfile(userId: string) {
-    const profile = await this.prisma.doctorProfile.findUnique({
-      where: { userId },
-    })
+    const profile = await this.prisma.orm.public.DoctorProfile.where({
+      userId,
+    }).first()
     if (!profile) {
       throw new NotFoundException("Doctor profile not found")
     }
@@ -104,7 +105,8 @@ export class AvailabilityService {
   async setAvailability(userId: string, dto: SetAvailabilityDto) {
     const doctor = await this.getDoctorProfile(userId)
 
-    const data: Record<string, unknown> = {}
+    const data: Partial<Record<DayKey, string>> & { slotDuration?: number } =
+      {}
     for (const day of DAYS) {
       const value = dto[day]
       if (value !== undefined) {
@@ -115,13 +117,13 @@ export class AvailabilityService {
       data.slotDuration = dto.slotDuration
     }
 
-    const result = await this.prisma.availabilitySchedule.upsert({
-      where: { doctorId: doctor.id },
+    const result = await this.prisma.orm.public.AvailabilitySchedule.upsert({
       update: data,
       create: {
         doctorId: doctor.id,
         ...data,
       },
+      conflictOn: ["doctorId"],
     })
 
     // Notify about schedule update
@@ -155,10 +157,11 @@ export class AvailabilityService {
    */
   async getMyAvailability(userId: string) {
     const doctor = await this.getDoctorProfile(userId)
-    const schedule = await this.prisma.availabilitySchedule.findUnique({
-      where: { doctorId: doctor.id },
-      include: { timeOffs: true },
+    const schedule = await this.prisma.orm.public.AvailabilitySchedule.where({
+      doctorId: doctor.id,
     })
+      .include("timeOffs")
+      .first()
     if (!schedule) {
       throw new NotFoundException("Schedule not found — set availability first")
     }
@@ -169,14 +172,14 @@ export class AvailabilityService {
    * Get a doctor's schedule (public).
    */
   async getSchedule(doctorId: string) {
-    const doctor = await this.prisma.doctorProfile.findUnique({
-      where: { id: doctorId },
-      select: {
-        isApproved: true,
-        prcLicenseExpiry: true,
-        user: { select: { role: true, banned: true, banExpires: true } },
-      },
+    const doctor = await this.prisma.orm.public.DoctorProfile.where({
+      id: doctorId,
     })
+      .select("isApproved", "prcLicenseExpiry")
+      .include("user", (user) =>
+        user.select("role", "banned", "banExpires"),
+      )
+      .first()
     if (
       !doctor?.isApproved ||
       doctor.prcLicenseExpiry <= new Date() ||
@@ -186,21 +189,22 @@ export class AvailabilityService {
     ) {
       throw new NotFoundException("Schedule not found")
     }
-    const schedule = await this.prisma.availabilitySchedule.findUnique({
-      where: { doctorId },
-      select: {
-        id: true,
-        doctorId: true,
-        monday: true,
-        tuesday: true,
-        wednesday: true,
-        thursday: true,
-        friday: true,
-        saturday: true,
-        sunday: true,
-        slotDuration: true,
-      },
+    const schedule = await this.prisma.orm.public.AvailabilitySchedule.where({
+      doctorId,
     })
+      .select(
+        "id",
+        "doctorId",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "slotDuration",
+      )
+      .first()
     if (!schedule) throw new NotFoundException("Schedule not found")
     return schedule
   }
@@ -211,9 +215,9 @@ export class AvailabilityService {
   async createTimeOff(userId: string, dto: CreateTimeOffDto) {
     const doctor = await this.getDoctorProfile(userId)
 
-    const schedule = await this.prisma.availabilitySchedule.findUnique({
-      where: { doctorId: doctor.id },
-    })
+    const schedule = await this.prisma.orm.public.AvailabilitySchedule.where({
+      doctorId: doctor.id,
+    }).first()
     if (!schedule) {
       throw new NotFoundException("Schedule not found — set availability first")
     }
@@ -225,13 +229,13 @@ export class AvailabilityService {
     }
 
     // Check for overlapping time-off blocks
-    const overlapping = await this.prisma.timeOff.findFirst({
-      where: {
-        scheduleId: schedule.id,
-        startDate: { lt: endDate },
-        endDate: { gt: startDate },
-      },
+    const overlapping = await this.prisma.orm.public.TimeOff.where({
+      scheduleId: schedule.id,
     })
+      .where((timeOff) =>
+        and(timeOff.startDate.lt(endDate), timeOff.endDate.gt(startDate)),
+      )
+      .first()
     if (overlapping) {
       throw new ConflictException(
         "Time-off period overlaps with an existing block",
@@ -239,31 +243,17 @@ export class AvailabilityService {
     }
 
     try {
-      return await this.prisma.timeOff.create({
-        data: {
-          scheduleId: schedule.id,
-          startDate,
-          endDate,
-          reason: dto.reason,
-        },
+      return await this.prisma.orm.public.TimeOff.create({
+        scheduleId: schedule.id,
+        startDate,
+        endDate,
+        ...(dto.reason !== undefined ? { reason: dto.reason } : {}),
       })
     } catch (error) {
-      const candidate = error as {
-        code?: string
-        message?: string
-        meta?: { database_error?: string; constraint?: string }
-      }
-      const detail = [
-        candidate.message,
-        candidate.meta?.database_error,
-        candidate.meta?.constraint,
-      ]
-        .filter(Boolean)
-        .join(" ")
       const isOverlapConstraint =
-        (candidate.code === "P2004" || candidate.code === "P2039") &&
-        (detail.includes("23P01") ||
-          detail.includes("time_offs_schedule_time_excl"))
+        SqlQueryError.is(error) &&
+        (error.sqlState === "23P01" ||
+          error.constraint === "time_offs_schedule_time_excl")
 
       if (isOverlapConstraint) {
         throw new ConflictException(
@@ -279,14 +269,15 @@ export class AvailabilityService {
    */
   async getTimeOff(userId: string) {
     const doctor = await this.getDoctorProfile(userId)
-    const schedule = await this.prisma.availabilitySchedule.findUnique({
-      where: { doctorId: doctor.id },
-    })
+    const schedule = await this.prisma.orm.public.AvailabilitySchedule.where({
+      doctorId: doctor.id,
+    }).first()
     if (!schedule) return []
-    return this.prisma.timeOff.findMany({
-      where: { scheduleId: schedule.id },
-      orderBy: { startDate: "asc" },
+    return this.prisma.orm.public.TimeOff.where({
+      scheduleId: schedule.id,
     })
+      .orderBy((timeOff) => timeOff.startDate.asc())
+      .all()
   }
 
   /**
@@ -294,17 +285,20 @@ export class AvailabilityService {
    */
   async deleteTimeOff(userId: string, timeOffId: string) {
     const doctor = await this.getDoctorProfile(userId)
-    const entry = await this.prisma.timeOff.findUnique({
-      where: { id: timeOffId },
-      include: { schedule: true },
+    const entry = await this.prisma.orm.public.TimeOff.where({
+      id: timeOffId,
     })
+      .include("schedule")
+      .first()
     if (!entry) {
       throw new NotFoundException(`Time-off entry "${timeOffId}" not found`)
     }
     if (entry.schedule.doctorId !== doctor.id) {
       throw new ForbiddenException("You can only delete your own time off")
     }
-    await this.prisma.timeOff.delete({ where: { id: timeOffId } })
+    await this.prisma.orm.public.TimeOff.where({
+      id: timeOffId,
+    }).deleteFirst()
     return { success: true }
   }
 
@@ -314,14 +308,14 @@ export class AvailabilityService {
    * then excludes already-booked appointments and time-offs.
    */
   async getAvailableSlots(doctorId: string, date: string) {
-    const doctor = await this.prisma.doctorProfile.findUnique({
-      where: { id: doctorId },
-      select: {
-        isApproved: true,
-        prcLicenseExpiry: true,
-        user: { select: { role: true, banned: true, banExpires: true } },
-      },
+    const doctor = await this.prisma.orm.public.DoctorProfile.where({
+      id: doctorId,
     })
+      .select("isApproved", "prcLicenseExpiry")
+      .include("user", (user) =>
+        user.select("role", "banned", "banExpires"),
+      )
+      .first()
     if (
       !doctor?.isApproved ||
       doctor.prcLicenseExpiry <= new Date() ||
@@ -334,22 +328,23 @@ export class AvailabilityService {
     // Convert PHT date to UTC range for DB queries
     const { start: phtDayStart, end: phtDayEnd } = phtDateToUTCRange(date)
 
-    const schedule = await this.prisma.availabilitySchedule.findUnique({
-      where: { doctorId },
-      include: {
-        appointments: {
-          where: {
-            status: { in: ["BOOKED", "CONFIRMED", "IN_PROGRESS"] },
+    const schedule = await this.prisma.orm.public.AvailabilitySchedule.where({
+      doctorId,
+    })
+      .include("timeOffs")
+      .include("appointments", (appointments) =>
+        appointments.where((appointment) =>
+          and(
+            appointment.status.in(["BOOKED", "CONFIRMED", "IN_PROGRESS"]),
             // Overlap semantics: also catch appointments that START before
             // this PHT day (or end after it) — an appointment straddling the
             // PHT-midnight boundary must still block the slots it overlaps.
-            startTime: { lt: phtDayEnd },
-            endTime: { gt: phtDayStart },
-          },
-        },
-        timeOffs: true,
-      },
-    })
+            appointment.startTime.lt(phtDayEnd),
+            appointment.endTime.gt(phtDayStart),
+          ),
+        ),
+      )
+      .first()
 
     if (!schedule) return []
 

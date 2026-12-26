@@ -32,9 +32,9 @@ export class RecordsService {
    */
   async createConsultation(doctorUserId: string, dto: CreateConsultationDto) {
     // Resolve doctor profile from user ID
-    const doctorProfile = await this.prisma.doctorProfile.findUnique({
-      where: { userId: doctorUserId },
-    })
+    const doctorProfile = await this.prisma.orm.public.DoctorProfile.where({
+      userId: doctorUserId,
+    }).first()
     if (!doctorProfile) {
       throw new NotFoundException("Doctor profile not found")
     }
@@ -53,10 +53,10 @@ export class RecordsService {
     // non-video flows may still be IN_PROGRESS. Supporting both states avoids
     // a broken COMPLETED -> COMPLETED transition and, crucially, prevents a
     // completed appointment from being committed without its medical record.
-    const consultation = await this.prisma.$transaction(async (tx) => {
-      const appointment = await tx.appointment.findUnique({
-        where: { id: dto.appointmentId },
-      })
+    const consultation = await this.prisma.transaction(async (tx) => {
+      const appointment = await tx.orm.public.Appointment.where({
+        id: dto.appointmentId,
+      }).first()
       if (!appointment) {
         throw new NotFoundException("Appointment not found")
       }
@@ -76,9 +76,9 @@ export class RecordsService {
         )
       }
 
-      const existing = await tx.consultation.findUnique({
-        where: { appointmentId: dto.appointmentId },
-      })
+      const existing = await tx.orm.public.Consultation.where({
+        appointmentId: dto.appointmentId,
+      }).first()
       if (existing) {
         throw new ConflictException(
           "Consultation notes already exist for this appointment",
@@ -86,10 +86,9 @@ export class RecordsService {
       }
 
       if (appointment.status === "IN_PROGRESS") {
-        await tx.appointment.update({
-          where: { id: dto.appointmentId },
-          data: { status: "COMPLETED" },
-        })
+        await tx.orm.public.Appointment.where({
+          id: dto.appointmentId,
+        }).updateFirst({ status: "COMPLETED" })
       }
 
       // Preserve intake context from the appointment itself
@@ -98,31 +97,27 @@ export class RecordsService {
         .filter((value): value is string => !!value)
         .join(" | ")
 
-      return tx.consultation.create({
-        data: {
+      return tx.orm.public.Consultation.include("prescriptions")
+        .include("appointment", (appointment) =>
+          appointment.select(
+            "id",
+            "patientId",
+            "doctorId",
+            "startTime",
+            "endTime",
+            "status",
+          ),
+        )
+        .create({
           appointmentId: dto.appointmentId,
           patientNotes: intakeNotes || null,
           doctorNotes: dto.doctorNotes ?? null,
           diagnosis: dto.diagnosis ?? null,
           plan: dto.plan ?? null,
-          prescriptions: prescriptionsData
-            ? { create: prescriptionsData }
-            : undefined,
-        },
-        include: {
-          prescriptions: true,
-          appointment: {
-            select: {
-              id: true,
-              patientId: true,
-              doctorId: true,
-              startTime: true,
-              endTime: true,
-              status: true,
-            },
-          },
-        },
-      })
+          ...(prescriptionsData
+            ? { prescriptions: (p) => p.create(prescriptionsData) }
+            : {}),
+        })
     })
 
     // Audit log
@@ -140,38 +135,35 @@ export class RecordsService {
    * Get all consultations for a patient, including prescriptions.
    */
   async getPatientRecords(patientId: string, limit = 50, offset = 0) {
-    const [items, total] = await this.prisma.$transaction([
-      this.prisma.consultation.findMany({
-        where: {
-          appointment: { patientId },
-        },
-        include: {
-          prescriptions: true,
-          appointment: {
-            select: {
-              id: true,
-              startTime: true,
-              endTime: true,
-              doctor: {
-                select: {
-                  id: true,
-                  specialty: true,
-                  user: { select: { name: true } },
-                },
-              },
-            },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-        take: limit,
-        skip: offset,
-      }),
-      this.prisma.consultation.count({
-        where: {
-          appointment: { patientId },
-        },
-      }),
-    ])
+    const { items, total } = await this.prisma.transaction(async (tx) => {
+      const items = await tx.orm.public.Consultation.where((consultation) =>
+        consultation.appointment.some((appointment) =>
+          appointment.patientId.eq(patientId),
+        ),
+      )
+        .include("prescriptions")
+        .include("appointment", (appointment) =>
+          appointment
+            .select("id", "startTime", "endTime")
+            .include("doctor", (doctor) =>
+              doctor
+                .select("id", "specialty")
+                .include("user", (user) => user.select("name")),
+            ),
+        )
+        .orderBy((consultation) => consultation.createdAt.desc())
+        .limit(limit)
+        .offset(offset)
+        .all()
+      const total = (
+        await tx.orm.public.Consultation.where((consultation) =>
+          consultation.appointment.some((appointment) =>
+            appointment.patientId.eq(patientId),
+          ),
+        ).aggregate((a) => ({ count: a.count() }))
+      ).count
+      return { items, total }
+    })
     await this.auditLogs.createLog(
       patientId,
       "Viewed own medical records",
@@ -185,29 +177,23 @@ export class RecordsService {
    * Get a single consultation by ID with prescriptions.
    */
   async getConsultation(id: string) {
-    const consultation = await this.prisma.consultation.findUnique({
-      where: { id },
-      include: {
-        prescriptions: true,
-        appointment: {
-          select: {
-            id: true,
-            patientId: true,
-            doctorId: true,
-            startTime: true,
-            endTime: true,
-            patient: { select: { id: true, name: true, email: true } },
-            doctor: {
-              select: {
-                id: true,
-                specialty: true,
-                user: { select: { name: true } },
-              },
-            },
-          },
-        },
-      },
+    const consultation = await this.prisma.orm.public.Consultation.where({
+      id,
     })
+      .include("prescriptions")
+      .include("appointment", (appointment) =>
+        appointment
+          .select("id", "patientId", "doctorId", "startTime", "endTime")
+          .include("patient", (patient) =>
+            patient.select("id", "name", "email"),
+          )
+          .include("doctor", (doctor) =>
+            doctor
+              .select("id", "specialty")
+              .include("user", (user) => user.select("name")),
+          ),
+      )
+      .first()
     if (!consultation) {
       throw new NotFoundException("Consultation not found")
     }
@@ -223,18 +209,19 @@ export class RecordsService {
     doctorUserId: string,
     dto: CreatePrescriptionDto,
   ) {
-    const consultation = await this.prisma.consultation.findUnique({
-      where: { id: consultationId },
-      include: { appointment: true },
+    const consultation = await this.prisma.orm.public.Consultation.where({
+      id: consultationId,
     })
+      .include("appointment")
+      .first()
     if (!consultation) {
       throw new NotFoundException("Consultation not found")
     }
 
     // Verify doctor ownership
-    const doctorProfile = await this.prisma.doctorProfile.findUnique({
-      where: { userId: doctorUserId },
-    })
+    const doctorProfile = await this.prisma.orm.public.DoctorProfile.where({
+      userId: doctorUserId,
+    }).first()
     if (!doctorProfile) {
       throw new NotFoundException("Doctor profile not found")
     }
@@ -245,15 +232,13 @@ export class RecordsService {
       )
     }
 
-    const prescription = await this.prisma.prescription.create({
-      data: {
-        consultationId,
-        medicationName: dto.medicationName,
-        dosage: dto.dosage,
-        frequency: dto.frequency,
-        duration: dto.duration,
-        instructions: dto.instructions ?? null,
-      },
+    const prescription = await this.prisma.orm.public.Prescription.create({
+      consultationId,
+      medicationName: dto.medicationName,
+      dosage: dto.dosage,
+      frequency: dto.frequency,
+      duration: dto.duration,
+      instructions: dto.instructions ?? null,
     })
 
     // Audit log. The medication and dosage are clinical data: the trail is
@@ -277,9 +262,9 @@ export class RecordsService {
     doctorUserId: string,
     doctorProfileId: string,
   ): Promise<boolean> {
-    const profile = await this.prisma.doctorProfile.findUnique({
-      where: { userId: doctorUserId },
-    })
+    const profile = await this.prisma.orm.public.DoctorProfile.where({
+      userId: doctorUserId,
+    }).first()
     return !!profile && profile.id === doctorProfileId
   }
 
@@ -291,29 +276,23 @@ export class RecordsService {
     userId: string,
     role: string,
   ) {
-    const consultation = await this.prisma.consultation.findUnique({
-      where: { appointmentId },
-      include: {
-        prescriptions: true,
-        appointment: {
-          select: {
-            id: true,
-            patientId: true,
-            doctorId: true,
-            startTime: true,
-            endTime: true,
-            patient: { select: { id: true, name: true, email: true } },
-            doctor: {
-              select: {
-                id: true,
-                specialty: true,
-                user: { select: { name: true } },
-              },
-            },
-          },
-        },
-      },
+    const consultation = await this.prisma.orm.public.Consultation.where({
+      appointmentId,
     })
+      .include("prescriptions")
+      .include("appointment", (appointment) =>
+        appointment
+          .select("id", "patientId", "doctorId", "startTime", "endTime")
+          .include("patient", (patient) =>
+            patient.select("id", "name", "email"),
+          )
+          .include("doctor", (doctor) =>
+            doctor
+              .select("id", "specialty")
+              .include("user", (user) => user.select("name")),
+          ),
+      )
+      .first()
     if (!consultation) {
       throw new NotFoundException("Consultation not found")
     }
@@ -348,45 +327,42 @@ export class RecordsService {
    * Get all prescriptions for a patient across all consultations.
    */
   async getPatientPrescriptions(patientId: string, limit = 50, offset = 0) {
-    const [items, total] = await this.prisma.$transaction([
-      this.prisma.prescription.findMany({
-        where: {
-          consultation: {
-            appointment: { patientId },
-          },
-        },
-        include: {
-          consultation: {
-            select: {
-              id: true,
-              diagnosis: true,
-              appointment: {
-                select: {
-                  startTime: true,
-                  doctor: {
-                    select: {
-                      id: true,
-                      specialty: true,
-                      user: { select: { name: true } },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-        take: limit,
-        skip: offset,
-      }),
-      this.prisma.prescription.count({
-        where: {
-          consultation: {
-            appointment: { patientId },
-          },
-        },
-      }),
-    ])
+    const { items, total } = await this.prisma.transaction(async (tx) => {
+      const items = await tx.orm.public.Prescription.where((prescription) =>
+        prescription.consultation.some((consultation) =>
+          consultation.appointment.some((appointment) =>
+            appointment.patientId.eq(patientId),
+          ),
+        ),
+      )
+        .include("consultation", (consultation) =>
+          consultation
+            .select("id", "diagnosis")
+            .include("appointment", (appointment) =>
+              appointment
+                .select("startTime")
+                .include("doctor", (doctor) =>
+                  doctor
+                    .select("id", "specialty")
+                    .include("user", (user) => user.select("name")),
+                ),
+            ),
+        )
+        .orderBy((prescription) => prescription.createdAt.desc())
+        .limit(limit)
+        .offset(offset)
+        .all()
+      const total = (
+        await tx.orm.public.Prescription.where((prescription) =>
+          prescription.consultation.some((consultation) =>
+            consultation.appointment.some((appointment) =>
+              appointment.patientId.eq(patientId),
+            ),
+          ),
+        ).aggregate((a) => ({ count: a.count() }))
+      ).count
+      return { items, total }
+    })
     await this.auditLogs.createLog(
       patientId,
       "Viewed own prescriptions",
@@ -402,50 +378,44 @@ export class RecordsService {
    * Get all patients a doctor has seen, with appointment counts.
    */
   async getDoctorPatients(doctorUserId: string, limit = 50, offset = 0) {
-    const doctorProfile = await this.prisma.doctorProfile.findUnique({
-      where: { userId: doctorUserId },
-    })
+    const doctorProfile = await this.prisma.orm.public.DoctorProfile.where({
+      userId: doctorUserId,
+    }).first()
     if (!doctorProfile) {
       throw new NotFoundException("Doctor profile not found")
     }
 
     // Use groupBy to count appointments per patient without fetching all records
-    const [grouped, totalDistinct] = await Promise.all([
-      this.prisma.appointment.groupBy({
-        by: ["patientId"],
-        where: { doctorId: doctorProfile.id },
-        _count: { id: true },
-        orderBy: { _count: { id: "desc" } },
-        take: limit,
-        skip: offset,
-      }),
-      this.prisma.appointment.groupBy({
-        by: ["patientId"],
-        where: { doctorId: doctorProfile.id },
-      }),
-    ])
-
-    const patientIds = grouped.map((g) => g.patientId)
-    const patients = await this.prisma.user.findMany({
-      where: { id: { in: patientIds } },
-      select: { id: true, name: true, email: true },
+    const grouped = await this.prisma.orm.public.Appointment.where({
+      doctorId: doctorProfile.id,
     })
+      .groupBy("patientId")
+      .aggregate((a) => ({ count: a.count() }))
+    const sorted = [...grouped].sort((a, b) => b.count - a.count)
+    const page = sorted.slice(offset, offset + limit)
+
+    const patientIds = page.map((g) => g.patientId)
+    const patients = await this.prisma.orm.public.User.where((user) =>
+      user.id.in(patientIds),
+    )
+      .select("id", "name", "email")
+      .all()
     const patientById = new Map(patients.map((p) => [p.id, p]))
 
     // The patient rows came from these IDs, so the map lookups always hit;
     // a safe accessor keeps the returned type free of `| undefined` (which
     // previously forced `as unknown as` casts at the tRPC boundary).
-    const items = grouped.map((g) => {
+    const items = page.map((g) => {
       const p = patientById.get(g.patientId)
       return {
         id: p?.id ?? g.patientId,
         name: p?.name ?? null,
         email: p?.email ?? "",
-        appointmentCount: g._count.id,
+        appointmentCount: g.count,
       }
     })
 
-    return { items, total: totalDistinct.length, limit, offset }
+    return { items, total: sorted.length, limit, offset }
   }
 
   /**
@@ -453,29 +423,24 @@ export class RecordsService {
    * Only returns records from appointments belonging to this doctor.
    */
   async getPatientRecordsForDoctor(patientId: string, doctorUserId: string) {
-    const doctorProfile = await this.prisma.doctorProfile.findUnique({
-      where: { userId: doctorUserId },
-    })
+    const doctorProfile = await this.prisma.orm.public.DoctorProfile.where({
+      userId: doctorUserId,
+    }).first()
     if (!doctorProfile) {
       throw new NotFoundException("Doctor profile not found")
     }
 
     // Verify the doctor has at least one appointment with this patient
     // before exposing any PII or medical data.
-    const appointments = await this.prisma.appointment.findMany({
-      where: {
-        doctorId: doctorProfile.id,
-        patientId,
-      },
-      include: {
-        consultation: {
-          include: {
-            prescriptions: true,
-          },
-        },
-      },
-      orderBy: { startTime: "desc" },
+    const appointments = await this.prisma.orm.public.Appointment.where({
+      doctorId: doctorProfile.id,
+      patientId,
     })
+      .include("consultation", (consultation) =>
+        consultation.include("prescriptions"),
+      )
+      .orderBy((appointment) => appointment.startTime.desc())
+      .all()
 
     if (appointments.length === 0) {
       throw new ForbiddenException(
@@ -484,26 +449,21 @@ export class RecordsService {
     }
 
     // Now safe to fetch patient info
-    const patient = await this.prisma.user.findUnique({
-      where: { id: patientId },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        patientProfile: {
-          select: {
-            dob: true,
-            sex: true,
-            phone: true,
-            address: true,
-            philhealthNumber: true,
-            weight: true,
-            height: true,
-            medicalHistory: true,
-          },
-        },
-      },
-    })
+    const patient = await this.prisma.orm.public.User.where({ id: patientId })
+      .select("id", "name", "email")
+      .include("patientProfile", (profile) =>
+        profile.select(
+          "dob",
+          "sex",
+          "phone",
+          "address",
+          "philhealthNumber",
+          "weight",
+          "height",
+          "medicalHistory",
+        ),
+      )
+      .first()
     if (!patient) {
       throw new NotFoundException("Patient not found")
     }

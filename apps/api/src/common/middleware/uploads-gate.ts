@@ -34,17 +34,15 @@ export async function authorizeUploadsKey(
   if (key.startsWith("avatar-")) return { allow: true, reason: "avatar" }
   if (!user) return { allow: false, reason: "forbidden" }
 
-  const doc = await prisma.medicalDocument.findFirst({
-    where: { storageKey: key },
-    select: {
-      appointment: {
-        select: {
-          patientId: true,
-          doctor: { select: { userId: true } },
-        },
-      },
-    },
+  const doc = await prisma.orm.public.MedicalDocument.where({
+    storageKey: key,
   })
+    .include("appointment", (appointment) =>
+      appointment.select("patientId").include("doctor", (doctor) =>
+        doctor.select("userId"),
+      ),
+    )
+    .first()
   if (!doc) return { allow: false, reason: "not-found" }
 
   const isPatient = doc.appointment.patientId === user.id

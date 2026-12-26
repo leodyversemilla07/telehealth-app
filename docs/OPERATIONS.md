@@ -139,7 +139,7 @@ plain SQL in `packages/db/prisma/migrations/<timestamp>_<name>/migration.sql`.
 **Adding a migration**
 
 ```bash
-pnpm --filter @telehealth/db exec prisma migrate dev --name add_something
+pnpm --filter @telehealth/db exec prisma7 migrate dev --name add_something
 ```
 
 Commit the generated SQL — the deployment applies migrations from the committed

@@ -1,19 +1,17 @@
-// Prisma 7 CLI config — schema, migrations and seed all live in this package.
-// Prisma 7 no longer auto-loads .env; @telehealth/env/load resolves DATABASE_URL
-// from the workspace-root .env (+ .env.local), the shell environment, or leaves
-// it unset (`prisma generate` works without it; migrate/studio need it set).
+// Prisma 8 CLI config. The native Prisma 8 contract lives beside the emitted
+// artefacts and runtime client in src/prisma/ (application layout). Migration
+// packages are stored under migrations/app/. `@telehealth/env/load` resolves
+// DATABASE_URL from the workspace-root .env (+ .env.local), matching the rest
+// of the workspace.
 import "@telehealth/env/load"
-import { defineConfig } from "prisma/config"
+import { defineConfig as ormConfig } from "@prisma/orm-postgres/config"
+import { definePrismaConfig } from "prisma/config"
 
-export default defineConfig({
-  schema: "prisma/schema.prisma",
-  migrations: {
-    path: "prisma/migrations",
-    seed: "tsx prisma/seed.ts",
-  },
-  // process.env (not the strict env() helper) so `prisma generate` still works
-  // in fresh installs where DATABASE_URL isn't set yet.
-  datasource: {
-    url: process.env.DATABASE_URL,
-  },
+export default definePrismaConfig({
+  orm: ormConfig({
+    contract: "./src/prisma/contract.prisma",
+    db: {
+      connection: process.env.DATABASE_URL!,
+    },
+  }),
 })

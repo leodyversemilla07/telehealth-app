@@ -1,9 +1,6 @@
 import { Injectable } from "@nestjs/common"
-import type { Prisma } from "@telehealth/db"
-import {
-  parsePhtDateRange,
-  toPrismaDateFilter,
-} from "../common/utils/date-range.util"
+import { or } from "@telehealth/db"
+import { parsePhtDateRange } from "../common/utils/date-range.util"
 import { PrismaService } from "../prisma/prisma.service"
 
 /**
@@ -41,16 +38,14 @@ export class AuditLogsService {
     if (!resolvedActorEmail || (!resolvedTargetEmail && targetId)) {
       const [actor, target] = await Promise.all([
         !resolvedActorEmail
-          ? this.prisma.user.findUnique({
-              where: { id: actorId },
-              select: { email: true },
-            })
+          ? this.prisma.orm.public.User.where({ id: actorId })
+              .select("email")
+              .first()
           : null,
         targetId && !resolvedTargetEmail
-          ? this.prisma.user.findUnique({
-              where: { id: targetId },
-              select: { email: true },
-            })
+          ? this.prisma.orm.public.User.where({ id: targetId })
+              .select("email")
+              .first()
           : null,
       ])
       resolvedActorEmail =
@@ -58,46 +53,50 @@ export class AuditLogsService {
       resolvedTargetEmail = resolvedTargetEmail || target?.email || null
     }
 
-    return this.prisma.auditLog.create({
-      data: {
-        action,
-        actorId,
-        actorEmail: resolvedActorEmail,
-        targetId: targetId || null,
-        targetEmail: resolvedTargetEmail,
-        reason: reason || null,
-      },
+    return this.prisma.orm.public.AuditLog.create({
+      action,
+      actorId,
+      actorEmail: resolvedActorEmail,
+      targetId: targetId || null,
+      targetEmail: resolvedTargetEmail,
+      reason: reason || null,
     })
   }
 
   async getLogs(limit = 50, offset = 0, filters?: AuditLogFilters) {
-    const where: Prisma.AuditLogWhereInput = {}
-
     const term = filters?.search?.trim()
-    if (term) {
-      const contains = { contains: term, mode: "insensitive" as const }
-      where.OR = [
-        { action: contains },
-        { actorEmail: contains },
-        { targetEmail: contains },
-        { reason: contains },
-      ]
-    }
+    const range = parsePhtDateRange(filters?.from, filters?.to)
 
-    const timestampFilter = toPrismaDateFilter(
-      parsePhtDateRange(filters?.from, filters?.to),
-    )
-    if (timestampFilter) where.timestamp = timestampFilter
+    return this.prisma.transaction(async (tx) => {
+      let logs = tx.orm.public.AuditLog
+      if (term) {
+        logs = logs.where((log) =>
+          or(
+            log.action.ilike(`%${term}%`),
+            log.actorEmail.ilike(`%${term}%`),
+            log.targetEmail.ilike(`%${term}%`),
+            log.reason.ilike(`%${term}%`),
+          ),
+        )
+      }
+      if (range.gte) {
+        const gte = range.gte
+        logs = logs.where((log) => log.timestamp.gte(gte))
+      }
+      if (range.lt) {
+        const lt = range.lt
+        logs = logs.where((log) => log.timestamp.lt(lt))
+      }
 
-    const [items, total] = await this.prisma.$transaction([
-      this.prisma.auditLog.findMany({
-        where,
-        take: limit,
-        skip: offset,
-        orderBy: { timestamp: "desc" },
-      }),
-      this.prisma.auditLog.count({ where }),
-    ])
-    return { items, total, limit, offset }
+      const items = await logs
+        .orderBy((log) => log.timestamp.desc())
+        .limit(limit)
+        .offset(offset)
+        .all()
+      const total = (
+        await logs.aggregate((a) => ({ count: a.count() }))
+      ).count
+      return { items, total, limit, offset }
+    })
   }
 }

@@ -62,10 +62,12 @@ export class DocumentsService {
     role: UserRole,
     appointmentId: string,
   ): Promise<string> {
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
-      select: { patientId: true, doctor: { select: { userId: true } } },
+    const appointment = await this.prisma.orm.public.Appointment.where({
+      id: appointmentId,
     })
+      .select("patientId")
+      .include("doctor", (doctor) => doctor.select("userId"))
+      .first()
     if (!appointment) {
       throw new NotFoundException("Appointment not found")
     }
@@ -112,17 +114,15 @@ export class DocumentsService {
     const storageKey = keyFromUrl(url)
     const type: DocumentType = dto.type ?? "OTHER"
 
-    const doc = await this.prisma.medicalDocument.create({
-      data: {
-        appointmentId: dto.appointmentId,
-        patientId,
-        uploadedById: userId,
-        fileName: file.originalname,
-        mimeType: file.mimetype,
-        sizeBytes: file.size,
-        storageKey,
-        type,
-      },
+    const doc = await this.prisma.orm.public.MedicalDocument.create({
+      appointmentId: dto.appointmentId,
+      patientId,
+      uploadedById: userId,
+      fileName: file.originalname,
+      mimeType: file.mimetype,
+      sizeBytes: file.size,
+      storageKey,
+      type,
     })
 
     await this.auditLogs.createLog(
@@ -141,10 +141,11 @@ export class DocumentsService {
     appointmentId: string,
   ) {
     await this.assertAppointmentAccess(userId, role, appointmentId)
-    const docs = await this.prisma.medicalDocument.findMany({
-      where: { appointmentId },
-      orderBy: { createdAt: "desc" },
+    const docs = await this.prisma.orm.public.MedicalDocument.where({
+      appointmentId,
     })
+      .orderBy((doc) => doc.createdAt.desc())
+      .all()
     return docs.map((d) => this.toDto(d))
   }
 
@@ -152,17 +153,18 @@ export class DocumentsService {
     if (role !== "PATIENT" && role !== "ADMIN") {
       throw new ForbiddenException("Only patients can list personal documents")
     }
-    const docs = await this.prisma.medicalDocument.findMany({
-      where: { patientId: userId },
-      orderBy: { createdAt: "desc" },
+    const docs = await this.prisma.orm.public.MedicalDocument.where({
+      patientId: userId,
     })
+      .orderBy((doc) => doc.createdAt.desc())
+      .all()
     return docs.map((d) => this.toDto(d))
   }
 
   async getFile(userId: string, role: UserRole, id: string) {
-    const doc = await this.prisma.medicalDocument.findUnique({
-      where: { id },
-    })
+    const doc = await this.prisma.orm.public.MedicalDocument.where({
+      id,
+    }).first()
     if (!doc) {
       throw new NotFoundException("Document not found")
     }

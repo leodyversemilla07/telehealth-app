@@ -1,5 +1,4 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
-import type { Prisma } from "@telehealth/db"
 import type { z } from "zod"
 import { PrismaService } from "../prisma/prisma.service"
 import { updatePatientProfileInput } from "./patients.contracts"
@@ -22,10 +21,10 @@ export class PatientsService {
    * Creates one automatically if it doesn't exist.
    */
   async getOrCreateProfile(userId: string) {
-    const profile = await this.prisma.patientProfile.upsert({
-      where: { userId },
+    const profile = await this.prisma.orm.public.PatientProfile.upsert({
       create: { userId },
       update: {},
+      conflictOn: ["userId"],
     })
     return profile
   }
@@ -36,22 +35,19 @@ export class PatientsService {
   async updateProfile(userId: string, data: UpdatePatientProfileDto) {
     await this.getOrCreateProfile(userId)
 
-    return this.prisma.patientProfile.update({
-      where: { userId },
-      data: {
-        ...(data.dob ? { dob: new Date(data.dob) } : {}),
-        ...(data.sex !== undefined ? { sex: data.sex } : {}),
-        ...(data.phone !== undefined ? { phone: data.phone } : {}),
-        ...(data.address !== undefined ? { address: data.address } : {}),
-        ...(data.philhealthNumber !== undefined
-          ? { philhealthNumber: data.philhealthNumber }
-          : {}),
-        ...(data.weight !== undefined ? { weight: data.weight } : {}),
-        ...(data.height !== undefined ? { height: data.height } : {}),
-        ...(data.medicalHistory !== undefined
-          ? { medicalHistory: data.medicalHistory as Prisma.InputJsonValue }
-          : {}),
-      },
+    return this.prisma.orm.public.PatientProfile.where({ userId }).updateFirst({
+      ...(data.dob ? { dob: new Date(data.dob) } : {}),
+      ...(data.sex !== undefined ? { sex: data.sex } : {}),
+      ...(data.phone !== undefined ? { phone: data.phone } : {}),
+      ...(data.address !== undefined ? { address: data.address } : {}),
+      ...(data.philhealthNumber !== undefined
+        ? { philhealthNumber: data.philhealthNumber }
+        : {}),
+      ...(data.weight !== undefined ? { weight: data.weight } : {}),
+      ...(data.height !== undefined ? { height: data.height } : {}),
+      ...(data.medicalHistory !== undefined
+        ? { medicalHistory: data.medicalHistory }
+        : {}),
     })
   }
 
@@ -59,22 +55,21 @@ export class PatientsService {
    * Get patient profile by user ID (with user info).
    */
   async findByUserId(userId: string) {
-    const profile = await this.prisma.patientProfile.findUnique({
-      where: { userId },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            firstName: true,
-            middleName: true,
-            lastName: true,
-            email: true,
-            image: true,
-          },
-        },
-      },
+    const profile = await this.prisma.orm.public.PatientProfile.where({
+      userId,
     })
+      .include("user", (user) =>
+        user.select(
+          "id",
+          "name",
+          "firstName",
+          "middleName",
+          "lastName",
+          "email",
+          "image",
+        ),
+      )
+      .first()
     if (!profile) {
       throw new NotFoundException(
         `Patient profile for user "${userId}" not found`,

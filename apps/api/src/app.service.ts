@@ -13,7 +13,11 @@ export class AppService {
 
     try {
       const before = Date.now()
-      await this.prisma.$queryRaw<never[]>`SELECT 1`
+      await this.prisma.query(
+        this.prisma.raw.sql`SELECT 1 AS ok`.returnsRow({
+          ok: "pg/int4@1",
+        }).build(),
+      )
       dbLatency = Date.now() - before
     } catch {
       dbStatus = "unhealthy"

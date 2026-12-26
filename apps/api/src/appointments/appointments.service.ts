@@ -8,7 +8,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common"
 import { Cron, CronExpression } from "@nestjs/schedule"
-import type { AppointmentStatus } from "@telehealth/db"
+import { and, or, SqlQueryError, type AppointmentStatus } from "@telehealth/db"
 import {
   CONSULTATION_DATA_SHARING_CONSENT_TYPE,
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
@@ -52,20 +52,6 @@ const ACTIVE_STATUSES: AppointmentStatus[] = [
   "IN_PROGRESS",
 ]
 const TERMINAL_STATUSES: AppointmentStatus[] = ["COMPLETED", "CANCELLED"]
-
-const DOCTOR_INCLUDE = {
-  select: {
-    id: true,
-    specialty: true,
-    pricePerVisit: true,
-    clinicAddress: true,
-    user: { select: { id: true, name: true, email: true, image: true } },
-  },
-}
-
-const PATIENT_INCLUDE = {
-  select: { id: true, name: true, email: true, image: true },
-}
 
 type DayKey =
   | "monday"
@@ -152,8 +138,6 @@ export class AppointmentsService {
   /**
    * Translate the PostgreSQL active-slot exclusion constraint (and its legacy
    * exact-slot unique index) into the stable domain error clients expect.
-   * Prisma may surface an exclusion violation as P2004, P2039 (driver-adapter
-   * error), or as an underlying SQLSTATE 23P01 depending on the engine.
    */
   private async withSlotConflictTranslation<T>(
     operation: () => Promise<T>,
@@ -161,30 +145,25 @@ export class AppointmentsService {
     try {
       return await operation()
     } catch (error) {
-      const candidate = error as {
-        code?: string
-        message?: string
-        meta?: { database_error?: string; constraint?: string }
-      }
-      const detail = [
-        candidate.message,
-        candidate.meta?.database_error,
-        candidate.meta?.constraint,
-      ]
-        .filter(Boolean)
-        .join(" ")
-      const isSlotConstraint =
-        candidate.code === "P2002" ||
-        ((candidate.code === "P2004" ||
-          candidate.code === "P2039" ||
-          detail.includes("23P01")) &&
-          detail.includes("appointments_doctor_active_time_excl"))
+      if (SqlQueryError.is(error)) {
+        const detail = [
+          error.message,
+          error.detail,
+          error.constraint,
+        ]
+          .filter(Boolean)
+          .join(" ")
+        const isSlotConstraint =
+          error.sqlState === "23505" ||
+          ((error.sqlState === "23P01" || detail.includes("23P01")) &&
+            detail.includes("appointments_doctor_active_time_excl"))
 
-      if (isSlotConstraint) {
-        throw new ConflictException({
-          code: ERROR_CODES.SLOT_UNAVAILABLE,
-          message: "This time slot is already booked",
-        })
+        if (isSlotConstraint) {
+          throw new ConflictException({
+            code: ERROR_CODES.SLOT_UNAVAILABLE,
+            message: "This time slot is already booked",
+          })
+        }
       }
       throw error
     }
@@ -313,9 +292,9 @@ export class AppointmentsService {
     const consent = this.requireConsultationDataSharingConsent(dto)
     const remoteConsent = this.requireRemoteConsultationConsent(dto)
 
-    const profile = await this.prisma.patientProfile.findUnique({
-      where: { userId },
-    })
+    const profile = await this.prisma.orm.public.PatientProfile.where({
+      userId,
+    }).first()
     if (!profile) {
       throw new NotFoundException(
         "Patient profile not found. Complete your profile first.",
@@ -333,12 +312,13 @@ export class AppointmentsService {
     // Discovery filters are not an authorization boundary: callers can submit
     // a previously observed profile id directly, so booking must repeat every
     // eligibility check.
-    const doctor = await this.prisma.doctorProfile.findUnique({
-      where: { id: dto.doctorId },
-      include: {
-        user: { select: { role: true, banned: true, banExpires: true } },
-      },
+    const doctor = await this.prisma.orm.public.DoctorProfile.where({
+      id: dto.doctorId,
     })
+      .include("user", (user) =>
+        user.select("role", "banned", "banExpires"),
+      )
+      .first()
     if (!doctor) throw new NotFoundException("Doctor not found")
     if (!doctor.isApproved) {
       throw new ForbiddenException("Doctor is not yet approved")
@@ -357,9 +337,9 @@ export class AppointmentsService {
     }
 
     // Verify schedule belongs to doctor
-    const schedule = await this.prisma.availabilitySchedule.findUnique({
-      where: { id: dto.scheduleId },
-    })
+    const schedule = await this.prisma.orm.public.AvailabilitySchedule.where({
+      id: dto.scheduleId,
+    }).first()
     if (!schedule || schedule.doctorId !== dto.doctorId)
       throw new NotFoundException("Schedule not found for this doctor")
 
@@ -371,29 +351,31 @@ export class AppointmentsService {
 
     // Check for double-booking and create appointment atomically
     const appointment = await this.withSlotConflictTranslation(() =>
-      this.prisma.$transaction(async (tx) => {
+      this.prisma.transaction(async (tx) => {
         // Re-check time-off inside transaction to prevent race conditions
-        const overlappingTimeOff = await tx.timeOff.findFirst({
-          where: {
-            scheduleId: schedule.id,
-            startDate: { lt: end },
-            endDate: { gt: start },
-          },
-        })
+        const overlappingTimeOff = await tx.orm.public.TimeOff.where(
+          (timeOff) =>
+            and(
+              timeOff.scheduleId.eq(schedule.id),
+              timeOff.startDate.lt(end),
+              timeOff.endDate.gt(start),
+            ),
+        ).first()
         if (overlappingTimeOff) {
           throw new ConflictException(
             "Doctor is unavailable during the selected time window",
           )
         }
 
-        const overlapping = await tx.appointment.findFirst({
-          where: {
-            doctorId: dto.doctorId,
-            status: { in: ["BOOKED", "CONFIRMED", "IN_PROGRESS"] },
-            startTime: { lt: end },
-            endTime: { gt: start },
-          },
-        })
+        const overlapping = await tx.orm.public.Appointment.where(
+          (appointment) =>
+            and(
+              appointment.doctorId.eq(dto.doctorId),
+              appointment.status.in(["BOOKED", "CONFIRMED", "IN_PROGRESS"]),
+              appointment.startTime.lt(end),
+              appointment.endTime.gt(start),
+            ),
+        ).first()
         if (overlapping) {
           throw new ConflictException({
             code: ERROR_CODES.SLOT_UNAVAILABLE,
@@ -401,8 +383,23 @@ export class AppointmentsService {
           })
         }
 
-        const appointment = await tx.appointment.create({
-          data: {
+        const appointment = await tx.orm.public.Appointment.include(
+          "patient",
+          (patient) => patient.select("id", "name", "email", "image"),
+        )
+          .include("doctor", (doctor) =>
+            doctor
+              .select(
+                "id",
+                "specialty",
+                "pricePerVisit",
+                "clinicAddress",
+              )
+              .include("user", (user) =>
+                user.select("id", "name", "email", "image"),
+              ),
+          )
+          .create({
             patientId: userId,
             doctorId: dto.doctorId,
             scheduleId: dto.scheduleId,
@@ -411,37 +408,28 @@ export class AppointmentsService {
             reason: dto.reason ?? null,
             symptoms: dto.symptoms ?? null,
             type: dto.type ?? "VIDEO",
-          },
-          include: {
-            patient: PATIENT_INCLUDE,
-            doctor: DOCTOR_INCLUDE,
-          },
-        })
+          })
 
         // The appointment and its proof of consent must commit together. If
         // this insert fails, the transaction rolls the appointment back too.
-        await tx.consentLog.create({
-          data: {
-            userId,
-            consentType: CONSULTATION_DATA_SHARING_CONSENT_TYPE,
-            granted: true,
-            appointmentId: appointment.id,
-            policyVersion: consent.version,
-            ipAddress: clientIp ?? null,
-          },
+        await tx.orm.public.ConsentLog.create({
+          userId,
+          consentType: CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+          granted: true,
+          appointmentId: appointment.id,
+          policyVersion: consent.version,
+          ipAddress: clientIp ?? null,
         })
 
         // The remote-consultation acknowledgement is a separate decision and
         // a separate notice, so it gets its own consent record.
-        await tx.consentLog.create({
-          data: {
-            userId,
-            consentType: REMOTE_CONSULTATION_CONSENT_TYPE,
-            granted: true,
-            appointmentId: appointment.id,
-            policyVersion: remoteConsent.version,
-            ipAddress: clientIp ?? null,
-          },
+        await tx.orm.public.ConsentLog.create({
+          userId,
+          consentType: REMOTE_CONSULTATION_CONSENT_TYPE,
+          granted: true,
+          appointmentId: appointment.id,
+          policyVersion: remoteConsent.version,
+          ipAddress: clientIp ?? null,
         })
 
         return appointment
@@ -519,58 +507,71 @@ export class AppointmentsService {
     offset = 0,
     scope: "all" | "upcoming" | "history" = "all",
   ) {
-    const baseWhere =
-      role === "DOCTOR" ? { doctor: { userId } } : { patientId: userId }
+    const scoped = this.prisma.orm.public.Appointment.where((appointment) => {
+      if (role === "DOCTOR") {
+        return appointment.doctor.some((doctor) => doctor.userId.eq(userId))
+      }
+      return appointment.patientId.eq(userId)
+    }).with((appointments) => {
+      if (scope === "upcoming") {
+        return appointments.where((appointment) =>
+          appointment.status.in(ACTIVE_STATUSES),
+        )
+      }
+      if (scope === "history") {
+        return appointments.where((appointment) =>
+          appointment.status.in(TERMINAL_STATUSES),
+        )
+      }
+      return undefined
+    })
 
-    const where =
-      scope === "upcoming"
-        ? {
-            ...baseWhere,
-            status: { in: ACTIVE_STATUSES },
-          }
-        : scope === "history"
-          ? {
-              ...baseWhere,
-              status: { in: TERMINAL_STATUSES },
-            }
-          : baseWhere
-
-    const [items, total] = await Promise.all([
-      this.prisma.appointment.findMany({
-        where,
-        include: {
-          patient: PATIENT_INCLUDE,
-          doctor: DOCTOR_INCLUDE,
-        },
-        orderBy: { startTime: "asc" },
-        take: limit,
-        skip: offset,
-      }),
-      this.prisma.appointment.count({ where }),
+    const [items, totalResult] = await Promise.all([
+      scoped
+        .include("patient", (patient) =>
+          patient.select("id", "name", "email", "image"),
+        )
+        .include("doctor", (doctor) =>
+          doctor
+            .select("id", "specialty", "pricePerVisit", "clinicAddress")
+            .include("user", (user) =>
+              user.select("id", "name", "email", "image"),
+            ),
+        )
+        .orderBy((appointment) => appointment.startTime.asc())
+        .limit(limit)
+        .offset(offset)
+        .all(),
+      scoped.aggregate((a) => ({ count: a.count() })),
     ])
 
-    return { items, total, limit, offset }
+    return { items, total: totalResult.count, limit, offset }
   }
 
   /**
    * Get a single appointment by ID.
    */
   async findOne(id: string, userId: string, role: string) {
-    const appt = await this.prisma.appointment.findUnique({
-      where: { id },
-      include: {
-        patient: PATIENT_INCLUDE,
-        doctor: DOCTOR_INCLUDE,
-      },
-    })
+    const appt = await this.prisma.orm.public.Appointment.where({ id })
+      .include("patient", (patient) =>
+        patient.select("id", "name", "email", "image"),
+      )
+      .include("doctor", (doctor) =>
+        doctor
+          .select("id", "specialty", "pricePerVisit", "clinicAddress")
+          .include("user", (user) =>
+            user.select("id", "name", "email", "image"),
+          ),
+      )
+      .first()
     if (!appt) throw new NotFoundException("Appointment not found")
 
     // Authorization: patient or assigned doctor or admin
     if (appt.patientId !== userId && role !== "ADMIN") {
       if (role === "DOCTOR") {
-        const profile = await this.prisma.doctorProfile.findUnique({
-          where: { userId },
-        })
+        const profile = await this.prisma.orm.public.DoctorProfile.where({
+          userId,
+        }).first()
         if (!profile || profile.id !== appt.doctorId)
           throw new ForbiddenException("Not your appointment")
       } else {
@@ -591,9 +592,9 @@ export class AppointmentsService {
     userId: string,
     role: string,
   ) {
-    const { result: updated, fromStatus } = await this.prisma.$transaction(
+    const { result: updated, fromStatus } = await this.prisma.transaction(
       async (tx) => {
-        const appt = await tx.appointment.findUnique({ where: { id } })
+        const appt = await tx.orm.public.Appointment.where({ id }).first()
         if (!appt) throw new NotFoundException("Appointment not found")
 
         // Validate state transition
@@ -606,21 +607,26 @@ export class AppointmentsService {
 
         // Check permissions
         if (role === "DOCTOR") {
-          const profile = await tx.doctorProfile.findUnique({
-            where: { userId },
-          })
+          const profile = await tx.orm.public.DoctorProfile.where({
+            userId,
+          }).first()
           if (!profile || profile.id !== appt.doctorId)
             throw new ForbiddenException("Not your appointment")
         }
 
-        const result = await tx.appointment.update({
-          where: { id },
-          data: { status },
-          include: {
-            patient: PATIENT_INCLUDE,
-            doctor: DOCTOR_INCLUDE,
-          },
-        })
+        const result = await tx.orm.public.Appointment.where({ id })
+          .include("patient", (patient) =>
+            patient.select("id", "name", "email", "image"),
+          )
+          .include("doctor", (doctor) =>
+            doctor
+              .select("id", "specialty", "pricePerVisit", "clinicAddress")
+              .include("user", (user) =>
+                user.select("id", "name", "email", "image"),
+              ),
+          )
+          .updateFirst({ status })
+        if (!result) throw new NotFoundException("Appointment not found")
         return { result, fromStatus: appt.status }
       },
     )
@@ -676,9 +682,9 @@ export class AppointmentsService {
    * Uses $transaction to prevent race conditions on concurrent cancellations.
    */
   async cancel(id: string, userId: string, role: string) {
-    const { result: cancelled, fromStatus } = await this.prisma.$transaction(
+    const { result: cancelled, fromStatus } = await this.prisma.transaction(
       async (tx) => {
-        const appt = await tx.appointment.findUnique({ where: { id } })
+        const appt = await tx.orm.public.Appointment.where({ id }).first()
         if (!appt) throw new NotFoundException("Appointment not found")
 
         if (appt.status === "COMPLETED" || appt.status === "CANCELLED") {
@@ -688,9 +694,9 @@ export class AppointmentsService {
         // Verify ownership
         if (appt.patientId !== userId && role !== "ADMIN") {
           if (role === "DOCTOR") {
-            const profile = await tx.doctorProfile.findUnique({
-              where: { userId },
-            })
+            const profile = await tx.orm.public.DoctorProfile.where({
+              userId,
+            }).first()
             if (!profile || profile.id !== appt.doctorId)
               throw new ForbiddenException("Not your appointment")
           } else {
@@ -717,14 +723,19 @@ export class AppointmentsService {
           }
         }
 
-        const result = await tx.appointment.update({
-          where: { id },
-          data: { status: "CANCELLED" },
-          include: {
-            patient: PATIENT_INCLUDE,
-            doctor: DOCTOR_INCLUDE,
-          },
-        })
+        const result = await tx.orm.public.Appointment.where({ id })
+          .include("patient", (patient) =>
+            patient.select("id", "name", "email", "image"),
+          )
+          .include("doctor", (doctor) =>
+            doctor
+              .select("id", "specialty", "pricePerVisit", "clinicAddress")
+              .include("user", (user) =>
+                user.select("id", "name", "email", "image"),
+              ),
+          )
+          .updateFirst({ status: "CANCELLED" })
+        if (!result) throw new NotFoundException("Appointment not found")
         return { result, fromStatus: appt.status }
       },
     )
@@ -797,11 +808,11 @@ export class AppointmentsService {
     patientId: string,
     clientIp?: string | null,
   ) {
-    const { revoked, grantedVersion } = await this.prisma.$transaction(
+    const { revoked, grantedVersion } = await this.prisma.transaction(
       async (tx) => {
-        const appt = await tx.appointment.findUnique({
-          where: { id: appointmentId },
-        })
+        const appt = await tx.orm.public.Appointment.where({
+          id: appointmentId,
+        }).first()
         if (!appt) throw new NotFoundException("Appointment not found")
         if (appt.patientId !== patientId) {
           throw new ForbiddenException("Not your appointment")
@@ -823,63 +834,68 @@ export class AppointmentsService {
 
         // The version the patient actually accepted (the notice may have been
         // updated since the booking).
-        const granted = await tx.consentLog.findFirst({
-          where: {
-            userId: patientId,
-            appointmentId,
-            consentType: CONSULTATION_DATA_SHARING_CONSENT_TYPE,
-            granted: true,
-          },
-          orderBy: { createdAt: "desc" },
-        })
+        const granted = await tx.orm.public.ConsentLog.where((consentLog) =>
+          and(
+            consentLog.userId.eq(patientId),
+            consentLog.appointmentId.eq(appointmentId),
+            consentLog.consentType.eq(CONSULTATION_DATA_SHARING_CONSENT_TYPE),
+            consentLog.granted.eq(true),
+          ),
+        )
+          .orderBy((consentLog) => consentLog.createdAt.desc())
+          .first()
 
-        await tx.consentLog.create({
-          data: {
-            userId: patientId,
-            consentType: CONSULTATION_DATA_SHARING_CONSENT_TYPE,
-            granted: false,
-            appointmentId,
-            policyVersion:
-              granted?.policyVersion ??
-              CONSULTATION_DATA_SHARING_NOTICE_VERSION,
-            ipAddress: clientIp ?? null,
-          },
+        await tx.orm.public.ConsentLog.create({
+          userId: patientId,
+          consentType: CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+          granted: false,
+          appointmentId,
+          policyVersion:
+            granted?.policyVersion ??
+            CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+          ipAddress: clientIp ?? null,
         })
 
         // The appointment is cancelled, so the remote-consultation
         // acknowledgement for it cannot stand either — record the withdrawal
         // rather than leave a live consent behind.
-        const remoteGranted = await tx.consentLog.findFirst({
-          where: {
-            userId: patientId,
-            appointmentId,
-            consentType: REMOTE_CONSULTATION_CONSENT_TYPE,
-            granted: true,
-          },
-          orderBy: { createdAt: "desc" },
+        const remoteGranted = await tx.orm.public.ConsentLog.where(
+          (consentLog) =>
+            and(
+              consentLog.userId.eq(patientId),
+              consentLog.appointmentId.eq(appointmentId),
+              consentLog.consentType.eq(REMOTE_CONSULTATION_CONSENT_TYPE),
+              consentLog.granted.eq(true),
+            ),
+        )
+          .orderBy((consentLog) => consentLog.createdAt.desc())
+          .first()
+
+        await tx.orm.public.ConsentLog.create({
+          userId: patientId,
+          consentType: REMOTE_CONSULTATION_CONSENT_TYPE,
+          granted: false,
+          appointmentId,
+          policyVersion:
+            remoteGranted?.policyVersion ?? REMOTE_CONSULTATION_NOTICE_VERSION,
+          ipAddress: clientIp ?? null,
         })
 
-        await tx.consentLog.create({
-          data: {
-            userId: patientId,
-            consentType: REMOTE_CONSULTATION_CONSENT_TYPE,
-            granted: false,
-            appointmentId,
-            policyVersion:
-              remoteGranted?.policyVersion ??
-              REMOTE_CONSULTATION_NOTICE_VERSION,
-            ipAddress: clientIp ?? null,
-          },
+        const revoked = await tx.orm.public.Appointment.where({
+          id: appointmentId,
         })
-
-        const revoked = await tx.appointment.update({
-          where: { id: appointmentId },
-          data: { status: "CANCELLED" },
-          include: {
-            patient: PATIENT_INCLUDE,
-            doctor: DOCTOR_INCLUDE,
-          },
-        })
+          .include("patient", (patient) =>
+            patient.select("id", "name", "email", "image"),
+          )
+          .include("doctor", (doctor) =>
+            doctor
+              .select("id", "specialty", "pricePerVisit", "clinicAddress")
+              .include("user", (user) =>
+                user.select("id", "name", "email", "image"),
+              ),
+          )
+          .updateFirst({ status: "CANCELLED" })
+        if (!revoked) throw new NotFoundException("Appointment not found")
 
         return { revoked, grantedVersion: granted?.policyVersion ?? null }
       },
@@ -927,7 +943,7 @@ export class AppointmentsService {
     dto: RescheduleAppointmentDto,
     patientId: string,
   ) {
-    const appt = await this.prisma.appointment.findUnique({ where: { id } })
+    const appt = await this.prisma.orm.public.Appointment.where({ id }).first()
     if (!appt) throw new NotFoundException("Appointment not found")
     if (appt.patientId !== patientId)
       throw new ForbiddenException("Not your appointment")
@@ -939,9 +955,9 @@ export class AppointmentsService {
       )
     }
 
-    const schedule = await this.prisma.availabilitySchedule.findUnique({
-      where: { id: appt.scheduleId },
-    })
+    const schedule = await this.prisma.orm.public.AvailabilitySchedule.where({
+      id: appt.scheduleId,
+    }).first()
 
     if (!schedule || schedule.doctorId !== appt.doctorId) {
       throw new NotFoundException("Schedule not found for this doctor")
@@ -955,9 +971,9 @@ export class AppointmentsService {
 
     // Check new slot availability and reschedule atomically
     const rescheduled = await this.withSlotConflictTranslation(() =>
-      this.prisma.$transaction(async (tx) => {
+      this.prisma.transaction(async (tx) => {
         // Re-validate status inside transaction to prevent race conditions
-        const current = await tx.appointment.findUnique({ where: { id } })
+        const current = await tx.orm.public.Appointment.where({ id }).first()
         if (
           !current ||
           current.status === "COMPLETED" ||
@@ -970,28 +986,29 @@ export class AppointmentsService {
         // Re-check time-off inside the transaction (like create()) so a
         // concurrent time-off insert can't slip between the outside check and
         // this update, leaving an appointment inside a time-off window.
-        const overlappingTimeOff = await tx.timeOff.findFirst({
-          where: {
-            scheduleId: schedule.id,
-            startDate: { lt: end },
-            endDate: { gt: start },
-          },
-        })
+        const overlappingTimeOff = await tx.orm.public.TimeOff.where(
+          (timeOff) =>
+            and(
+              timeOff.scheduleId.eq(schedule.id),
+              timeOff.startDate.lt(end),
+              timeOff.endDate.gt(start),
+            ),
+        ).first()
         if (overlappingTimeOff) {
           throw new ConflictException(
             "Doctor is unavailable during the selected time window",
           )
         }
 
-        const conflict = await tx.appointment.findFirst({
-          where: {
-            doctorId: appt.doctorId,
-            status: { in: ["BOOKED", "CONFIRMED", "IN_PROGRESS"] },
-            id: { not: id },
-            startTime: { lt: end },
-            endTime: { gt: start },
-          },
-        })
+        const conflict = await tx.orm.public.Appointment.where((appointment) =>
+          and(
+            appointment.doctorId.eq(appt.doctorId),
+            appointment.status.in(["BOOKED", "CONFIRMED", "IN_PROGRESS"]),
+            appointment.id.neq(id),
+            appointment.startTime.lt(end),
+            appointment.endTime.gt(start),
+          ),
+        ).first()
         if (conflict) {
           throw new ConflictException({
             code: ERROR_CODES.SLOT_UNAVAILABLE,
@@ -999,20 +1016,26 @@ export class AppointmentsService {
           })
         }
 
-        return tx.appointment.update({
-          where: { id },
-          data: {
+        const updated = await tx.orm.public.Appointment.where({ id })
+          .include("patient", (patient) =>
+            patient.select("id", "name", "email", "image"),
+          )
+          .include("doctor", (doctor) =>
+            doctor
+              .select("id", "specialty", "pricePerVisit", "clinicAddress")
+              .include("user", (user) =>
+                user.select("id", "name", "email", "image"),
+              ),
+          )
+          .updateFirst({
             startTime: start,
             endTime: end,
             status: "BOOKED",
             // New time → allow a fresh reminder for the rescheduled slot.
             reminderSentAt: null,
-          },
-          include: {
-            patient: PATIENT_INCLUDE,
-            doctor: DOCTOR_INCLUDE,
-          },
-        })
+          })
+        if (!updated) throw new NotFoundException("Appointment not found")
+        return updated
       }),
     )
 
@@ -1063,20 +1086,29 @@ export class AppointmentsService {
       const now = new Date()
       const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000)
 
-      const upcoming = await this.prisma.appointment.findMany({
-        where: {
-          status: { in: ["BOOKED", "CONFIRMED"] },
-          startTime: { gte: now, lte: tomorrow },
-          // Only appointments that haven't been reminded yet — the cron runs
-          // hourly and without this every appointment inside the 24h window
-          // would be re-notified every hour.
-          reminderSentAt: null,
-        },
-        include: {
-          patient: PATIENT_INCLUDE,
-          doctor: DOCTOR_INCLUDE,
-        },
-      })
+      const upcoming = await this.prisma.orm.public.Appointment.where(
+        (appointment) =>
+          and(
+            appointment.status.in(["BOOKED", "CONFIRMED"]),
+            appointment.startTime.gte(now),
+            appointment.startTime.lte(tomorrow),
+            // Only appointments that haven't been reminded yet — the cron runs
+            // hourly and without this every appointment inside the 24h window
+            // would be re-notified every hour.
+            appointment.reminderSentAt.isNull(),
+          ),
+      )
+        .include("patient", (patient) =>
+          patient.select("id", "name", "email", "image"),
+        )
+        .include("doctor", (doctor) =>
+          doctor
+            .select("id", "specialty", "pricePerVisit", "clinicAddress")
+            .include("user", (user) =>
+              user.select("id", "name", "email", "image"),
+            ),
+        )
+        .all()
 
       let sent = 0
       for (const appt of upcoming) {
@@ -1119,10 +1151,9 @@ export class AppointmentsService {
 
           // Mark reminded regardless of in-app notification success — the
           // hourly cron then skips this appointment instead of re-notifying.
-          await this.prisma.appointment.update({
-            where: { id: appt.id },
-            data: { reminderSentAt: now },
-          })
+          await this.prisma.orm.public.Appointment.where({
+            id: appt.id,
+          }).updateFirst({ reminderSentAt: now })
 
           // Email reminders (best-effort)
           const patientEmail = appt.patient.email

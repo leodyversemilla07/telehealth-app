@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common"
+import { SqlQueryError } from "@telehealth/db"
 import { PrismaService } from "../prisma/prisma.service"
 
 @Injectable()
@@ -27,10 +28,11 @@ export class ReviewsService {
     }
 
     // Verify appointment exists and is completed
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
-      include: { reviews: true },
+    const appointment = await this.prisma.orm.public.Appointment.where({
+      id: appointmentId,
     })
+      .include("reviews")
+      .first()
 
     if (!appointment) {
       throw new NotFoundException("Appointment not found")
@@ -49,26 +51,18 @@ export class ReviewsService {
     }
 
     try {
-      return await this.prisma.review.create({
-        data: {
-          patientId,
-          doctorId: appointment.doctorId,
-          appointmentId,
-          rating,
-          comment: comment || null,
-        },
-        include: {
-          patient: { select: { id: true, name: true, email: true } },
-        },
+      return await this.prisma.orm.public.Review.include("patient", (patient) =>
+        patient.select("id", "name", "email"),
+      ).create({
+        patientId,
+        doctorId: appointment.doctorId,
+        appointmentId,
+        rating,
+        comment: comment || null,
       })
     } catch (err: unknown) {
       // Handle race condition: two concurrent requests both pass the check above
-      if (
-        err &&
-        typeof err === "object" &&
-        "code" in err &&
-        err.code === "P2002"
-      ) {
+      if (SqlQueryError.is(err) && err.sqlState === "23505") {
         throw new ConflictException(
           "You have already reviewed this appointment",
         )
@@ -81,30 +75,29 @@ export class ReviewsService {
    * Get all reviews for a doctor (public).
    */
   async getDoctorReviews(doctorId: string, limit = 50, offset = 0) {
-    const where = { doctorId }
     const [items, total, agg] = await Promise.all([
       // Public reviews intentionally omit the patient relation. Publishing a
       // patient's identity beside a doctor's specialty discloses a healthcare
       // relationship and is not required to display the review itself.
-      this.prisma.review.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        take: limit,
-        skip: offset,
-      }),
-      this.prisma.review.count({ where }),
-      this.prisma.review.aggregate({
-        where,
-        _avg: { rating: true },
-      }),
+      this.prisma.orm.public.Review.where({ doctorId })
+        .orderBy((review) => review.createdAt.desc())
+        .limit(limit)
+        .offset(offset)
+        .all(),
+      this.prisma.orm.public.Review.where({ doctorId }).aggregate((a) => ({
+        count: a.count(),
+      })),
+      this.prisma.orm.public.Review.where({ doctorId }).aggregate((a) => ({
+        avgRating: a.avg("rating"),
+      })),
     ])
 
     return {
       items,
-      total,
+      total: total.count,
       limit,
       offset,
-      averageRating: Math.round((agg._avg.rating ?? 0) * 10) / 10,
+      averageRating: Math.round((agg.avgRating ?? 0) * 10) / 10,
     }
   }
 
@@ -112,28 +105,24 @@ export class ReviewsService {
    * Get reviews given by the current patient.
    */
   async getPatientReviews(patientId: string) {
-    return this.prisma.review.findMany({
-      where: { patientId },
-      include: {
-        doctor: {
-          include: {
-            user: { select: { id: true, name: true, image: true } },
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    })
+    return this.prisma.orm.public.Review.where({ patientId })
+      .include("doctor", (doctor) =>
+        doctor.include("user", (user) =>
+          user.select("id", "name", "image"),
+        ),
+      )
+      .orderBy((review) => review.createdAt.desc())
+      .all()
   }
 
   /**
    * Check if a patient has reviewed a specific appointment.
    */
   async hasReviewed(patientId: string, appointmentId: string) {
-    const review = await this.prisma.review.findUnique({
-      where: {
-        patientId_appointmentId: { patientId, appointmentId },
-      },
-    })
+    const review = await this.prisma.orm.public.Review.where({
+      patientId,
+      appointmentId,
+    }).first()
     return { hasReviewed: !!review, review }
   }
 }

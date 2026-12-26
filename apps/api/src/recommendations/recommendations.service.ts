@@ -4,6 +4,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common"
+import { and, or } from "@telehealth/db"
 import { z } from "zod"
 import { LlmService } from "../ai/llm.service"
 import { ConsentService } from "../consent/consent.service"
@@ -180,26 +181,22 @@ export class RecommendationsService {
   /** Approved, currently licensed doctors for the given specialties. */
   private async findDoctorsForSpecialties(specialties: string[]) {
     if (specialties.length === 0) return []
+    const now = new Date()
 
-    return this.prisma.doctorProfile.findMany({
-      where: {
-        isApproved: true,
-        prcLicenseExpiry: { gt: new Date() },
-        specialty: { in: specialties },
-        user: {
-          role: "DOCTOR",
-          OR: [{ banned: false }, { banExpires: { lte: new Date() } }],
-        },
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            image: true,
-          },
-        },
-      },
-    })
+    return this.prisma.orm.public.DoctorProfile.where((doctor) =>
+      and(
+        doctor.isApproved.eq(true),
+        doctor.prcLicenseExpiry.gt(now),
+        doctor.specialty.in(specialties),
+        doctor.user.some((user) =>
+          and(
+            user.role.eq("DOCTOR"),
+            or(user.banned.eq(false), user.banExpires.lte(now)),
+          ),
+        ),
+      ),
+    )
+      .include("user", (user) => user.select("id", "name", "image"))
+      .all()
   }
 }

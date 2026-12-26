@@ -3,7 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common"
-import type { Prisma } from "@telehealth/db"
+import { and, or } from "@telehealth/db"
+import type { DoctorProfile } from "@telehealth/db"
 import type { z } from "zod"
 import { CacheService } from "../common/cache/cache.service"
 import { PrismaService } from "../prisma/prisma.service"
@@ -26,32 +27,23 @@ type UpdateDoctorProfileDto = z.infer<typeof updateDoctorProfileInput>
  * spam/phishing. Patients get the doctor's email via their appointment
  * (private, authed) surfaces only.
  */
-const PUBLIC_USER_SELECT = {
-  id: true,
-  name: true,
-  image: true,
-} as const
-
-const PUBLIC_DOCTOR_SELECT = {
-  id: true,
-  userId: true,
-  specialty: true,
-  bio: true,
-  clinicAddress: true,
-  pricePerVisit: true,
-  isVerified: true,
-  user: { select: PUBLIC_USER_SELECT },
-} as const
-
 /**
  * Public doctor card returned by findApproved: the approved profile plus
  * rating aggregates, with pricePerVisit normalized to a plain number.
- * `_count` is consumed by the aggregator and dropped from the payload.
  */
 export type ApprovedDoctor = Omit<
-  Prisma.DoctorProfileGetPayload<{
-    select: typeof PUBLIC_DOCTOR_SELECT
-  }>,
+  Pick<
+    DoctorProfile,
+    | "id"
+    | "userId"
+    | "specialty"
+    | "bio"
+    | "clinicAddress"
+    | "pricePerVisit"
+    | "isVerified"
+  > & {
+    user: { id: string; name: string | null; image: string | null }
+  },
   "pricePerVisit"
 > & {
   pricePerVisit: number
@@ -72,47 +64,6 @@ export interface AdminDoctorFilters {
   search?: string
   /** Restrict the result to a single approval state. */
   status?: DoctorApprovalStatus
-}
-
-/**
- * Build the Prisma `where` clause for the admin doctor search box.
- *
- * Kept separate from the status filter so the status-count facet can ignore
- * the selected status while still honouring the search term.
- */
-function buildDoctorSearchWhere(
-  search?: string,
-): Prisma.DoctorProfileWhereInput {
-  const term = search?.trim()
-  if (!term) return {}
-
-  const contains = { contains: term, mode: "insensitive" as const }
-  return {
-    OR: [
-      { specialty: contains },
-      { prcLicenseNumber: contains },
-      { user: { email: contains } },
-      { user: { name: contains } },
-    ],
-  }
-}
-
-/**
- * Map an approval state onto its Prisma filter.
- *
- * A profile is PENDING until an admin acts on it; a REJECTED profile is one
- * that carries a rejection reason, which is also how an approved doctor is
- * revoked.
- */
-function approvalStatusWhere(
-  status: DoctorApprovalStatus,
-): Prisma.DoctorProfileWhereInput {
-  if (status === "APPROVED") return { isApproved: true }
-  if (status === "REJECTED") {
-    return { isApproved: false, rejectionReason: { not: null } }
-  }
-  // PENDING — registered, but an admin has not acted on it yet.
-  return { isApproved: false, rejectionReason: null }
 }
 
 @Injectable()
@@ -143,16 +94,16 @@ export class DoctorsService {
    */
   async register(userId: string, dto: RegisterDoctorDto) {
     // Verify user exists
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-    })
+    const user = await this.prisma.orm.public.User.where({
+      id: userId,
+    }).first()
     if (!user) {
       throw new NotFoundException("User not found")
     }
 
-    const existingProfile = await this.prisma.doctorProfile.findUnique({
-      where: { userId },
-    })
+    const existingProfile = await this.prisma.orm.public.DoctorProfile.where({
+      userId,
+    }).first()
 
     // A rejected doctor may edit and resubmit their application (returns to
     // pending review). An existing pending/approved profile cannot be
@@ -162,31 +113,29 @@ export class DoctorsService {
       !existingProfile.isApproved &&
       existingProfile.rejectionReason
     ) {
-      const resubmitted = await this.prisma.$transaction(async (tx) => {
-        await tx.user.update({
-          where: { id: userId },
-          data: { role: "DOCTOR" },
+      const resubmitted = await this.prisma.transaction(async (tx) => {
+        await tx.orm.public.User.where({ id: userId }).updateFirst({
+          role: "DOCTOR",
         })
 
-        return tx.doctorProfile.update({
-          where: { id: existingProfile.id },
-          data: {
-            specialty: dto.specialty,
-            prcLicenseNumber: dto.prcLicenseNumber,
-            prcLicenseExpiry: new Date(dto.prcLicenseExpiry),
-            philhealthAccreditation: dto.philhealthAccreditation ?? null,
-            pdeaS2License: dto.pdeaS2License ?? null,
-            pdeaS2Expiry: dto.pdeaS2Expiry ? new Date(dto.pdeaS2Expiry) : null,
-            bio: dto.bio ?? null,
-            clinicAddress: dto.clinicAddress ?? null,
-            pricePerVisit: dto.pricePerVisit
-              ? Number.parseFloat(dto.pricePerVisit)
-              : 0,
-            isApproved: false,
-            isVerified: false,
-            verifiedAt: null,
-            rejectionReason: null,
-          },
+        return tx.orm.public.DoctorProfile.where({
+          id: existingProfile.id,
+        }).updateFirst({
+          specialty: dto.specialty,
+          prcLicenseNumber: dto.prcLicenseNumber,
+          prcLicenseExpiry: new Date(dto.prcLicenseExpiry),
+          philhealthAccreditation: dto.philhealthAccreditation ?? null,
+          pdeaS2License: dto.pdeaS2License ?? null,
+          pdeaS2Expiry: dto.pdeaS2Expiry ? new Date(dto.pdeaS2Expiry) : null,
+          bio: dto.bio ?? null,
+          clinicAddress: dto.clinicAddress ?? null,
+          pricePerVisit: dto.pricePerVisit
+            ? Number.parseFloat(dto.pricePerVisit)
+            : 0,
+          isApproved: false,
+          isVerified: false,
+          verifiedAt: null,
+          rejectionReason: null,
         })
       })
       await this.cache.invalidatePrefix("doctors:approved")
@@ -200,37 +149,34 @@ export class DoctorsService {
     }
 
     // Check PRC license uniqueness
-    const existing = await this.prisma.doctorProfile.findUnique({
-      where: { prcLicenseNumber: dto.prcLicenseNumber },
-    })
+    const existing = await this.prisma.orm.public.DoctorProfile.where({
+      prcLicenseNumber: dto.prcLicenseNumber,
+    }).first()
     if (existing) {
       throw new ConflictException(
         "A doctor with this PRC license number is already registered",
       )
     }
 
-    const profile = await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: userId },
-        data: { role: "DOCTOR" },
+    const profile = await this.prisma.transaction(async (tx) => {
+      await tx.orm.public.User.where({ id: userId }).updateFirst({
+        role: "DOCTOR",
       })
 
-      return tx.doctorProfile.create({
-        data: {
-          userId,
-          specialty: dto.specialty,
-          prcLicenseNumber: dto.prcLicenseNumber,
-          prcLicenseExpiry: new Date(dto.prcLicenseExpiry),
-          philhealthAccreditation: dto.philhealthAccreditation ?? null,
-          pdeaS2License: dto.pdeaS2License ?? null,
-          pdeaS2Expiry: dto.pdeaS2Expiry ? new Date(dto.pdeaS2Expiry) : null,
-          bio: dto.bio ?? null,
-          clinicAddress: dto.clinicAddress ?? null,
-          pricePerVisit: dto.pricePerVisit
-            ? Number.parseFloat(dto.pricePerVisit)
-            : 0,
-          isApproved: false,
-        },
+      return tx.orm.public.DoctorProfile.create({
+        userId,
+        specialty: dto.specialty,
+        prcLicenseNumber: dto.prcLicenseNumber,
+        prcLicenseExpiry: new Date(dto.prcLicenseExpiry),
+        philhealthAccreditation: dto.philhealthAccreditation ?? null,
+        pdeaS2License: dto.pdeaS2License ?? null,
+        pdeaS2Expiry: dto.pdeaS2Expiry ? new Date(dto.pdeaS2Expiry) : null,
+        bio: dto.bio ?? null,
+        clinicAddress: dto.clinicAddress ?? null,
+        pricePerVisit: dto.pricePerVisit
+          ? Number.parseFloat(dto.pricePerVisit)
+          : 0,
+        isApproved: false,
       })
     })
 
@@ -247,45 +193,81 @@ export class DoctorsService {
    * in each state without a second round-trip.
    */
   async findAll(limit = 50, offset = 0, filters?: AdminDoctorFilters) {
-    const searchWhere = buildDoctorSearchWhere(filters?.search)
-    const where: Prisma.DoctorProfileWhereInput = { ...searchWhere }
-    if (filters?.status) {
-      Object.assign(where, approvalStatusWhere(filters.status))
-    }
+    const term = filters?.search?.trim()
+    const status = filters?.status
 
-    const [items, total, pendingCount, approvedCount, rejectedCount] =
+    const searchScoped = this.prisma.orm.public.DoctorProfile.with((doctors) => {
+      if (!term) return undefined
+      return doctors.where((doctor) =>
+        or(
+          doctor.specialty.ilike(`%${term}%`),
+          doctor.prcLicenseNumber.ilike(`%${term}%`),
+          doctor.user.some((user) =>
+            or(
+              user.email.ilike(`%${term}%`),
+              user.name.ilike(`%${term}%`),
+            ),
+          ),
+        ),
+      )
+    })
+
+    const statusScoped = searchScoped.with((doctors) => {
+      if (!status) return undefined
+      return doctors.where((doctor) => {
+        if (status === "APPROVED") return doctor.isApproved.eq(true)
+        if (status === "REJECTED") {
+          return and(
+            doctor.isApproved.eq(false),
+            doctor.rejectionReason.isNotNull(),
+          )
+        }
+        // PENDING — registered, but an admin has not acted on it yet.
+        return and(
+          doctor.isApproved.eq(false),
+          doctor.rejectionReason.isNull(),
+        )
+      })
+    })
+
+    const countFor = async (status: DoctorApprovalStatus) =>
+      (
+        await searchScoped
+          .where((doctor) => {
+            if (status === "APPROVED") return doctor.isApproved.eq(true)
+            if (status === "REJECTED") {
+              return and(
+                doctor.isApproved.eq(false),
+                doctor.rejectionReason.isNotNull(),
+              )
+            }
+            return and(
+              doctor.isApproved.eq(false),
+              doctor.rejectionReason.isNull(),
+            )
+          })
+          .aggregate((a) => ({ count: a.count() }))
+      ).count
+
+    const [items, totalResult, pendingCount, approvedCount, rejectedCount] =
       await Promise.all([
-        this.prisma.doctorProfile.findMany({
-          where,
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                image: true,
-              },
-            },
-          },
-          orderBy: { createdAt: "desc" },
-          take: limit,
-          skip: offset,
-        }),
-        this.prisma.doctorProfile.count({ where }),
-        this.prisma.doctorProfile.count({
-          where: { ...searchWhere, ...approvalStatusWhere("PENDING") },
-        }),
-        this.prisma.doctorProfile.count({
-          where: { ...searchWhere, ...approvalStatusWhere("APPROVED") },
-        }),
-        this.prisma.doctorProfile.count({
-          where: { ...searchWhere, ...approvalStatusWhere("REJECTED") },
-        }),
+        statusScoped
+          .include("user", (user) =>
+            user.select("id", "name", "email", "image"),
+          )
+          .orderBy((doctor) => doctor.createdAt.desc())
+          .limit(limit)
+          .offset(offset)
+          .all(),
+        statusScoped.aggregate((a) => ({ count: a.count() })),
+        countFor("PENDING"),
+        countFor("APPROVED"),
+        countFor("REJECTED"),
       ])
 
     return {
       items: items.map((doctor) => this.serializeDoctor(doctor)),
-      total,
+      total: totalResult.count,
       limit,
       offset,
       statusCounts: {
@@ -309,97 +291,91 @@ export class DoctorsService {
     // Base: approved AND license still valid (PRC licenses expire every
     // 3 years — expired doctors must not be bookable by patients).
     const now = new Date()
-    const expiryFilter = { prcLicenseExpiry: { gt: now } }
-    const activeDoctorUser = {
-      role: "DOCTOR" as const,
-      OR: [{ banned: false }, { banExpires: { lte: now } }],
+
+    let query = this.prisma.orm.public.DoctorProfile.where((doctor) =>
+      and(
+        doctor.isApproved.eq(true),
+        doctor.prcLicenseExpiry.gt(now),
+        doctor.user.some((user) =>
+          and(
+            user.role.eq("DOCTOR"),
+            or(user.banned.eq(false), user.banExpires.lte(now)),
+          ),
+        ),
+      ),
+    )
+
+    // Filter by specialty (case-insensitive partial match) and/or search
+    // across doctor name (via user relation) and specialty.
+    const specialty = filters?.specialty
+    const search = filters?.search
+    if (specialty) {
+      query = query.where((doctor) =>
+        doctor.specialty.ilike(`%${specialty}%`),
+      )
     }
-    const where: Record<string, unknown> = {
-      isApproved: true,
-      ...expiryFilter,
-      user: activeDoctorUser,
-    }
-
-    // Filter by specialty (case-insensitive partial match)
-    if (filters?.specialty) {
-      where.specialty = {
-        contains: filters.specialty,
-        mode: "insensitive",
-      }
-    }
-
-    // Search across doctor name (via user relation) and specialty
-    if (filters?.search) {
-      const searchFilter = {
-        contains: filters.search,
-        mode: "insensitive" as const,
-      }
-
-      const searchOr = {
-        OR: [{ specialty: searchFilter }, { user: { name: searchFilter } }],
-      }
-
-      if (filters.specialty) {
-        // Combine specialty filter and search with AND — build a fresh
-        // base object instead of referencing `where` to avoid circular
-        // Prisma filter.
-        where.AND = [
-          {
-            isApproved: true,
-            specialty: where.specialty,
-            ...expiryFilter,
-          },
-          searchOr,
-        ]
-        delete where.specialty
-      } else {
-        Object.assign(where, searchOr)
-      }
+    if (search) {
+      query = query.where((doctor) =>
+        or(
+          doctor.specialty.ilike(`%${search}%`),
+          doctor.user.some((user) => user.name.ilike(`%${search}%`)),
+        ),
+      )
     }
 
-    // Determine orderBy
-    let orderBy: Record<string, unknown> = { createdAt: "desc" }
-    if (filters?.sort === "price") {
-      orderBy = { pricePerVisit: "asc" }
-    } else if (filters?.sort === "name") {
-      orderBy = { user: { name: "asc" } }
+    // Apply ordering
+    const sort = filters?.sort
+    if (sort === "price") {
+      query = query.orderBy((doctor) => doctor.pricePerVisit.asc())
+    } else if (sort === "name") {
+      query = query.orderBy((doctor) => doctor.user.name.asc())
+    } else {
+      query = query.orderBy((doctor) => doctor.createdAt.desc())
     }
 
-    const doctors = await this.prisma.doctorProfile.findMany({
-      where,
-      select: {
-        ...PUBLIC_DOCTOR_SELECT,
-        _count: {
-          select: { reviews: true },
-        },
-      },
-      orderBy,
-      take: filters?.limit ?? 50,
-      skip: filters?.offset ?? 0,
-    })
+    const doctors = await query
+      .select(
+        "id",
+        "userId",
+        "specialty",
+        "bio",
+        "clinicAddress",
+        "pricePerVisit",
+        "isVerified",
+      )
+      .include("user", (user) => user.select("id", "name", "image"))
+      .limit(filters?.limit ?? 50)
+      .offset(filters?.offset ?? 0)
+      .all()
 
-    // Batch-fetch average ratings for all doctors in one query
+    // Batch-fetch average ratings and review counts for all doctors in one query
     const doctorIds = doctors.map((d) => d.id)
-    const ratingAggregates = await this.prisma.review.groupBy({
-      by: ["doctorId"],
-      where: { doctorId: { in: doctorIds } },
-      _avg: { rating: true },
-    })
-    const avgRatingByDoctor = new Map(
+    const ratingAggregates = await this.prisma.orm.public.Review.where(
+      (review) => review.doctorId.in(doctorIds),
+    )
+      .groupBy("doctorId")
+      .aggregate((a) => ({
+        avgRating: a.avg("rating"),
+        count: a.count(),
+      }))
+    const statsByDoctor = new Map(
       ratingAggregates.map((r) => [
         r.doctorId,
-        Math.round((r._avg.rating || 0) * 10) / 10,
+        {
+          averageRating: Math.round((r.avgRating ?? 0) * 10) / 10,
+          totalReviews: r.count,
+        },
       ]),
     )
 
-    const result = doctors.map((doctor) =>
-      this.serializeDoctor({
+    const result = doctors.map((doctor) => {
+      const stats = statsByDoctor.get(doctor.id)
+      return this.serializeDoctor({
         ...doctor,
-        averageRating: avgRatingByDoctor.get(doctor.id) || 0,
-        totalReviews: doctor._count.reviews,
-        _count: undefined,
-      }),
-    )
+        averageRating: stats?.averageRating ?? 0,
+        totalReviews: stats?.totalReviews ?? 0,
+      })
+    })
 
     await this.cache.set(cacheKey, result, 120_000)
     return result
@@ -409,41 +385,51 @@ export class DoctorsService {
    * Get a single doctor profile by ID.
    */
   async findById(id: string) {
-    const profile = await this.prisma.doctorProfile.findFirst({
-      where: {
-        id,
-        isApproved: true,
-        prcLicenseExpiry: { gt: new Date() },
-        user: {
-          role: "DOCTOR",
-          OR: [{ banned: false }, { banExpires: { lte: new Date() } }],
-        },
-      },
-      select: {
-        ...PUBLIC_DOCTOR_SELECT,
-        _count: {
-          select: { reviews: true },
-        },
-      },
-    })
+    const now = new Date()
+    const profile = await this.prisma.orm.public.DoctorProfile.where((doctor) =>
+      and(
+        doctor.id.eq(id),
+        doctor.isApproved.eq(true),
+        doctor.prcLicenseExpiry.gt(now),
+        doctor.user.some((user) =>
+          and(
+            user.role.eq("DOCTOR"),
+            or(user.banned.eq(false), user.banExpires.lte(now)),
+          ),
+        ),
+      ),
+    )
+      .select(
+        "id",
+        "userId",
+        "specialty",
+        "bio",
+        "clinicAddress",
+        "pricePerVisit",
+        "isVerified",
+      )
+      .include("user", (user) => user.select("id", "name", "image"))
+      .first()
     if (!profile) {
       throw new NotFoundException(`Doctor profile "${id}" not found`)
     }
 
-    // Aggregate average rating in DB
-    const [ratingAggregate] = await this.prisma.review.groupBy({
-      by: ["doctorId"],
-      where: { doctorId: id },
-      _avg: { rating: true },
+    // Aggregate average rating and review count in DB
+    const [ratingAggregate] = await this.prisma.orm.public.Review.where({
+      doctorId: id,
     })
+      .groupBy("doctorId")
+      .aggregate((a) => ({
+        avgRating: a.avg("rating"),
+        count: a.count(),
+      }))
 
-    const avgRating = ratingAggregate?._avg.rating || 0
+    const avgRating = ratingAggregate?.avgRating ?? 0
 
     return this.serializeDoctor({
       ...profile,
       averageRating: Math.round(avgRating * 10) / 10,
-      totalReviews: profile._count.reviews,
-      _count: undefined,
+      totalReviews: ratingAggregate?.count ?? 0,
     })
   }
 
@@ -451,19 +437,13 @@ export class DoctorsService {
    * Get a doctor profile by user ID.
    */
   async findByUserId(userId: string) {
-    const profile = await this.prisma.doctorProfile.findUnique({
-      where: { userId },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
-      },
+    const profile = await this.prisma.orm.public.DoctorProfile.where({
+      userId,
     })
+      .include("user", (user) =>
+        user.select("id", "name", "email", "image"),
+      )
+      .first()
     if (!profile) {
       throw new NotFoundException(
         `Doctor profile for user "${userId}" not found`,
@@ -476,36 +456,31 @@ export class DoctorsService {
    * Update the doctor's own profile.
    */
   async updateProfile(userId: string, dto: UpdateDoctorProfileDto) {
-    const profile = await this.prisma.doctorProfile.findUnique({
-      where: { userId },
-    })
+    const profile = await this.prisma.orm.public.DoctorProfile.where({
+      userId,
+    }).first()
     if (!profile) {
       throw new NotFoundException("Doctor profile not found")
     }
 
-    const data: Record<string, unknown> = {}
-    if (dto.specialty !== undefined) data.specialty = dto.specialty
-    if (dto.bio !== undefined) data.bio = dto.bio
-    if (dto.clinicAddress !== undefined) data.clinicAddress = dto.clinicAddress
-    if (dto.pricePerVisit !== undefined)
-      data.pricePerVisit = Number.parseFloat(dto.pricePerVisit)
+    const updated = await this.prisma.orm.public.DoctorProfile.where({
+      userId,
+    })
+      .include("user", (user) =>
+        user.select("id", "name", "email", "image"),
+      )
+      .updateFirst({
+        ...(dto.specialty !== undefined ? { specialty: dto.specialty } : {}),
+        ...(dto.bio !== undefined ? { bio: dto.bio } : {}),
+        ...(dto.clinicAddress !== undefined
+          ? { clinicAddress: dto.clinicAddress }
+          : {}),
+        ...(dto.pricePerVisit !== undefined
+          ? { pricePerVisit: Number.parseFloat(dto.pricePerVisit) }
+          : {}),
+      })
 
-    return this.serializeDoctor(
-      await this.prisma.doctorProfile.update({
-        where: { userId },
-        data,
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              image: true,
-            },
-          },
-        },
-      }),
-    )
+    return this.serializeDoctor(updated)
   }
 
   /**
@@ -514,18 +489,17 @@ export class DoctorsService {
    * gates visibility, verify controls the patient-facing "Verified" badge.
    */
   async approve(id: string) {
-    const profile = await this.prisma.doctorProfile.findUnique({
-      where: { id },
-    })
+    const profile = await this.prisma.orm.public.DoctorProfile.where({
+      id,
+    }).first()
     if (!profile) {
       throw new NotFoundException(`Doctor profile "${id}" not found`)
     }
     await this.cache.invalidatePrefix("doctors:approved")
     return this.serializeDoctor(
-      await this.prisma.doctorProfile.update({
-        where: { id },
-        data: { isApproved: true },
-      }),
+      await this.prisma.orm.public.DoctorProfile.where({
+        id,
+      }).updateFirst({ isApproved: true }),
     )
   }
 
@@ -534,23 +508,20 @@ export class DoctorsService {
    * application was rejected so the doctor can fix and resubmit.
    */
   async reject(id: string, reason?: string | null) {
-    const profile = await this.prisma.doctorProfile.findUnique({
-      where: { id },
-    })
+    const profile = await this.prisma.orm.public.DoctorProfile.where({
+      id,
+    }).first()
     if (!profile) {
       throw new NotFoundException(`Doctor profile "${id}" not found`)
     }
     await this.cache.invalidatePrefix("doctors:approved")
     return this.serializeDoctor(
-      await this.prisma.doctorProfile.update({
-        where: { id },
-        data: {
-          isApproved: false,
-          rejectionReason: reason ?? null,
-          // A rejection invalidates any prior credential verification.
-          isVerified: false,
-          verifiedAt: null,
-        },
+      await this.prisma.orm.public.DoctorProfile.where({ id }).updateFirst({
+        isApproved: false,
+        rejectionReason: reason ?? null,
+        // A rejection invalidates any prior credential verification.
+        isVerified: false,
+        verifiedAt: null,
       }),
     )
   }
@@ -560,17 +531,17 @@ export class DoctorsService {
    * against the official registry). Controls the patient-facing badge.
    */
   async verify(id: string) {
-    const profile = await this.prisma.doctorProfile.findUnique({
-      where: { id },
-    })
+    const profile = await this.prisma.orm.public.DoctorProfile.where({
+      id,
+    }).first()
     if (!profile) {
       throw new NotFoundException(`Doctor profile "${id}" not found`)
     }
     await this.cache.invalidatePrefix("doctors:approved")
     return this.serializeDoctor(
-      await this.prisma.doctorProfile.update({
-        where: { id },
-        data: { isVerified: true, verifiedAt: new Date() },
+      await this.prisma.orm.public.DoctorProfile.where({ id }).updateFirst({
+        isVerified: true,
+        verifiedAt: new Date(),
       }),
     )
   }
@@ -579,17 +550,17 @@ export class DoctorsService {
    * Remove the credential-verified badge (e.g. verification was revoked).
    */
   async unverify(id: string) {
-    const profile = await this.prisma.doctorProfile.findUnique({
-      where: { id },
-    })
+    const profile = await this.prisma.orm.public.DoctorProfile.where({
+      id,
+    }).first()
     if (!profile) {
       throw new NotFoundException(`Doctor profile "${id}" not found`)
     }
     await this.cache.invalidatePrefix("doctors:approved")
     return this.serializeDoctor(
-      await this.prisma.doctorProfile.update({
-        where: { id },
-        data: { isVerified: false, verifiedAt: null },
+      await this.prisma.orm.public.DoctorProfile.where({ id }).updateFirst({
+        isVerified: false,
+        verifiedAt: null,
       }),
     )
   }
