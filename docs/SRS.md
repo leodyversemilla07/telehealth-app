@@ -642,8 +642,8 @@ Modern browsers skip the `noModule` legacy polyfill bundle, so it is excluded.
 | `/admin/users`               | 189 KB            | 230 KB        |
 | `/patient/chat`              | 185 KB            | 225 KB        |
 
-The sizes are read from the CI build (Turbopack, the toolchain the Docker
-image uses); a webpack build of the same tree is ~10% larger.
+The sizes are read from the CI build (Turbopack); a webpack build of the same
+tree is ~10% larger.
 
 Rules that keep the numbers in place:
 

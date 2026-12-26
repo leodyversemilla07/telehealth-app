@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server"
 
 /**
- * Liveness probe for the web container (Docker healthcheck, compose
- * dependency conditions, load balancer checks).
+ * Liveness probe for the web process (load balancer checks, process manager
+ * readiness, and deployment smoke checks).
  *
  * Deliberately does NOT touch the database or the API: the API owns the
- * readiness signal (`/health` on the API container reports database
- * connectivity). Keeping the two probes independent means a database blip
- * cannot mark the stateless web tier as unhealthy.
+ * readiness signal (`/health` on the API reports database connectivity).
+ * Keeping the two probes independent means a database blip cannot mark the
+ * stateless web tier as unhealthy.
  */
 export const dynamic = "force-dynamic"
 

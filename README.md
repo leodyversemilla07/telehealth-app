@@ -337,23 +337,24 @@ pnpm --filter api test:cov         # API coverage gate
 pnpm --filter web test:cov         # web coverage gate
 ```
 
-The `ci` workflow runs a frozen install, lockfile drift check, format check, lint, typecheck, unit tests, coverage gates, API e2e suites, tRPC contract drift check, and a full build. The `e2e` workflow boots the app against PostgreSQL and Redis and runs the Playwright suite. The `deploy` workflow builds both production Docker images, brings the compose stack up (migrations → API → web), seeds the database and runs the read-only smoke suite against the containerized app. Dependabot opens weekly npm minor/patch updates and monthly GitHub Actions updates, with auto-merge configured for eligible npm updates.
+The `ci` workflow runs a frozen install, lockfile drift check, format check, lint, typecheck, unit tests, coverage gates, API e2e suites, tRPC contract drift check, and a full build. The `e2e` workflow boots the app against PostgreSQL and Redis and runs the Playwright suite. Dependabot opens weekly npm minor/patch updates and monthly GitHub Actions updates, with auto-merge configured for eligible npm updates.
 
 ## Deployment
 
-The repository ships a containerized deployment bundle: multi-stage Dockerfiles for both apps, a compose stack with PostgreSQL and Redis, health checks, and an operations runbook.
+Deploy the built workspace as Node.js processes behind a reverse proxy or on a Node.js host/PaaS:
 
 ```bash
-cp .env.docker.example .env      # then set BETTER_AUTH_SECRET and RESEND_API_KEY
-docker compose up -d --build      # build, migrate, start api + web
-docker compose run --rm seed      # optional: demo accounts
-docker compose ps                 # health status
-curl -fsS http://localhost:3001/health   # readiness (includes database latency)
+cp .env.example .env      # then set BETTER_AUTH_SECRET, RESEND_API_KEY, DATABASE_URL, ...
+pnpm install --frozen-lockfile
+pnpm build
+pnpm migrate              # apply committed Prisma 8 migrations
+pnpm --filter api start   # API on PORT (default 3001)
+pnpm --filter web start   # web app on port 3000
 ```
 
-- `apps/api/Dockerfile` — multi-stage; the runtime image carries only the production dependency closure.
-- `apps/web/Dockerfile` — Next.js standalone output; the API URL is a build argument because the `/api/*` proxy is baked into the routes manifest.
-- `docker-compose.yml` — PostgreSQL 16, Redis 8, a one-shot migration job, the API and the web tier, with health-based startup ordering.
+- Keep the API port private and expose the web tier and API through a reverse proxy; the API readiness probe is `GET /health` and the web liveness probe is `GET /health`.
+- `API_URL` is evaluated during `pnpm build` because Next.js bakes the `/api/*` rewrites into the routes manifest; set it to an API address reachable from the web server before building.
+- `apps/web/Procfile` starts the web process with `next start --port $PORT` for PaaS-style hosts.
 - [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — configuration, deploy/rollback, backups, incident triage and the pre-launch security checklist.
 
 ## Production notes
@@ -365,7 +366,7 @@ curl -fsS http://localhost:3001/health   # readiness (includes database latency)
 - Local file storage is the default in development. Set the `AWS_*` and `S3_BUCKET` variables to use private S3 storage.
 - Redis is optional for a single API instance. Configure `REDIS_URL` before running multiple instances so rate limits, Socket.IO rooms, and scheduled-job locks are shared.
 - Swagger is only served outside production.
-- The deployment bundle (Dockerfiles + compose stack) is the supported deployment path; see [Deployment](#deployment) and the [operations runbook](docs/OPERATIONS.md). The web app and API can also be deployed independently, provided PostgreSQL, the root environment variables, and any optional integrations are available.
+- The built API and web server run as Node.js processes behind a reverse proxy; see [Deployment](#deployment) and the [operations runbook](docs/OPERATIONS.md). The web app and API can also be deployed independently, provided PostgreSQL, the root environment variables, and any optional integrations are available.
 
 ## Documentation
 

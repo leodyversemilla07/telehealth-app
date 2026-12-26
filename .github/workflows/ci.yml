@@ -116,8 +116,8 @@ jobs:
       - name: API e2e (real Postgres)
         working-directory: apps/api
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/telehealth?schema=public
-          TELEHEALTH_E2E_DB_URL: postgresql://postgres:postgres@localhost:5432/telehealth?schema=public
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/telehealth
+          TELEHEALTH_E2E_DB_URL: postgresql://postgres:postgres@localhost:5432/telehealth
           TELEHEALTH_E2E_REDIS_URL: redis://localhost:6379
         run: |
           pnpm --filter @telehealth/db run migrate

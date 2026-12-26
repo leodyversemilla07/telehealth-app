@@ -33,9 +33,10 @@ describe("env.validation", () => {
     }
   })
 
-  it("treats every blank optional variable as unconfigured (container envs)", () => {
-    // Docker/Kubernetes pass unset optional integrations as empty strings.
-    // None of them may fail validation or change the behaviour of the app.
+  it("treats every blank optional variable as unconfigured (runtime envs)", () => {
+    // Deployment environments and process managers pass unset optional
+    // integrations as empty strings. None of them may fail validation or
+    // change the behaviour of the app.
     const ok = envSchema.safeParse({
       ...baseDev,
       LIVEKIT_API_KEY: "",

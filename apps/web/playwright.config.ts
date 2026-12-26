@@ -4,8 +4,8 @@ const API_URL = process.env.API_URL || "http://localhost:3001"
 const WEB_URL = process.env.WEB_URL || "http://localhost:3000"
 
 // Set E2E_EXTERNAL_SERVERS=true when the API and web tiers are already
-// running (e.g. the docker compose stack validated by the deploy workflow):
-// Playwright then only drives the browser and never starts local servers.
+// running (for example a staging or production-like environment): Playwright
+// then only drives the browser and never starts local servers.
 const externalServers = process.env.E2E_EXTERNAL_SERVERS === "true"
 
 export default defineConfig({

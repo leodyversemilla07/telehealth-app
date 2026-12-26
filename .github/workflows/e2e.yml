@@ -39,7 +39,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      # Hermetic CI database (service container above). NODE_ENV is left
+      # Hermetic CI database (service above). NODE_ENV is left
       # unset/development so the seed guard doesn't trip.
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/telehealth
       REDIS_URL: redis://localhost:6379

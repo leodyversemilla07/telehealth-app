@@ -48,11 +48,11 @@ export async function createApp(): Promise<CreatedApp> {
     res.json({ status: "ok", timestamp: new Date().toISOString() })
   })
 
-  // Readiness check WITH database connectivity — used by Docker healthchecks,
-  // compose dependency conditions and load balancers. `/` stays a cheap
-  // liveness probe that never touches the database, so a slow or briefly
-  // unavailable database cannot trigger a restart loop; `/health` reports 503
-  // when the database is unreachable so traffic is withheld instead.
+  // Readiness check WITH database connectivity — used by load balancers and
+  // process readiness probes. `/` stays a cheap liveness probe that never
+  // touches the database, so a slow or briefly unavailable database cannot
+  // trigger a restart loop; `/health` reports 503 when the database is
+  // unreachable so traffic is withheld instead.
   const appService = app.get(AppService)
   expressApp.get("/health", async (_req: Request, res: Response) => {
     try {

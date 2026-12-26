@@ -522,12 +522,12 @@ pnpm --filter api test:e2e:db # real PostgreSQL and Redis
 - **Database e2e** runs against real PostgreSQL and Redis to validate Prisma queries, transactions, and scheduling constraints.
 - Coverage thresholds are enforced in Jest configuration so unrelated changes cannot lower the baseline.
 
-The `ci` workflow runs formatting, linting, type-checking, unit tests, coverage, both e2e suites, a tRPC contract drift check, and a production build against PostgreSQL and Redis service containers.
+The `ci` workflow runs formatting, linting, type-checking, unit tests, coverage, both e2e suites, a tRPC contract drift check, and a production build against PostgreSQL and Redis services.
 
 ## Operations
 
 - **Health:** `GET /` is a lightweight liveness probe; `GET /health` is the readiness probe (database connectivity + latency, `503` when the database is unreachable) and `GET /api` returns the same payload.
-- **Container image:** `apps/api/Dockerfile` builds a multi-stage image whose runtime layer carries only the production dependency closure (`pnpm deploy --prod`). The `migrator` target provides the Prisma CLI for `db migrate`/seed jobs — the API never migrates on boot.
+- **Production process:** build with `pnpm build` and start with `pnpm --filter api start` (`node dist/main.js`). The process reads the root `.env`; apply migrations with `pnpm migrate` before starting — the API never migrates on boot. Keep the API port private behind a reverse proxy and run it under a process manager.
 - **Logging:** Pino structured logs, with a request ID attached to every response as `X-Request-Id`.
 - **Errors:** stable machine-readable `code` values from the shared error table, plus `details` for validation failures.
 - **Rate limits:** `429` responses include `Retry-After` and `X-RateLimit-*` headers.

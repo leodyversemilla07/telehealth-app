@@ -16,7 +16,7 @@ import {
 const logger = new Logger("Config")
 
 /**
- * Container runtimes (Docker, Kubernetes, systemd) commonly pass optional
+ * Deployment environments and process managers commonly pass optional
  * integrations as empty strings instead of omitting them. Treat an empty
  * (or whitespace-only) string as "not configured" so the schema behaves the
  * same for unset and empty values — otherwise a blank `LIVEKIT_API_KEY`
