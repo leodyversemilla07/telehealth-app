@@ -19,6 +19,7 @@ import {
   FileText,
   MessageSquare,
   Play,
+  Stethoscope,
   Users,
   Video,
 } from "lucide-react"
@@ -104,7 +105,11 @@ export default function DoctorDashboardPage() {
               </span>
             </div>
             <CardTitle className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Doctor Dashboard 🩺
+              Doctor Dashboard
+              <Stethoscope
+                aria-hidden="true"
+                className="ms-2 inline-block align-middle"
+              />
             </CardTitle>
             <CardDescription className="text-sm mt-1 text-muted-foreground">
               Monitor patient queue, incoming video appointments, and clinical

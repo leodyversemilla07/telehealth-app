@@ -27,6 +27,7 @@ import {
   ChevronRight,
   Clock,
   FileText,
+  Hand,
   MessageSquare,
   Pill,
   Stethoscope,
@@ -176,7 +177,11 @@ export default function PatientDashboardPage() {
               </span>
             </div>
             <CardTitle className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Hello, {profile?.user?.name || "Patient"}! 👋
+              Hello, {profile?.user?.name || "Patient"}!
+              <Hand
+                aria-hidden="true"
+                className="ms-2 inline-block align-middle"
+              />
             </CardTitle>
             <CardDescription className="text-sm mt-1 text-muted-foreground">
               Here&apos;s your health summary, appointments, and medical

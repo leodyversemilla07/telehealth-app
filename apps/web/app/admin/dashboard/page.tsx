@@ -24,6 +24,7 @@ import {
   CheckCircle2,
   FileText,
   History,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Users,
@@ -71,7 +72,11 @@ export default function AdminDashboardPage() {
             </span>
           </div>
           <CardTitle className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Platform Administration 🛡️
+            Platform Administration
+            <Shield
+              aria-hidden="true"
+              className="ms-2 inline-block align-middle"
+            />
           </CardTitle>
           <CardDescription className="text-sm mt-1 text-muted-foreground">
             System overview, doctor verification queue, and user management.
