@@ -291,7 +291,7 @@ export default function PatientAppointmentsPage() {
   }
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
       {/* Header */}
       <Card>
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

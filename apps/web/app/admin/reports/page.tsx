@@ -66,7 +66,7 @@ export default function AdminReportsPage() {
 
   if (isPending) {
     return (
-      <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
+      <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
         <Card>
           <CardHeader>
             <CardTitle className="text-2xl font-bold tracking-tight">
@@ -95,7 +95,7 @@ export default function AdminReportsPage() {
 
   if (error) {
     return (
-      <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
+      <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
         <ErrorAlert
           title="Failed to load reports"
           description={error.message}
@@ -113,7 +113,7 @@ export default function AdminReportsPage() {
   )
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-6 overflow-x-auto rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-6 rounded-xl">
       <Card>
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>

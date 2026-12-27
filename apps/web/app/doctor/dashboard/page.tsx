@@ -56,7 +56,7 @@ export default function DoctorDashboardPage() {
 
   if (isPending) {
     return (
-      <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
+      <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
         <Skeleton className="h-28 w-full rounded-xl" />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -79,7 +79,7 @@ export default function DoctorDashboardPage() {
   }
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
       {/* Data-fetch error — never present as zeroed stats */}
       {error && !data && (
         <ErrorAlert

@@ -8,7 +8,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@workspace/ui/components/popover"
-import { cn } from "@workspace/ui/lib/utils"
+import { cn } from "cn"
 import { format, isValid, parseISO } from "date-fns"
 import { CalendarIcon, Clock } from "lucide-react"
 import * as React from "react"

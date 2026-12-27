@@ -1,7 +1,7 @@
 "use client"
 
 import { Input } from "@workspace/ui/components/input"
-import { cn } from "@workspace/ui/lib/utils"
+import { cn } from "cn"
 import { Eye, EyeOff } from "lucide-react"
 import * as React from "react"
 

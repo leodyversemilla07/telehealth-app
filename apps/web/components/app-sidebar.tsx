@@ -11,8 +11,11 @@ import {
 } from "@workspace/ui/components/sidebar"
 import {
   Brain,
+  CalendarDays,
+  CalendarPlus,
   ClipboardList,
   CreditCard,
+  FileClock,
   FileText,
   LayoutDashboard,
   LifeBuoy,
@@ -52,9 +55,11 @@ const navigationByRole: Record<Role, Navigation> = {
             title: "Appointments",
             url: "/patient/appointments",
             icon: Stethoscope,
-            items: [
-              { title: "Book Appointment", url: "/patient/appointments/book" },
-            ],
+          },
+          {
+            title: "Book Appointment",
+            url: "/patient/appointments/book",
+            icon: CalendarPlus,
           },
           { title: "Messages", url: "/patient/chat", icon: MessageSquare },
           { title: "Payments", url: "/patient/payments", icon: CreditCard },
@@ -97,18 +102,22 @@ const navigationByRole: Record<Role, Navigation> = {
             title: "Consultations",
             url: "/doctor/consultations",
             icon: ClipboardList,
-            items: [{ title: "Schedule", url: "/doctor/schedule" }],
+          },
+          {
+            title: "Schedule",
+            url: "/doctor/schedule",
+            icon: CalendarDays,
           },
         ],
       },
       {
         label: "Patient Care",
         items: [
+          { title: "Patients", url: "/doctor/patients", icon: Users },
           {
-            title: "Patients",
-            url: "/doctor/patients",
-            icon: Users,
-            items: [{ title: "Messages", url: "/doctor/chat" }],
+            title: "Messages",
+            url: "/doctor/chat",
+            icon: MessageSquare,
           },
         ],
       },
@@ -131,16 +140,10 @@ const navigationByRole: Record<Role, Navigation> = {
       {
         label: "Management",
         items: [
-          {
-            title: "Users",
-            url: "/admin/users",
-            icon: Users,
-            items: [
-              { title: "Doctors", url: "/admin/doctors" },
-              { title: "Payments", url: "/admin/payments" },
-              { title: "Audit Logs", url: "/admin/audit-logs" },
-            ],
-          },
+          { title: "Users", url: "/admin/users", icon: Users },
+          { title: "Doctors", url: "/admin/doctors", icon: Stethoscope },
+          { title: "Payments", url: "/admin/payments", icon: CreditCard },
+          { title: "Audit Logs", url: "/admin/audit-logs", icon: FileClock },
         ],
       },
     ],

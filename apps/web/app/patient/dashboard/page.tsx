@@ -99,7 +99,7 @@ export default function PatientDashboardPage() {
 
   if (isLoading) {
     return (
-      <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
+      <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
         <Skeleton className="h-28 w-full rounded-xl" />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -151,7 +151,7 @@ export default function PatientDashboardPage() {
   }
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
       {/* Data-fetch error (e.g. backend down) — not an empty dashboard */}
       {dataError && (
         <ErrorAlert

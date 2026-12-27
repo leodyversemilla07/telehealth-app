@@ -124,7 +124,7 @@ export default function AdminLayout({
           </div>
           <NotificationBell />
         </header>
-        <div className="flex-1">{children}</div>
+        <div className="min-w-0 flex-1 p-4 md:p-6">{children}</div>
       </SidebarInset>
     </SidebarProvider>
   )

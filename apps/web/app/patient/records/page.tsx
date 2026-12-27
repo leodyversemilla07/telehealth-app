@@ -36,7 +36,7 @@ export default function PatientRecordsPage() {
   const { data: consultations = [], isPending, error } = usePatientRecords()
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
       <Card>
         <CardHeader>
           <CardTitle className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">

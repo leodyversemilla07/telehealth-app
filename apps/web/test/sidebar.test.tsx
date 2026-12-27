@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import { SidebarProvider } from "@workspace/ui/components/sidebar"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
@@ -19,21 +19,6 @@ function renderWithSidebar(ui: ReactNode) {
 }
 
 function expectNavLink(name: string) {
-  if (screen.queryByRole("link", { name })) return
-
-  const parentByChild: Record<string, string> = {
-    "Book Appointment": "Appointments",
-    Schedule: "Consultations",
-    Messages: "Patients",
-    Doctors: "Users",
-    Payments: "Users",
-    "Audit Logs": "Users",
-  }
-  const parent = parentByChild[name]
-  if (parent) {
-    fireEvent.click(screen.getByRole("button", { name: `Toggle ${parent}` }))
-  }
-
   expect(screen.getByRole("link", { name })).toBeDefined()
 }
 
@@ -66,6 +51,7 @@ describe("AppSidebar patient navigation", () => {
     expectNavLink("Book Appointment")
     expectNavLink("Appointments")
     expectNavLink("Messages")
+    expect(screen.queryByRole("button", { name: /^Toggle / })).toBeNull()
     expect(screen.getByText("Juan Dela Cruz")).toBeDefined()
     expect(screen.getByText("juan@example.com")).toBeDefined()
   })
@@ -102,7 +88,9 @@ describe("AppSidebar admin navigation", () => {
     expectNavLink("Reports")
     expectNavLink("Users")
     expectNavLink("Doctors")
+    expectNavLink("Payments")
     expectNavLink("Audit Logs")
+    expect(screen.queryByRole("button", { name: /^Toggle Users$/ })).toBeNull()
   })
 
   it("renders user details and secondary links", async () => {

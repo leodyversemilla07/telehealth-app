@@ -27,7 +27,7 @@ import {
 import { Input } from "@workspace/ui/components/input"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { toast } from "@workspace/ui/components/toast"
-import { cn } from "@workspace/ui/lib/utils"
+import { cn } from "cn"
 import { ShieldAlert } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"

@@ -243,7 +243,7 @@ export default function DoctorRegisterPage() {
 
   if (state.status === "loading") {
     return (
-      <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
+      <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
         <div className="max-w-2xl mx-auto w-full space-y-4">
           <div className="flex flex-col items-center gap-3 py-6">
             <Skeleton className="h-12 w-12 rounded-xl" />
@@ -269,7 +269,7 @@ export default function DoctorRegisterPage() {
   const isEditing = state.status === "editing"
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
       <div className="max-w-2xl mx-auto w-full">
         {state.status === "review" && (
           <ApplicationStatusCard

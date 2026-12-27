@@ -4,7 +4,7 @@ import { headers } from "next/headers"
 
 import "@workspace/ui/globals.css"
 import { Toaster } from "@workspace/ui/components/toast"
-import { cn } from "@workspace/ui/lib/utils"
+import { cn } from "cn"
 import { SkipToContent } from "@/components/skip-to-content"
 import { ThemeProvider } from "@/components/theme-provider"
 import { TRPCReactProvider } from "@/lib/trpc/client"

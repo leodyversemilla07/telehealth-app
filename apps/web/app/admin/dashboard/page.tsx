@@ -39,7 +39,7 @@ export default function AdminDashboardPage() {
 
   if (isPending) {
     return (
-      <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
+      <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
         <Skeleton className="h-20 w-full rounded-xl" />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -62,7 +62,7 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
       <Card className="border-border/80 bg-card p-2 sm:p-4">
         <CardHeader className="p-4 sm:p-6">
           <div className="flex items-center gap-2 mb-1">

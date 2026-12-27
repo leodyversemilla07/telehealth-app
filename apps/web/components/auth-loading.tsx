@@ -1,5 +1,5 @@
 import { Skeleton } from "@workspace/ui/components/skeleton"
-import { cn } from "@workspace/ui/lib/utils"
+import { cn } from "cn"
 import { AuthLayout } from "@/components/auth-layout"
 
 type AuthVariant = "sign-in" | "sign-up" | "forgot" | "reset"

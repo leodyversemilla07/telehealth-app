@@ -206,7 +206,7 @@ export default function AdminDoctorsPage() {
     status === "ALL" ? totalDoctors : statusCounts[status]
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
       <Card>
         <CardHeader>
           <CardTitle className="text-2xl font-bold tracking-tight text-foreground">
@@ -354,228 +354,400 @@ export default function AdminDoctorsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Doctor</TableHead>
-                    <TableHead className="hidden md:table-cell">
-                      Specialty
-                    </TableHead>
-                    <TableHead className="hidden md:table-cell">
-                      PRC License
-                    </TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {doctors.map((doc) => (
-                    <TableRow key={doc.id}>
-                      <TableCell className="font-medium">
-                        <div className="flex items-center gap-3">
-                          <Avatar
-                            size="sm"
-                            className="shrink-0 border border-primary/20"
-                          >
-                            <AvatarFallback className="bg-primary/10 text-primary font-bold uppercase text-xs">
-                              {doc.user?.name?.[0] ||
-                                doc.user?.email?.[0] ||
-                                "?"}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="truncate">
-                            <span className="block truncate text-sm font-medium text-foreground max-w-[180px]">
-                              {doc.user?.name || "Doctor"}
-                            </span>
-                            <span className="flex items-center gap-1 text-xs text-muted-foreground truncate">
-                              <Mail className="h-3 w-3 shrink-0" />
-                              {doc.user?.email ?? ""}
-                            </span>
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
-                        {doc.specialty}
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell font-mono text-sm text-muted-foreground">
-                        {doc.prcLicenseNumber}
-                      </TableCell>
-                      <TableCell>
-                        {doc.isApproved ? (
-                          <div className="flex flex-col items-start gap-1">
-                            <Badge
-                              variant="outline"
-                              className="gap-1 border-success/30 bg-success/10 font-medium text-success"
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Doctor</TableHead>
+                      <TableHead className="hidden md:table-cell">
+                        Specialty
+                      </TableHead>
+                      <TableHead className="hidden md:table-cell">
+                        PRC License
+                      </TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {doctors.map((doc) => (
+                      <TableRow key={doc.id}>
+                        <TableCell className="font-medium">
+                          <div className="flex items-center gap-3">
+                            <Avatar
+                              size="sm"
+                              className="shrink-0 border border-primary/20"
                             >
-                              <CheckCircle className="h-3 w-3" />
-                              Approved
-                            </Badge>
-                            {doc.isVerified && (
+                              <AvatarFallback className="bg-primary/10 text-primary font-bold uppercase text-xs">
+                                {doc.user?.name?.[0] ||
+                                  doc.user?.email?.[0] ||
+                                  "?"}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div className="truncate">
+                              <span className="block truncate text-sm font-medium text-foreground max-w-[180px]">
+                                {doc.user?.name || "Doctor"}
+                              </span>
+                              <span className="flex items-center gap-1 text-xs text-muted-foreground truncate">
+                                <Mail className="h-3 w-3 shrink-0" />
+                                {doc.user?.email ?? ""}
+                              </span>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
+                          {doc.specialty}
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell font-mono text-sm text-muted-foreground">
+                          {doc.prcLicenseNumber}
+                        </TableCell>
+                        <TableCell>
+                          {doc.isApproved ? (
+                            <div className="flex flex-col items-start gap-1">
                               <Badge
                                 variant="outline"
-                                className="gap-1 border-primary/30 bg-primary/10 font-medium text-primary"
+                                className="gap-1 border-success/30 bg-success/10 font-medium text-success"
                               >
-                                <ShieldCheck className="h-3 w-3" />
-                                Verified
+                                <CheckCircle className="h-3 w-3" />
+                                Approved
                               </Badge>
-                            )}
-                          </div>
-                        ) : doc.rejectionReason ? (
-                          <div className="flex flex-col items-start gap-1">
+                              {doc.isVerified && (
+                                <Badge
+                                  variant="outline"
+                                  className="gap-1 border-primary/30 bg-primary/10 font-medium text-primary"
+                                >
+                                  <ShieldCheck className="h-3 w-3" />
+                                  Verified
+                                </Badge>
+                              )}
+                            </div>
+                          ) : doc.rejectionReason ? (
+                            <div className="flex flex-col items-start gap-1">
+                              <Badge
+                                variant="outline"
+                                className="gap-1 border-destructive/30 bg-destructive/10 font-medium text-destructive"
+                              >
+                                <XCircle className="h-3 w-3" />
+                                Rejected
+                              </Badge>
+                              <span
+                                className="max-w-[220px] truncate text-xs text-muted-foreground"
+                                title={doc.rejectionReason}
+                              >
+                                {doc.rejectionReason}
+                              </span>
+                            </div>
+                          ) : (
                             <Badge
                               variant="outline"
-                              className="gap-1 border-destructive/30 bg-destructive/10 font-medium text-destructive"
+                              className="gap-1 border-warning/30 bg-warning/10 font-medium text-warning"
                             >
-                              <XCircle className="h-3 w-3" />
-                              Rejected
+                              <Clock className="h-3 w-3" />
+                              Pending
                             </Badge>
-                            <span
-                              className="max-w-[220px] truncate text-xs text-muted-foreground"
-                              title={doc.rejectionReason}
-                            >
-                              {doc.rejectionReason}
-                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            {doc.isApproved ? (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 gap-1 px-2.5 font-medium text-primary hover:bg-primary/5 hover:text-primary hover:border-primary/30"
+                                  title={
+                                    doc.isVerified
+                                      ? "Remove verification badge"
+                                      : "Mark credentials as verified (checked against PRC registry)"
+                                  }
+                                  disabled={
+                                    verifyMutation.isPending ||
+                                    unverifyMutation.isPending ||
+                                    rejectMutation.isPending
+                                  }
+                                  onClick={() => {
+                                    const verify = !doc.isVerified
+                                    const mutation = verify
+                                      ? verifyMutation
+                                      : unverifyMutation
+                                    mutation.mutate(
+                                      { id: doc.id },
+                                      {
+                                        onSuccess: () => {
+                                          toast({
+                                            title: verify
+                                              ? "Credentials marked as verified"
+                                              : "Verification badge removed",
+                                            type: "success",
+                                          })
+                                        },
+                                        onError: (err: {
+                                          message?: string
+                                        }) => {
+                                          toast({
+                                            title:
+                                              err.message ||
+                                              "Failed to update verification status",
+                                            type: "error",
+                                          })
+                                        },
+                                      },
+                                    )
+                                  }}
+                                >
+                                  {doc.isVerified ? (
+                                    <ShieldOff className="h-4 w-4" />
+                                  ) : (
+                                    <ShieldCheck className="h-4 w-4" />
+                                  )}
+                                  {doc.isVerified ? "Unverify" : "Verify"}
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 gap-1 px-2.5 font-medium text-destructive hover:bg-destructive/5 hover:text-destructive hover:border-destructive/30"
+                                  disabled={
+                                    rejectMutation.isPending ||
+                                    verifyMutation.isPending ||
+                                    unverifyMutation.isPending
+                                  }
+                                  onClick={() => {
+                                    setRejectTarget(doc)
+                                    setRejectReason("")
+                                  }}
+                                >
+                                  <XCircle className="h-4 w-4" />
+                                  Revoke
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 gap-1 px-2.5 font-medium text-destructive hover:bg-destructive/5 hover:text-destructive hover:border-destructive/30"
+                                  disabled={rejectMutation.isPending}
+                                  onClick={() => {
+                                    setRejectTarget(doc)
+                                    setRejectReason("")
+                                  }}
+                                >
+                                  <XCircle className="h-4 w-4" />
+                                  Reject
+                                </Button>
+                                <Button
+                                  variant="default"
+                                  size="sm"
+                                  className="h-7 gap-1 px-2.5 text-xs font-medium"
+                                  disabled={approveMutation.isPending}
+                                  onClick={() =>
+                                    approveMutation.mutate(
+                                      { id: doc.id },
+                                      {
+                                        onSuccess: () => {
+                                          toast({
+                                            title: `${doctorLabel(doc.id)} approved`,
+                                            type: "success",
+                                          })
+                                        },
+                                        onError: (err: {
+                                          message?: string
+                                        }) => {
+                                          toast({
+                                            title:
+                                              err.message ||
+                                              "Failed to approve doctor",
+                                            type: "error",
+                                          })
+                                        },
+                                      },
+                                    )
+                                  }
+                                >
+                                  {approveMutation.isPending ? (
+                                    <Spinner className="mr-1 h-3.5 w-3.5" />
+                                  ) : (
+                                    <CheckCircle className="h-3.5 w-3.5" />
+                                  )}
+                                  {approveMutation.isPending
+                                    ? "Approving..."
+                                    : "Approve"}
+                                </Button>
+                              </>
+                            )}
                           </div>
-                        ) : (
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <div className="space-y-3 md:hidden">
+                {doctors.map((doc) => (
+                  <article
+                    key={doc.id}
+                    className="space-y-3 rounded-lg border border-border/60 p-3"
+                  >
+                    <div className="flex items-start gap-3">
+                      <Avatar
+                        size="sm"
+                        className="shrink-0 border border-primary/20"
+                      >
+                        <AvatarFallback className="bg-primary/10 text-primary font-bold uppercase text-xs">
+                          {doc.user?.name?.[0] || doc.user?.email?.[0] || "?"}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">
+                          {doc.user?.name || "Doctor"}
+                        </p>
+                        <p className="break-all text-xs text-muted-foreground">
+                          {doc.user?.email ?? ""}
+                        </p>
+                      </div>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <dt className="text-muted-foreground">Specialty</dt>
+                        <dd className="break-words">{doc.specialty}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">PRC license</dt>
+                        <dd className="break-all font-mono">
+                          {doc.prcLicenseNumber}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {doc.isApproved ? (
+                        <>
                           <Badge
                             variant="outline"
-                            className="gap-1 border-warning/30 bg-warning/10 font-medium text-warning"
+                            className="gap-1 border-success/30 bg-success/10 font-medium text-success"
                           >
-                            <Clock className="h-3 w-3" />
-                            Pending
+                            <CheckCircle className="h-3 w-3" /> Approved
                           </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          {doc.isApproved ? (
-                            <>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-7 gap-1 px-2.5 font-medium text-primary hover:bg-primary/5 hover:text-primary hover:border-primary/30"
-                                title={
-                                  doc.isVerified
-                                    ? "Remove verification badge"
-                                    : "Mark credentials as verified (checked against PRC registry)"
-                                }
-                                disabled={
-                                  verifyMutation.isPending ||
-                                  unverifyMutation.isPending ||
-                                  rejectMutation.isPending
-                                }
-                                onClick={() => {
-                                  const verify = !doc.isVerified
-                                  const mutation = verify
-                                    ? verifyMutation
-                                    : unverifyMutation
-                                  mutation.mutate(
-                                    { id: doc.id },
-                                    {
-                                      onSuccess: () => {
-                                        toast({
-                                          title: verify
-                                            ? "Credentials marked as verified"
-                                            : "Verification badge removed",
-                                          type: "success",
-                                        })
-                                      },
-                                      onError: (err: { message?: string }) => {
-                                        toast({
-                                          title:
-                                            err.message ||
-                                            "Failed to update verification status",
-                                          type: "error",
-                                        })
-                                      },
-                                    },
-                                  )
-                                }}
-                              >
-                                {doc.isVerified ? (
-                                  <ShieldOff className="h-4 w-4" />
-                                ) : (
-                                  <ShieldCheck className="h-4 w-4" />
-                                )}
-                                {doc.isVerified ? "Unverify" : "Verify"}
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-7 gap-1 px-2.5 font-medium text-destructive hover:bg-destructive/5 hover:text-destructive hover:border-destructive/30"
-                                disabled={
-                                  rejectMutation.isPending ||
-                                  verifyMutation.isPending ||
-                                  unverifyMutation.isPending
-                                }
-                                onClick={() => {
-                                  setRejectTarget(doc)
-                                  setRejectReason("")
-                                }}
-                              >
-                                <XCircle className="h-4 w-4" />
-                                Revoke
-                              </Button>
-                            </>
-                          ) : (
-                            <>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-7 gap-1 px-2.5 font-medium text-destructive hover:bg-destructive/5 hover:text-destructive hover:border-destructive/30"
-                                disabled={rejectMutation.isPending}
-                                onClick={() => {
-                                  setRejectTarget(doc)
-                                  setRejectReason("")
-                                }}
-                              >
-                                <XCircle className="h-4 w-4" />
-                                Reject
-                              </Button>
-                              <Button
-                                variant="default"
-                                size="sm"
-                                className="h-7 gap-1 px-2.5 text-xs font-medium"
-                                disabled={approveMutation.isPending}
-                                onClick={() =>
-                                  approveMutation.mutate(
-                                    { id: doc.id },
-                                    {
-                                      onSuccess: () => {
-                                        toast({
-                                          title: `${doctorLabel(doc.id)} approved`,
-                                          type: "success",
-                                        })
-                                      },
-                                      onError: (err: { message?: string }) => {
-                                        toast({
-                                          title:
-                                            err.message ||
-                                            "Failed to approve doctor",
-                                          type: "error",
-                                        })
-                                      },
-                                    },
-                                  )
-                                }
-                              >
-                                {approveMutation.isPending ? (
-                                  <Spinner className="mr-1 h-3.5 w-3.5" />
-                                ) : (
-                                  <CheckCircle className="h-3.5 w-3.5" />
-                                )}
-                                {approveMutation.isPending
-                                  ? "Approving..."
-                                  : "Approve"}
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                          {doc.isVerified ? (
+                            <Badge
+                              variant="outline"
+                              className="gap-1 border-primary/30 bg-primary/10 font-medium text-primary"
+                            >
+                              <ShieldCheck className="h-3 w-3" /> Verified
+                            </Badge>
+                          ) : null}
+                        </>
+                      ) : doc.rejectionReason ? (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 border-destructive/30 bg-destructive/10 font-medium text-destructive"
+                        >
+                          <XCircle className="h-3 w-3" /> Rejected
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 border-warning/30 bg-warning/10 font-medium text-warning"
+                        >
+                          <Clock className="h-3 w-3" /> Pending
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {doc.isApproved ? (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1 px-2 text-xs"
+                            disabled={
+                              verifyMutation.isPending ||
+                              unverifyMutation.isPending ||
+                              rejectMutation.isPending
+                            }
+                            onClick={() => {
+                              const verify = !doc.isVerified
+                              const mutation = verify
+                                ? verifyMutation
+                                : unverifyMutation
+                              mutation.mutate(
+                                { id: doc.id },
+                                {
+                                  onSuccess: () =>
+                                    toast({
+                                      title: verify
+                                        ? "Credentials marked as verified"
+                                        : "Verification badge removed",
+                                      type: "success",
+                                    }),
+                                  onError: (err: { message?: string }) =>
+                                    toast({
+                                      title:
+                                        err.message ||
+                                        "Failed to update verification status",
+                                      type: "error",
+                                    }),
+                                },
+                              )
+                            }}
+                          >
+                            {doc.isVerified ? (
+                              <ShieldOff className="h-3.5 w-3.5" />
+                            ) : (
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                            )}
+                            {doc.isVerified ? "Unverify" : "Verify"}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1 px-2 text-xs text-destructive"
+                            disabled={rejectMutation.isPending}
+                            onClick={() => {
+                              setRejectTarget(doc)
+                              setRejectReason("")
+                            }}
+                          >
+                            <XCircle className="h-3.5 w-3.5" /> Revoke
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1 px-2 text-xs text-destructive"
+                            disabled={rejectMutation.isPending}
+                            onClick={() => {
+                              setRejectTarget(doc)
+                              setRejectReason("")
+                            }}
+                          >
+                            <XCircle className="h-3.5 w-3.5" /> Reject
+                          </Button>
+                          <Button
+                            variant="default"
+                            size="sm"
+                            className="h-8 gap-1 px-2 text-xs"
+                            disabled={approveMutation.isPending}
+                            onClick={() =>
+                              approveMutation.mutate({ id: doc.id })
+                            }
+                          >
+                            {approveMutation.isPending ? (
+                              <Spinner className="h-3.5 w-3.5" />
+                            ) : (
+                              <CheckCircle className="h-3.5 w-3.5" />
+                            )}
+                            {approveMutation.isPending
+                              ? "Approving…"
+                              : "Approve"}
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
             </CardContent>
           </Card>
 

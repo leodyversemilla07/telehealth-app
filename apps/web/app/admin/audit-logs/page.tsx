@@ -205,7 +205,7 @@ export default function AdminAuditLogsPage() {
   }
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
       <Card>
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -332,60 +332,111 @@ export default function AdminAuditLogsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[60px]">Type</TableHead>
-                    <TableHead>Action</TableHead>
-                    <TableHead className="hidden md:table-cell">
-                      Actor
-                    </TableHead>
-                    <TableHead className="hidden md:table-cell">
-                      Target
-                    </TableHead>
-                    <TableHead className="hidden md:table-cell">
-                      Reason
-                    </TableHead>
-                    <TableHead className="text-right">Time</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {logs.map((log) => {
-                    const config = getActionConfig(log.action)
-                    const Icon = config.icon
-                    return (
-                      <TableRow key={log.id}>
-                        <TableCell>
-                          <div
-                            className={`flex size-8 items-center justify-center rounded-lg border ${config.bg}`}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[60px]">Type</TableHead>
+                      <TableHead>Action</TableHead>
+                      <TableHead className="hidden md:table-cell">
+                        Actor
+                      </TableHead>
+                      <TableHead className="hidden md:table-cell">
+                        Target
+                      </TableHead>
+                      <TableHead className="hidden md:table-cell">
+                        Reason
+                      </TableHead>
+                      <TableHead className="text-right">Time</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {logs.map((log) => {
+                      const config = getActionConfig(log.action)
+                      const Icon = config.icon
+                      return (
+                        <TableRow key={log.id}>
+                          <TableCell>
+                            <div
+                              className={`flex size-8 items-center justify-center rounded-lg border ${config.bg}`}
+                            >
+                              <Icon className={`h-4 w-4 ${config.color}`} />
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="font-medium">
+                              {log.action}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
+                            {log.actorEmail}
+                          </TableCell>
+                          <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
+                            {log.targetEmail || "—"}
+                          </TableCell>
+                          <TableCell className="hidden max-w-[200px] truncate md:table-cell text-sm text-muted-foreground">
+                            {log.reason || "—"}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right text-sm text-muted-foreground">
+                            {log.timestamp.toLocaleString("en-PH", {
+                              timeZone: "Asia/Manila",
+                            })}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+              <div className="space-y-3 md:hidden">
+                {logs.map((log) => {
+                  const config = getActionConfig(log.action)
+                  const Icon = config.icon
+                  return (
+                    <article
+                      key={log.id}
+                      className="space-y-2 rounded-lg border border-border/60 p-3"
+                    >
+                      <div className="flex items-start gap-2">
+                        <div
+                          className={`flex size-8 shrink-0 items-center justify-center rounded-lg border ${config.bg}`}
+                        >
+                          <Icon className={`h-4 w-4 ${config.color}`} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <Badge
+                            variant="outline"
+                            className="max-w-full font-medium"
                           >
-                            <Icon className={`h-4 w-4 ${config.color}`} />
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="font-medium">
-                            {log.action}
+                            <span className="truncate">{log.action}</span>
                           </Badge>
-                        </TableCell>
-                        <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
-                          {log.actorEmail}
-                        </TableCell>
-                        <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
-                          {log.targetEmail || "—"}
-                        </TableCell>
-                        <TableCell className="hidden max-w-[200px] truncate md:table-cell text-sm text-muted-foreground">
-                          {log.reason || "—"}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-right text-sm text-muted-foreground">
-                          {log.timestamp.toLocaleString("en-PH", {
-                            timeZone: "Asia/Manila",
-                          })}
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
+                          <p className="mt-1 break-all text-xs text-muted-foreground">
+                            {log.actorEmail}
+                          </p>
+                        </div>
+                      </div>
+                      {log.targetEmail ? (
+                        <p className="break-all text-xs text-muted-foreground">
+                          <span className="font-medium text-foreground">
+                            Target:{" "}
+                          </span>
+                          {log.targetEmail}
+                        </p>
+                      ) : null}
+                      {log.reason ? (
+                        <p className="break-words text-xs text-muted-foreground">
+                          {log.reason}
+                        </p>
+                      ) : null}
+                      <p className="text-xs text-muted-foreground">
+                        {log.timestamp.toLocaleString("en-PH", {
+                          timeZone: "Asia/Manila",
+                        })}
+                      </p>
+                    </article>
+                  )
+                })}
+              </div>
             </CardContent>
           </Card>
 

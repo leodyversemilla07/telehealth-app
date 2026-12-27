@@ -25,7 +25,7 @@ import {
 } from "@workspace/ui/components/radio-group"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Slider } from "@workspace/ui/components/slider"
-import { cn } from "@workspace/ui/lib/utils"
+import { cn } from "cn"
 import {
   ArrowRight,
   BadgeCheck,

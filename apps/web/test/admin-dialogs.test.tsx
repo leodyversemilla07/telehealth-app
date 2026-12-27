@@ -2,8 +2,8 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { UserDto } from "@workspace/shared"
 import { describe, expect, it, vi } from "vitest"
-import { BanDialog } from "@/components/admin/users/ban-dialog"
-import { RoleDialog } from "@/components/admin/users/role-dialog"
+import { BanDialog } from "@/app/admin/users/_components/ban-dialog"
+import { RoleDialog } from "@/app/admin/users/_components/role-dialog"
 
 const user = {
   id: "u1",

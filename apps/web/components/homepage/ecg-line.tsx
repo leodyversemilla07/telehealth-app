@@ -1,6 +1,6 @@
 "use client"
 
-import { cn } from "@workspace/ui/lib/utils"
+import { cn } from "cn"
 
 /**
  * The signature animated ECG heartbeat line.

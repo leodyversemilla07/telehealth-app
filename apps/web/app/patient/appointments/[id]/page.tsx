@@ -416,7 +416,7 @@ export default function AppointmentDetailPage() {
   // Render WebRTC Video Calling Screen directly if call is active
   if (activeCallToken && activeCallUrl) {
     return (
-      <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
+      <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
         {/* Call bar */}
         <div className="flex items-center justify-between bg-card border border-border/40 rounded-xl p-4 shadow-sm">
           <div className="flex items-center gap-3">
@@ -464,7 +464,7 @@ export default function AppointmentDetailPage() {
   }
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
       {/* Premium Header */}
       <div className="flex items-center gap-3 text-left">
         <Button

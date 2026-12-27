@@ -36,13 +36,13 @@ import {
 import { toast } from "@workspace/ui/components/toast"
 import { Search, Users } from "lucide-react"
 import { useEffect, useState } from "react"
-import { BanDialog } from "@/components/admin/users/ban-dialog"
-import { RoleDialog } from "@/components/admin/users/role-dialog"
-import { UserSearchBar } from "@/components/admin/users/user-search-bar"
+import { BanDialog } from "@/app/admin/users/_components/ban-dialog"
+import { RoleDialog } from "@/app/admin/users/_components/role-dialog"
+import { UserSearchBar } from "@/app/admin/users/_components/user-search-bar"
 import {
   UserTable,
   UserTableSkeleton,
-} from "@/components/admin/users/user-table"
+} from "@/app/admin/users/_components/user-table"
 import { ErrorAlert } from "@/components/error-alert"
 import {
   useAdminUsers,
@@ -196,7 +196,7 @@ export default function AdminUsersPage() {
     role === "ALL" ? totalUsers : roleCounts[role]
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-4 rounded-xl">
       {/* Title & Description */}
       <Card>
         <CardHeader>

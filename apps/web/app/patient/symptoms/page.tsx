@@ -153,7 +153,7 @@ export default function SymptomCheckerPage() {
     : null
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
+    <div className="flex h-full flex-1 flex-col gap-6 rounded-xl">
       <Card>
         <CardHeader>
           <CardTitle className="text-2xl font-bold tracking-tight flex items-center gap-2">
