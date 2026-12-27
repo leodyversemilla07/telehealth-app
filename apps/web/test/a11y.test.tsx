@@ -17,6 +17,10 @@ vi.mock("@workspace/ui/components/toast", () => ({
   toast: { add: vi.fn() },
 }))
 
+vi.mock("@/hooks/use-scroll-reveal", () => ({
+  useScrollReveal: () => null,
+}))
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => ({
@@ -343,14 +347,15 @@ describe("accessibility — doctor and admin flows", () => {
     await expectAccessible(container, "admin doctors")
   })
 
-  it("symptom checker has no WCAG A/AA violations", async () => {
-    const { SymptomChecker } = await import(
-      "@/components/homepage/symptom-checker"
-    )
+  it("home page has no WCAG A/AA violations", async () => {
+    setTrpcHandlers({
+      doctors: { list: { query: () => [] } },
+    })
+    const HomePage = (await import("@/app/page")).default
     const queryClient = makeQueryClient()
     const { container } = render(
       <QueryClientProvider client={queryClient}>
-        <SymptomChecker />
+        <HomePage />
       </QueryClientProvider>,
     )
     await waitFor(() => {
@@ -358,6 +363,6 @@ describe("accessibility — doctor and admin flows", () => {
         container.querySelectorAll("button, input").length,
       ).toBeGreaterThan(0)
     })
-    await expectAccessible(container, "symptom checker")
+    await expectAccessible(container, "home page")
   })
 })
