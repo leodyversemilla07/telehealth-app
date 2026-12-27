@@ -38,7 +38,7 @@
     "@types/node": "^24.19.2",
     "@workspace/typescript-config": "workspace:*",
     "prisma": "^8.0.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }
 }
