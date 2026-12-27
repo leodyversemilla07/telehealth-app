@@ -5,6 +5,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@workspace/ui/components/sidebar"
+import type { LucideIcon } from "lucide-react"
 import Link from "next/link"
 import type * as React from "react"
 
@@ -15,7 +16,7 @@ export function NavSecondary({
   items: {
     title: string
     url: string
-    icon: React.ReactNode
+    icon: LucideIcon
   }[]
 } & React.ComponentPropsWithoutRef<typeof SidebarGroup>) {
   return (
@@ -28,7 +29,7 @@ export function NavSecondary({
                 size="sm"
                 render={
                   <Link href={item.url}>
-                    {item.icon}
+                    <item.icon />
                     <span>{item.title}</span>
                   </Link>
                 }

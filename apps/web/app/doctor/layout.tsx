@@ -9,8 +9,8 @@ import {
 import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect } from "react"
+import { AppSidebar } from "@/components/app-sidebar"
 import { DynamicBreadcrumbs } from "@/components/dynamic-breadcrumbs"
-import { SidebarDoctor } from "@/components/sidebar-doctor"
 
 const NotificationBell = dynamic(
   () =>
@@ -65,13 +65,13 @@ export default function DoctorLayout({
 
   return (
     <SidebarProvider>
-      <SidebarDoctor
+      <AppSidebar
         user={{
           name: user?.name || "Doctor",
           email: user?.email || "",
           avatar: user?.image || "",
         }}
-        role={
+        appRole={
           (user?.role?.toLowerCase() ?? "doctor") as
             | "doctor"
             | "patient"

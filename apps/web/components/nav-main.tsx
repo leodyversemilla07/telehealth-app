@@ -16,6 +16,7 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from "@workspace/ui/components/sidebar"
+import type { LucideIcon } from "lucide-react"
 import { ChevronRightIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -27,7 +28,7 @@ export function NavMain({
   items: {
     title: string
     url: string
-    icon: React.ReactNode
+    icon: LucideIcon
     isActive?: boolean
     items?: {
       title: string
@@ -43,9 +44,11 @@ export function NavMain({
       <SidebarGroupLabel>{label}</SidebarGroupLabel>
       <SidebarMenu className="gap-1">
         {items.map((item) => {
-          const isActive = item.items?.length
-            ? pathname === item.url || pathname.startsWith(`${item.url}/`)
-            : pathname === item.url
+          const matchesPath = (url: string) =>
+            url !== "#" && (pathname === url || pathname.startsWith(`${url}/`))
+          const isActive =
+            matchesPath(item.url) ||
+            Boolean(item.items?.some((subItem) => matchesPath(subItem.url)))
 
           if (!item.items?.length) {
             return (
@@ -55,7 +58,7 @@ export function NavMain({
                   isActive={isActive}
                   render={
                     <Link href={item.url}>
-                      {item.icon}
+                      <item.icon />
                       <span>{item.title}</span>
                     </Link>
                   }
@@ -75,7 +78,7 @@ export function NavMain({
                 isActive={isActive}
                 render={
                   <Link href={item.url}>
-                    {item.icon}
+                    <item.icon />
                     <span>{item.title}</span>
                   </Link>
                 }
@@ -86,12 +89,12 @@ export function NavMain({
                 }
               >
                 <ChevronRightIcon />
-                <span className="sr-only">Toggle</span>
+                <span className="sr-only">Toggle {item.title}</span>
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <SidebarMenuSub>
                   {item.items.map((subItem) => {
-                    const isSubActive = pathname === subItem.url
+                    const isSubActive = matchesPath(subItem.url)
                     return (
                       <SidebarMenuSubItem key={subItem.title}>
                         <SidebarMenuSubButton
