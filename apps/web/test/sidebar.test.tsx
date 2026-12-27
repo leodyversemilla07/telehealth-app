@@ -18,6 +18,12 @@ function renderWithSidebar(ui: ReactNode) {
   return render(<SidebarProvider>{ui}</SidebarProvider>)
 }
 
+// UI SDK tooltips keep their content mounted and hidden for accessibility, so
+// nav items are asserted by their link role rather than raw text.
+function expectNavLink(name: string) {
+  expect(screen.getByRole("link", { name })).toBeDefined()
+}
+
 const mockUser = {
   name: "Juan Dela Cruz",
   email: "juan@example.com",
@@ -29,24 +35,24 @@ describe("SidebarPatient", () => {
     const { SidebarPatient } = await import("@/components/sidebar-patient")
     renderWithSidebar(<SidebarPatient user={mockUser} />)
     expect(screen.getByText("Overview")).toBeDefined()
-    expect(screen.getByText("Dashboard")).toBeDefined()
+    expectNavLink("Dashboard")
   })
 
   it("renders health tools section", async () => {
     const { SidebarPatient } = await import("@/components/sidebar-patient")
     renderWithSidebar(<SidebarPatient user={mockUser} />)
     expect(screen.getByText("Health Tools")).toBeDefined()
-    expect(screen.getByText("AI Symptom Checker")).toBeDefined()
-    expect(screen.getByText("Medical Records")).toBeDefined()
-    expect(screen.getByText("Prescriptions")).toBeDefined()
+    expectNavLink("AI Symptom Checker")
+    expectNavLink("Medical Records")
+    expectNavLink("Prescriptions")
   })
 
   it("renders all overview items", async () => {
     const { SidebarPatient } = await import("@/components/sidebar-patient")
     renderWithSidebar(<SidebarPatient user={mockUser} />)
-    expect(screen.getByText("Book Appointment")).toBeDefined()
-    expect(screen.getByText("Appointments")).toBeDefined()
-    expect(screen.getByText("Messages")).toBeDefined()
+    expectNavLink("Book Appointment")
+    expectNavLink("Appointments")
+    expectNavLink("Messages")
   })
 
   it("renders user name and email in footer", async () => {
@@ -60,8 +66,8 @@ describe("SidebarPatient", () => {
     const { SidebarPatient } = await import("@/components/sidebar-patient")
     renderWithSidebar(<SidebarPatient user={mockUser} />)
     // Sidebar is hidden via CSS in jsdom; check that the DOM contains items
-    expect(screen.getByText("Dashboard")).toBeDefined()
-    expect(screen.getByText("Book Appointment")).toBeDefined()
+    expectNavLink("Dashboard")
+    expectNavLink("Book Appointment")
   })
 })
 
@@ -70,22 +76,22 @@ describe("SidebarDoctor", () => {
     const { SidebarDoctor } = await import("@/components/sidebar-doctor")
     renderWithSidebar(<SidebarDoctor user={mockUser} />)
     expect(screen.getByText("Practice")).toBeDefined()
-    expect(screen.getByText("Dashboard")).toBeDefined()
+    expectNavLink("Dashboard")
   })
 
   it("renders patient care section", async () => {
     const { SidebarDoctor } = await import("@/components/sidebar-doctor")
     renderWithSidebar(<SidebarDoctor user={mockUser} />)
     expect(screen.getByText("Patient Care")).toBeDefined()
-    expect(screen.getByText("Patients")).toBeDefined()
-    expect(screen.getByText("Messages")).toBeDefined()
+    expectNavLink("Patients")
+    expectNavLink("Messages")
   })
 
   it("renders practice items", async () => {
     const { SidebarDoctor } = await import("@/components/sidebar-doctor")
     renderWithSidebar(<SidebarDoctor user={mockUser} />)
-    expect(screen.getByText("Consultations")).toBeDefined()
-    expect(screen.getByText("Schedule")).toBeDefined()
+    expectNavLink("Consultations")
+    expectNavLink("Schedule")
   })
 
   it("renders user name in footer", async () => {
@@ -101,17 +107,17 @@ describe("SidebarAdmin", () => {
     const { SidebarAdmin } = await import("@/components/sidebar-admin")
     renderWithSidebar(<SidebarAdmin user={mockUser} />)
     expect(screen.getByText("Overview")).toBeDefined()
-    expect(screen.getByText("Dashboard")).toBeDefined()
-    expect(screen.getByText("Reports")).toBeDefined()
+    expectNavLink("Dashboard")
+    expectNavLink("Reports")
   })
 
   it("renders management section", async () => {
     const { SidebarAdmin } = await import("@/components/sidebar-admin")
     renderWithSidebar(<SidebarAdmin user={mockUser} />)
     expect(screen.getByText("Management")).toBeDefined()
-    expect(screen.getByText("Users")).toBeDefined()
-    expect(screen.getByText("Doctors")).toBeDefined()
-    expect(screen.getByText("Audit Logs")).toBeDefined()
+    expectNavLink("Users")
+    expectNavLink("Doctors")
+    expectNavLink("Audit Logs")
   })
 
   it("renders user name in footer", async () => {
@@ -123,7 +129,7 @@ describe("SidebarAdmin", () => {
   it("renders support and feedback links", async () => {
     const { SidebarAdmin } = await import("@/components/sidebar-admin")
     renderWithSidebar(<SidebarAdmin user={mockUser} />)
-    expect(screen.getByText("Support")).toBeDefined()
-    expect(screen.getByText("Feedback")).toBeDefined()
+    expectNavLink("Support")
+    expectNavLink("Feedback")
   })
 })

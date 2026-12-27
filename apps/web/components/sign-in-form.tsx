@@ -109,7 +109,7 @@ export function SignInForm({
       } | null
 
       if (data?.twoFactorRedirect) {
-        toast.add({
+        toast({
           title: "Two-Factor Authentication is required for this account.",
           type: "info",
         })
@@ -178,7 +178,7 @@ export function SignInForm({
             code: twoFactorCode.trim(),
           })
           if (totpError) {
-            toast.add({
+            toast({
               title: totpError.message ?? "Invalid verification code.",
               type: "error",
             })
@@ -190,7 +190,7 @@ export function SignInForm({
               code: twoFactorCode.trim(),
             })
           if (backupError) {
-            toast.add({
+            toast({
               title: backupError.message ?? "Invalid recovery backup code.",
               type: "error",
             })
@@ -216,7 +216,7 @@ export function SignInForm({
               : "/patient/dashboard")
         router.push(dashboard2FA)
       } catch (err) {
-        toast.add({
+        toast({
           title:
             err instanceof Error
               ? err.message
@@ -236,14 +236,14 @@ export function SignInForm({
         callbackURL: `${window.location.origin}/sign-in`,
       })
       if (error) {
-        toast.add({
+        toast({
           title: error.message ?? "Could not resend the verification email.",
           type: "error",
         })
         return
       }
       setVerifyResent(true)
-      toast.add({
+      toast({
         title: "Verification email sent. Please check your inbox.",
         type: "success",
       })
@@ -264,13 +264,13 @@ export function SignInForm({
     try {
       const { error } = await signInWithSocial(provider, callbackURL)
       if (error) {
-        toast.add({
+        toast({
           title: error.message ?? "Social sign-in failed.",
           type: "error",
         })
       }
     } catch (err) {
-      toast.add({
+      toast({
         title:
           err instanceof Error
             ? err.message

@@ -14,7 +14,10 @@ import * as React from "react"
  * The toggle stays in the tab order: a keyboard-only user has to be able
  * to reveal what they typed (WCAG 2.1.1 Keyboard, Level A).
  */
-function PasswordInput({ className, ...props }: React.ComponentProps<"input">) {
+function PasswordInput({
+  className,
+  ...props
+}: React.ComponentProps<typeof Input>) {
   const [visible, setVisible] = React.useState(false)
 
   return (

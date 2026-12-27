@@ -112,14 +112,14 @@ export default function SymptomCheckerPage() {
       analysisCache.set(key, data)
 
       setResult(data)
-      toast.add({ title: "Symptoms analyzed successfully!", type: "success" })
+      toast({ title: "Symptoms analyzed successfully!", type: "success" })
     },
     onError: (err: Error) => {
       if (err.name === "AbortError") {
-        toast.add({ title: "Analysis cancelled", type: "info" })
+        toast({ title: "Analysis cancelled", type: "info" })
         return
       }
-      toast.add({
+      toast({
         title: err.message || "Failed to analyze symptoms",
         type: "error",
       })
@@ -134,7 +134,7 @@ export default function SymptomCheckerPage() {
 
   const handleAnalyze = () => {
     if (!symptoms.trim()) {
-      toast.add({ title: "Please describe your symptoms", type: "error" })
+      toast({ title: "Please describe your symptoms", type: "error" })
       return
     }
     // Check cache before mutating
@@ -142,7 +142,7 @@ export default function SymptomCheckerPage() {
     const cached = analysisCache.get(key)
     if (cached) {
       setResult(cached)
-      toast.add({ title: "Showing cached results", type: "success" })
+      toast({ title: "Showing cached results", type: "success" })
       return
     }
     analyzeMutation.mutate({ symptoms: symptoms.trim() })
@@ -346,7 +346,6 @@ export default function SymptomCheckerPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        nativeButton={false}
                         render={<Link href="/patient/appointments/book" />}
                       >
                         Book
@@ -375,7 +374,6 @@ export default function SymptomCheckerPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  nativeButton={false}
                   render={<Link href="/patient/appointments/book" />}
                 >
                   Browse All Doctors

@@ -46,13 +46,13 @@ export default function TestCheckoutPage() {
     try {
       const result = await confirmPayment.mutateAsync({ reference })
       setProcessed(true)
-      toast.add({
+      toast({
         title: "Payment received. Thank you!",
         type: "success",
       })
       router.push(`/patient/appointments/${result.appointmentId}`)
     } catch (error) {
-      toast.add({
+      toast({
         title: error instanceof Error ? error.message : "The payment failed.",
         type: "error",
       })

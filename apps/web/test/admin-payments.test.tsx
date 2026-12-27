@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { getLastTrpcCall, setTrpcHandlers } from "./helpers/trpc-mock"
@@ -10,7 +10,7 @@ vi.mock("@/lib/trpc/client", async () => {
 })
 
 vi.mock("@workspace/ui/components/toast", () => ({
-  toast: { add: vi.fn() },
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
 }))
 
 vi.mock("next/navigation", () => ({
@@ -112,9 +112,12 @@ describe("AdminPaymentsPage", () => {
 
     await user.click(await screen.findByRole("button", { name: /refund/i }))
 
-    const reason = await screen.findByLabelText("Reason")
-    await user.type(reason, "Doctor unavailable")
-    await user.click(screen.getByRole("button", { name: /^refund$/i }))
+    const dialog = await screen.findByRole("dialog")
+    await user.type(
+      within(dialog).getByLabelText("Reason"),
+      "Doctor unavailable",
+    )
+    await user.click(within(dialog).getByRole("button", { name: /^refund$/i }))
 
     await waitFor(() => {
       expect(getLastTrpcCall("payments.refund")).toEqual({
@@ -157,7 +160,8 @@ describe("AdminPaymentsPage", () => {
 
     await user.click(await screen.findByRole("button", { name: /refund/i }))
 
-    const confirm = await screen.findByRole("button", { name: /^refund$/i })
+    const dialog = await screen.findByRole("dialog")
+    const confirm = within(dialog).getByRole("button", { name: /^refund$/i })
     expect(confirm.hasAttribute("disabled")).toBe(true)
   })
 })

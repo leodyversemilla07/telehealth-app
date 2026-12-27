@@ -180,13 +180,13 @@ export default function AdminDoctorsPage() {
         },
         {
           onSuccess: () => {
-            toast.add({
+            toast({
               title: `${doctorLabel(rejectTarget.id)} rejected`,
               type: "success",
             })
           },
           onError: (err: { message?: string }) => {
-            toast.add({
+            toast({
               title: err.message || "Failed to reject doctor",
               type: "error",
             })
@@ -473,7 +473,7 @@ export default function AdminDoctorsPage() {
                                     { id: doc.id },
                                     {
                                       onSuccess: () => {
-                                        toast.add({
+                                        toast({
                                           title: verify
                                             ? "Credentials marked as verified"
                                             : "Verification badge removed",
@@ -481,7 +481,7 @@ export default function AdminDoctorsPage() {
                                         })
                                       },
                                       onError: (err: { message?: string }) => {
-                                        toast.add({
+                                        toast({
                                           title:
                                             err.message ||
                                             "Failed to update verification status",
@@ -542,13 +542,13 @@ export default function AdminDoctorsPage() {
                                     { id: doc.id },
                                     {
                                       onSuccess: () => {
-                                        toast.add({
+                                        toast({
                                           title: `${doctorLabel(doc.id)} approved`,
                                           type: "success",
                                         })
                                       },
                                       onError: (err: { message?: string }) => {
-                                        toast.add({
+                                        toast({
                                           title:
                                             err.message ||
                                             "Failed to approve doctor",

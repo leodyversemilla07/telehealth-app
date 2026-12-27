@@ -74,7 +74,7 @@ function ForgotPasswordForm() {
         }
       }
 
-      toast.add({
+      toast({
         title:
           "If this email exists, you'll receive a password reset link shortly.",
         type: "success",
@@ -103,7 +103,6 @@ function ForgotPasswordForm() {
             <Button
               variant="outline"
               className="w-full"
-              nativeButton={false}
               render={<Link href="/sign-in" />}
             >
               <ArrowLeft className="size-4" />

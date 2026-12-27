@@ -24,7 +24,7 @@ vi.mock("@/lib/api-client", () => ({
 }))
 
 vi.mock("@workspace/ui/components/toast", () => ({
-  toast: { add: vi.fn() },
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
 }))
 
 vi.mock("next/navigation", () => ({
@@ -271,7 +271,7 @@ describe("BookAppointmentPage - booking flow", () => {
     await userEvent.setup().click(confirm)
 
     await waitFor(() =>
-      expect(toast.add).toHaveBeenCalledWith({
+      expect(toast).toHaveBeenCalledWith({
         title: "Appointment successfully booked in PHT time!",
         type: "success",
       }),

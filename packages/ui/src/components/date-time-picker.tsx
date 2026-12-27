@@ -9,7 +9,7 @@ import {
   PopoverTrigger,
 } from "@workspace/ui/components/popover"
 import { cn } from "@workspace/ui/lib/utils"
-import { format, parseISO, setHours, setMinutes } from "date-fns"
+import { format, isValid, parseISO } from "date-fns"
 import { CalendarIcon, Clock } from "lucide-react"
 import * as React from "react"
 
@@ -25,6 +25,16 @@ export interface DateTimePickerProps {
   id?: string
 }
 
+function parseDateTimeValue(value?: string) {
+  if (!value) return { date: null, time: "00:00" }
+  const parsed = parseISO(value)
+  if (!isValid(parsed)) return { date: null, time: "00:00" }
+  return {
+    date: format(parsed, "yyyy-MM-dd"),
+    time: format(parsed, "HH:mm"),
+  }
+}
+
 export function DateTimePicker({
   value,
   onChange,
@@ -36,46 +46,30 @@ export function DateTimePicker({
 }: DateTimePickerProps) {
   const [open, setOpen] = React.useState(false)
 
-  // Parse the current value into date + time parts
-  const parsed = React.useMemo(() => {
-    if (!value) return { date: undefined, time: "00:00" }
-    try {
-      const d = parseISO(value)
-      return {
-        date: d,
-        time: format(d, "HH:mm"),
-      }
-    } catch {
-      return { date: undefined, time: "00:00" }
-    }
-  }, [value])
+  const parsed = React.useMemo(() => parseDateTimeValue(value), [value])
 
   const minDate = React.useMemo(() => {
     if (!min) return undefined
-    try {
-      return parseISO(min)
-    } catch {
-      return undefined
-    }
+    const parsedMin = parseISO(min)
+    return isValid(parsedMin) ? format(parsedMin, "yyyy-MM-dd") : undefined
   }, [min])
 
-  const handleDaySelect = (day: Date | undefined) => {
-    if (!day) return
-    const [h, m] = (parsed.time || "00:00").split(":").map(Number)
-    const combined = setMinutes(setHours(day, h ?? 0), m ?? 0)
-    onChange?.(format(combined, "yyyy-MM-dd'T'HH:mm"))
+  const handleDaySelect = (day: string) => {
+    onChange?.(`${day}T${parsed.time}`)
   }
 
   const handleTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const t = e.target.value
     if (!parsed.date) return
-    const [h, m] = t.split(":").map(Number)
-    const combined = setMinutes(setHours(parsed.date, h ?? 0), m ?? 0)
-    onChange?.(format(combined, "yyyy-MM-dd'T'HH:mm"))
+    onChange?.(`${parsed.date}T${e.target.value}`)
   }
 
-  const displayLabel = parsed.date
-    ? `${format(parsed.date, "MMM d, yyyy")} at ${parsed.time}`
+  const displayDate = React.useMemo(() => {
+    if (!parsed.date) return null
+    return format(parseISO(parsed.date), "MMM d, yyyy")
+  }, [parsed.date])
+
+  const displayLabel = displayDate
+    ? `${displayDate} at ${parsed.time}`
     : null
 
   return (
@@ -95,20 +89,11 @@ export function DateTimePicker({
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar
           mode="single"
-          selected={parsed.date}
-          onSelect={handleDaySelect}
-          disabled={(date) => {
-            if (minDate) {
-              // Allow same day, block strictly past days
-              const d = new Date(date)
-              d.setHours(0, 0, 0, 0)
-              const md = new Date(minDate)
-              md.setHours(0, 0, 0, 0)
-              return d < md
-            }
-            return false
+          min={minDate}
+          value={parsed.date}
+          onValueChange={(next) => {
+            if (typeof next === "string") handleDaySelect(next)
           }}
-          autoFocus
         />
         {/* Time picker row */}
         <div className="border-t border-border/30 p-3 flex items-center gap-2">

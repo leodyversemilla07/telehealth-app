@@ -1,6 +1,6 @@
 # Telehealth Design System
 
-> Built on Base UI primitives with Tailwind CSS v4 and OKLCH color tokens.
+> Built on UI SDK primitives with Tailwind CSS v4 and OKLCH color tokens.
 
 ---
 
@@ -92,7 +92,7 @@ const series = {
 
 ## How to Add New Tokens
 
-Follow the component pattern (compose Base UI primitives, co-locate in @workspace/ui):
+Follow the component pattern (compose UI SDK primitives, co-locate in @workspace/ui):
 
 ```css
 /* 1. Define in :root */

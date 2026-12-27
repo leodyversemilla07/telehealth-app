@@ -16,7 +16,7 @@ vi.mock("@/lib/trpc/client", () => ({
 }))
 
 vi.mock("@workspace/ui/components/toast", () => ({
-  toast: { add: vi.fn() },
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
 }))
 
 vi.mock("next/navigation", () => ({

@@ -134,7 +134,7 @@ The application is designed as a **minimal viable product (MVP)** with three pri
 
 The Telehealth Application is a web-based platform connecting patients with licensed Philippine healthcare providers through video consultations. It is built with a monorepo architecture using:
 
-- **Frontend**: Next.js 16 + React 19 + Tailwind CSS v4 + Base UI (`apps/web`)
+- **Frontend**: Next.js 16 + React 19 + Tailwind CSS v4 + UI SDK (`apps/web`)
 - **Backend**: NestJS 12 (Express 5) — hybrid tRPC (`/api/trpc`) + REST (`api/*`) API (`apps/api`)
 - **Database**: PostgreSQL 16 via Prisma ORM 8 (`@telehealth/db`)
 - **Auth**: Better Auth (email/password, 2FA)
@@ -534,7 +534,7 @@ Rules that keep the layer honest:
 
 #### General Requirements
 
-- **UI-01** — All pages shall be built using the shared `@workspace/ui` component library (Base UI + Tailwind CSS).
+- **UI-01** — All pages shall be built using the shared `@workspace/ui` component library (UI SDK + Tailwind CSS).
 - **UI-02** — The UI shall support light and dark themes, with theme preference stored and respected.
 - **UI-03** — The UI shall be responsive and functional on screen sizes from 320px (mobile) to 2560px (ultrawide desktop). **Mobile-first design is mandatory**.
 - **UI-04** — All forms shall display validation errors inline, below the relevant input.
@@ -593,7 +593,7 @@ Rules that keep the layer honest:
 
 | Package             | Purpose                                     | Location          |
 | ------------------- | ------------------------------------------- | ----------------- |
-| `@workspace/ui`     | Shared UI components (Base UI)              | `packages/ui`     |
+| `@workspace/ui`     | Shared UI components (UI SDK)               | `packages/ui`     |
 | `@workspace/shared` | Shared types, validation schemas, utilities | `packages/shared` |
 
 ### 4.4 Communications Interfaces

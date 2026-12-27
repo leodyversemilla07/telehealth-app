@@ -213,7 +213,6 @@ export default function AdminDashboardPage() {
       {/* Quick Actions */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4 flex flex-col items-center gap-1.5 border-border/50 hover:border-primary/30 hover:bg-primary/5"
           render={<Link href="/admin/users" />}
@@ -222,7 +221,6 @@ export default function AdminDashboardPage() {
           <span className="text-xs font-medium">Manage Users</span>
         </Button>
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4 flex flex-col items-center gap-1.5 border-border/50 hover:border-success/30 hover:bg-success/5"
           render={<Link href="/admin/doctors" />}
@@ -231,7 +229,6 @@ export default function AdminDashboardPage() {
           <span className="text-xs font-medium">Manage Doctors</span>
         </Button>
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4 flex flex-col items-center gap-1.5 border-border/50 hover:border-warning/30 hover:bg-warning/5"
           render={<Link href="/admin/reports" />}
@@ -240,7 +237,6 @@ export default function AdminDashboardPage() {
           <span className="text-xs font-medium">View Reports</span>
         </Button>
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4 flex flex-col items-center gap-1.5 border-border/50 hover:border-accent/30 hover:bg-accent/5"
           render={<Link href="/admin/audit-logs" />}

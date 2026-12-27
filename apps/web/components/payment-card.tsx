@@ -57,7 +57,7 @@ export function PaymentCard({
     try {
       const checkout = await createCheckout.mutateAsync({ appointmentId })
       if (!checkout.checkoutUrl) {
-        toast.add({
+        toast({
           title: "The payment provider did not return a checkout URL.",
           type: "error",
         })
@@ -71,7 +71,7 @@ export function PaymentCard({
         window.location.href = checkout.checkoutUrl
       }
     } catch (error) {
-      toast.add({
+      toast({
         title:
           error instanceof Error
             ? error.message

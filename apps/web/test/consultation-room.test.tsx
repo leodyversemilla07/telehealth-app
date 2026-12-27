@@ -76,7 +76,7 @@ vi.mock("next/dynamic", () => ({
 }))
 
 vi.mock("@workspace/ui/components/toast", () => ({
-  toast: { add: vi.fn() },
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
 }))
 
 function renderRoom(props: Partial<ConsultationRoomProps> = {}) {
@@ -155,7 +155,7 @@ describe("ConsultationRoom", () => {
     })
 
     expect(screen.getByText("Audio-only mode")).toBeInTheDocument()
-    expect(toast.add).toHaveBeenCalledWith({
+    expect(toast).toHaveBeenCalledWith({
       title: "Camera unavailable — continuing with audio only.",
       type: "warning",
     })

@@ -19,30 +19,30 @@ export function PasswordContent() {
     mutationFn: (data: { currentPassword: string; newPassword: string }) =>
       authClient.changePassword(data),
     onSuccess: () => {
-      toast.add({ title: "Password changed!", type: "success" })
+      toast({ title: "Password changed!", type: "success" })
       setCurrentPassword("")
       setPassword("")
       setConfirmPassword("")
     },
     onError: (err: { message?: string }) =>
-      toast.add({ title: err.message || "Failed", type: "error" }),
+      toast({ title: err.message || "Failed", type: "error" }),
   })
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!currentPassword) {
-      toast.add({ title: "Enter current password", type: "error" })
+      toast({ title: "Enter current password", type: "error" })
       return
     }
     if (password.length < 8) {
-      toast.add({
+      toast({
         title: "Password must be at least 8 characters",
         type: "error",
       })
       return
     }
     if (password !== confirmPassword) {
-      toast.add({ title: "Passwords don't match", type: "error" })
+      toast({ title: "Passwords don't match", type: "error" })
       return
     }
     mutation.mutate({ currentPassword, newPassword: password })

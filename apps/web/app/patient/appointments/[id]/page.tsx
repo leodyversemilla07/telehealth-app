@@ -157,7 +157,7 @@ export default function AppointmentDetailPage() {
 
   // Handle Join Session
   const handleJoinCall = () => {
-    toast.add({
+    toast({
       title: "Initiating secure video consultation room...",
       type: "loading",
       ...{
@@ -169,21 +169,21 @@ export default function AppointmentDetailPage() {
       { appointmentId: id },
       {
         onSuccess: (data) => {
-          toast.close("video-join")
+          toast.dismiss("video-join")
           if (data.token && data.url) {
             saveCallToken(data.token)
             saveCallUrl(data.url)
-            toast.add({ title: "Joined video room!", type: "success" })
+            toast({ title: "Joined video room!", type: "success" })
           } else {
-            toast.add({
+            toast({
               title: "Invalid token payload returned from video room service",
               type: "error",
             })
           }
         },
         onError: (err) => {
-          toast.close("video-join")
-          toast.add({
+          toast.dismiss("video-join")
+          toast({
             title:
               err.message ||
               "Failed to initialize LiveKit room. Verify configurations.",
@@ -197,7 +197,7 @@ export default function AppointmentDetailPage() {
   // Handle Cancel Session
   const handleCancel = () => {
     setShowCancelDialog(false)
-    toast.add({
+    toast({
       title: "Processing cancellation...",
       type: "loading",
       ...{ id: "cancel-appt" },
@@ -207,7 +207,7 @@ export default function AppointmentDetailPage() {
       { id },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Appointment successfully cancelled",
             type: "success",
             ...{
@@ -216,7 +216,7 @@ export default function AppointmentDetailPage() {
           })
         },
         onError: (err) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to cancel appointment",
             type: "error",
             ...{
@@ -231,7 +231,7 @@ export default function AppointmentDetailPage() {
   // Handle the withdrawal of the consultation data-sharing consent
   const handleRevokeConsent = () => {
     setShowRevokeDialog(false)
-    toast.add({
+    toast({
       title: "Withdrawing your consent...",
       type: "loading",
       ...{ id: "revoke-consent" },
@@ -241,7 +241,7 @@ export default function AppointmentDetailPage() {
       { appointmentId: id },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title:
               "Consent withdrawn — the appointment was cancelled and the doctor notified.",
             type: "success",
@@ -250,7 +250,7 @@ export default function AppointmentDetailPage() {
           refetch()
         },
         onError: (err) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to withdraw the consent",
             type: "error",
             ...{ id: "revoke-consent" },
@@ -263,14 +263,14 @@ export default function AppointmentDetailPage() {
   // Handle Submit Review
   const handleSubmitReview = () => {
     if (reviewRating < 1 || reviewRating > 5) {
-      toast.add({
+      toast({
         title: "Please select a rating between 1 and 5",
         type: "error",
       })
       return
     }
 
-    toast.add({
+    toast({
       title: "Submitting review...",
       type: "loading",
       ...{ id: "review" },
@@ -284,7 +284,7 @@ export default function AppointmentDetailPage() {
       },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Review submitted successfully!",
             type: "success",
             ...{ id: "review" },
@@ -293,7 +293,7 @@ export default function AppointmentDetailPage() {
           setReviewComment("")
         },
         onError: (err: { message?: string }) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to submit review",
             type: "error",
             ...{
@@ -308,11 +308,11 @@ export default function AppointmentDetailPage() {
   // Handle Reschedule
   const handleReschedule = () => {
     if (!rescheduleSlot) {
-      toast.add({ title: "Please select a new time slot", type: "error" })
+      toast({ title: "Please select a new time slot", type: "error" })
       return
     }
 
-    toast.add({
+    toast({
       title: "Rescheduling appointment...",
       type: "loading",
       ...{ id: "reschedule-appt" },
@@ -326,7 +326,7 @@ export default function AppointmentDetailPage() {
       },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Appointment rescheduled successfully",
             type: "success",
             ...{
@@ -339,7 +339,7 @@ export default function AppointmentDetailPage() {
           refetch()
         },
         onError: (err) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to reschedule",
             type: "error",
             ...{
@@ -435,7 +435,7 @@ export default function AppointmentDetailPage() {
             onClick={() => {
               saveCallToken(null)
               saveCallUrl(null)
-              toast.add({ title: "Left the consultation room.", type: "info" })
+              toast({ title: "Left the consultation room.", type: "info" })
               // F-CONSULT-05: Redirect to post-visit appointments list
               router.push("/patient/appointments")
             }}

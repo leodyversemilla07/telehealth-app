@@ -140,7 +140,6 @@ export function SettingsLayout({
                     key={item.href}
                     variant="ghost"
                     size="sm"
-                    nativeButton={false}
                     render={<Link href={item.href} />}
                     className={cn(
                       "shrink-0 lg:w-full justify-start gap-2",

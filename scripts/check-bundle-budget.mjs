@@ -28,7 +28,8 @@ const NEXT_DIR = path.join(WEB_ROOT, ".next")
 const BUDGETS = [
   // The home page statically imports all of its landing sections.
   { route: "/", dir: "", budgetKb: 220 },
-  { route: "/about", dir: "about", budgetKb: 185 },
+  // The shared UI SDK runtime is larger than Base UI; raise deliberately.
+  { route: "/about", dir: "about", budgetKb: 200 },
   { route: "/sign-in", dir: "(auth)/sign-in", budgetKb: 185 },
   { route: "/doctors", dir: "doctors", budgetKb: 195 },
   { route: "/patient/dashboard", dir: "patient/dashboard", budgetKb: 210 },

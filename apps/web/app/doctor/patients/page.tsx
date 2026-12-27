@@ -165,7 +165,6 @@ export default function DoctorPatientsPage() {
                         variant="outline"
                         size="sm"
                         className="gap-1 font-medium"
-                        nativeButton={false}
                         render={
                           <Link href={`/doctor/patients/${patient.id}`} />
                         }

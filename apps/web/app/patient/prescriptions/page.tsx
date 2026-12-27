@@ -43,7 +43,7 @@ export default function PatientPrescriptionsPage() {
 
   // Handle printing a prescription card
   const handlePrint = (medName: string) => {
-    toast.add({
+    toast({
       title: `Preparing print view for ${medName}...`,
       type: "info",
     })

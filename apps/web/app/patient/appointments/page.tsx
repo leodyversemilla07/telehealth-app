@@ -88,7 +88,7 @@ export default function PatientAppointmentsPage() {
     const id = cancelDialogId
     setCancelDialogId(null)
     updateOptimistic(id)
-    toast.add({
+    toast({
       title: "Cancelling appointment...",
       type: "loading",
       ...{ id: "cancel-appt" },
@@ -98,7 +98,7 @@ export default function PatientAppointmentsPage() {
       { id },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Appointment successfully cancelled",
             type: "success",
             ...{
@@ -111,7 +111,7 @@ export default function PatientAppointmentsPage() {
           queryClient.invalidateQueries({
             queryKey: appointmentKeys.lists(),
           })
-          toast.add({
+          toast({
             title: err.message || "Failed to cancel appointment",
             type: "error",
             ...{
@@ -304,7 +304,6 @@ export default function PatientAppointmentsPage() {
             </CardDescription>
           </div>
           <Button
-            nativeButton={false}
             render={<Link href="/patient/appointments/book" />}
             className="sm:w-fit font-semibold shadow-xs"
           >
@@ -354,7 +353,6 @@ export default function PatientAppointmentsPage() {
           </EmptyHeader>
           <EmptyContent>
             <Button
-              nativeButton={false}
               render={<Link href="/patient/appointments/book" />}
               size="sm"
               className="font-medium shadow-xs"
@@ -391,7 +389,6 @@ export default function PatientAppointmentsPage() {
                 </EmptyHeader>
                 <EmptyContent>
                   <Button
-                    nativeButton={false}
                     render={<Link href="/patient/appointments/book" />}
                     size="sm"
                     className="font-medium shadow-xs"

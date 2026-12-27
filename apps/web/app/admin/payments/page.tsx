@@ -69,7 +69,7 @@ export default function AdminPaymentsPage() {
   const handleReconcile = async (id: string) => {
     try {
       const result = await reconcile.mutateAsync({ id })
-      toast.add({
+      toast({
         title: result.reconciled
           ? "The payment was reconciled with the provider."
           : "The provider reports no change for this payment.",
@@ -77,7 +77,7 @@ export default function AdminPaymentsPage() {
       })
       refetch()
     } catch (err) {
-      toast.add({
+      toast({
         title:
           err instanceof Error
             ? err.message
@@ -91,12 +91,12 @@ export default function AdminPaymentsPage() {
     if (!refundTarget) return
     try {
       await refund.mutateAsync({ id: refundTarget.id, reason })
-      toast.add({ title: "Payment refunded.", type: "success" })
+      toast({ title: "Payment refunded.", type: "success" })
       setRefundTarget(null)
       setReason("")
       refetch()
     } catch (err) {
-      toast.add({
+      toast({
         title: err instanceof Error ? err.message : "The refund failed.",
         type: "error",
       })

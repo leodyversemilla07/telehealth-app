@@ -189,7 +189,6 @@ export default function PatientDashboardPage() {
             </CardDescription>
           </div>
           <Button
-            nativeButton={false}
             render={<Link href="/patient/appointments/book" />}
             className="h-10 sm:w-fit font-semibold shadow-md shadow-primary/20 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl"
           >
@@ -370,7 +369,6 @@ export default function PatientDashboardPage() {
       {/* Quick Actions */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4.5 flex flex-col items-center gap-2 rounded-2xl border-border/70 hover:border-primary/50 hover:bg-primary/[0.06] transition-all duration-200 shadow-sm"
           render={<Link href="/patient/appointments/book" />}
@@ -383,7 +381,6 @@ export default function PatientDashboardPage() {
           </span>
         </Button>
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4.5 flex flex-col items-center gap-2 rounded-2xl border-border/70 hover:border-success/50 hover:bg-success/[0.06] transition-all duration-200 shadow-sm"
           render={<Link href="/patient/records" />}
@@ -396,7 +393,6 @@ export default function PatientDashboardPage() {
           </span>
         </Button>
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4.5 flex flex-col items-center gap-2 rounded-2xl border-border/70 hover:border-info/50 hover:bg-info/[0.06] transition-all duration-200 shadow-sm"
           render={<Link href="/patient/chat" />}
@@ -409,7 +405,6 @@ export default function PatientDashboardPage() {
           </span>
         </Button>
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4.5 flex flex-col items-center gap-2 rounded-2xl border-border/70 hover:border-warning/50 hover:bg-warning/[0.06] transition-all duration-200 shadow-sm"
           render={<Link href="/patient/prescriptions" />}
@@ -436,7 +431,6 @@ export default function PatientDashboardPage() {
             </CardDescription>
           </div>
           <Button
-            nativeButton={false}
             variant="ghost"
             size="sm"
             className="text-xs h-9 px-3 text-primary hover:bg-muted font-bold"
@@ -462,7 +456,6 @@ export default function PatientDashboardPage() {
               </EmptyHeader>
               <EmptyContent>
                 <Button
-                  nativeButton={false}
                   className="text-xs h-9 font-semibold"
                   render={<Link href="/patient/appointments/book" />}
                 >

@@ -112,7 +112,6 @@ export default function PatientDetailPage() {
             <Button
               variant="outline"
               size="sm"
-              nativeButton={false}
               render={<Link href="/doctor/patients" />}
               className="sm:w-fit"
             >
@@ -150,7 +149,6 @@ export default function PatientDetailPage() {
           <Button
             variant="outline"
             size="sm"
-            nativeButton={false}
             render={<Link href="/doctor/patients" />}
             className="sm:w-fit"
           >

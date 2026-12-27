@@ -46,11 +46,10 @@ export function HealthContent() {
   const mutation = useMutation({
     ...trpc.patients.updateMe.mutationOptions(),
     onSuccess: () => {
-      toast.add({ title: "Health info saved!", type: "success" })
+      toast({ title: "Health info saved!", type: "success" })
       queryClient.invalidateQueries({ queryKey: trpc.patients.me.queryKey() })
     },
-    onError: (err) =>
-      toast.add({ title: err.message || "Failed", type: "error" }),
+    onError: (err) => toast({ title: err.message || "Failed", type: "error" }),
   })
 
   function handleSubmit() {

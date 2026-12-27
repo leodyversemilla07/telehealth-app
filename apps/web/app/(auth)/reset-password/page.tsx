@@ -80,7 +80,7 @@ function ResetPasswordForm() {
         }
       }
 
-      toast.add({ title: "Password reset successfully!", type: "success" })
+      toast({ title: "Password reset successfully!", type: "success" })
       return { error: null, success: true }
     },
     { error: null, success: false },
@@ -100,11 +100,7 @@ function ResetPasswordForm() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button
-              className="w-full"
-              nativeButton={false}
-              render={<Link href="/sign-in" />}
-            >
+            <Button className="w-full" render={<Link href="/sign-in" />}>
               Sign in with new password
             </Button>
           </CardContent>

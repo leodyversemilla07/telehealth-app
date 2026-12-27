@@ -57,7 +57,7 @@ export function SessionsContent() {
                       { id: s.id },
                       {
                         onSuccess: () => {
-                          toast.add({
+                          toast({
                             title: "Session revoked",
                             type: "success",
                           })

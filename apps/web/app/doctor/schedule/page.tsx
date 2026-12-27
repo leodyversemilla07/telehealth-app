@@ -196,7 +196,7 @@ export default function DoctorSchedulePage() {
   const handleSaveAvailability = (e: React.FormEvent) => {
     e.preventDefault()
 
-    toast.add({
+    toast({
       title: "Saving weekly schedule shifts...",
       type: "loading",
       ...{ id: "save-sched" },
@@ -213,8 +213,8 @@ export default function DoctorSchedulePage() {
         const eMins = (eh ?? 0) * 60 + (em ?? 0)
 
         if (sMins >= eMins) {
-          toast.close("save-sched")
-          toast.add({
+          toast.dismiss("save-sched")
+          toast({
             title: `Shift end time must be after start time on ${day.label}`,
             type: "error",
           })
@@ -229,7 +229,7 @@ export default function DoctorSchedulePage() {
 
     setAvailabilityMutation.mutate(payload, {
       onSuccess: () => {
-        toast.add({
+        toast({
           title: "Availability schedule successfully saved!",
           type: "success",
           ...{
@@ -239,7 +239,7 @@ export default function DoctorSchedulePage() {
         refetchSchedule()
       },
       onError: (err) => {
-        toast.add({
+        toast({
           title: err.message || "Failed to update availability schedule.",
           type: "error",
           ...{
@@ -254,7 +254,7 @@ export default function DoctorSchedulePage() {
   const handleAddTimeOff = (e: React.FormEvent) => {
     e.preventDefault()
     if (!toStart || !toEnd) {
-      toast.add({
+      toast({
         title: "Please configure start and end timestamps",
         type: "error",
       })
@@ -264,14 +264,14 @@ export default function DoctorSchedulePage() {
     const sDate = new Date(toStart)
     const eDate = new Date(toEnd)
     if (sDate >= eDate) {
-      toast.add({
+      toast({
         title: "Blocked time-off end date must be after start date",
         type: "error",
       })
       return
     }
 
-    toast.add({
+    toast({
       title: "Registering time block...",
       type: "loading",
       ...{ id: "add-to" },
@@ -285,7 +285,7 @@ export default function DoctorSchedulePage() {
       },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Time block registered successfully!",
             type: "success",
             ...{ id: "add-to" },
@@ -296,7 +296,7 @@ export default function DoctorSchedulePage() {
           refetchTimeOff()
         },
         onError: (err) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to register time off.",
             type: "error",
             ...{
@@ -313,7 +313,7 @@ export default function DoctorSchedulePage() {
     if (!deleteTimeOffId) return
 
     setDeleteTimeOffId(null)
-    toast.add({
+    toast({
       title: "Removing time block...",
       type: "loading",
       ...{ id: "del-to" },
@@ -323,7 +323,7 @@ export default function DoctorSchedulePage() {
       { id: deleteTimeOffId },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Time block removed successfully!",
             type: "success",
             ...{ id: "del-to" },
@@ -331,7 +331,7 @@ export default function DoctorSchedulePage() {
           refetchTimeOff()
         },
         onError: (err) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to remove time block.",
             type: "error",
             ...{

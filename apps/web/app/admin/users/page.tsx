@@ -120,7 +120,7 @@ export default function AdminUsersPage() {
   const unbanMutation = useUnbanUser()
 
   const handleRoleSuccess = (updatedUser: { role: string; email: string }) => {
-    toast.add({
+    toast({
       title: `Role updated to ${updatedUser.role} for ${updatedUser.email}`,
       type: "success",
     })
@@ -128,13 +128,13 @@ export default function AdminUsersPage() {
   }
 
   const handleBanSuccess = (res: { email: string }) => {
-    toast.add({ title: `User ${res.email} has been banned`, type: "success" })
+    toast({ title: `User ${res.email} has been banned`, type: "success" })
     setSelectedUserForBan(null)
     setBanReason("")
   }
 
   const handleUnbanSuccess = (res: { email: string }) => {
-    toast.add({
+    toast({
       title: `User ${res.email} has been unbanned`,
       type: "success",
     })
@@ -163,7 +163,7 @@ export default function AdminUsersPage() {
       {
         onSuccess: handleBanSuccess,
         onError: (err: { message?: string }) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to ban user",
             type: "error",
           })
@@ -182,7 +182,7 @@ export default function AdminUsersPage() {
         {
           onSuccess: handleRoleSuccess,
           onError: (err: { message?: string }) => {
-            toast.add({
+            toast({
               title: err.message || "Failed to update user role",
               type: "error",
             })
@@ -304,7 +304,7 @@ export default function AdminUsersPage() {
                 {
                   onSuccess: handleUnbanSuccess,
                   onError: (err: { message?: string }) => {
-                    toast.add({
+                    toast({
                       title: err.message || "Failed to unban user",
                       type: "error",
                     })

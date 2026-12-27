@@ -165,7 +165,7 @@ export function ProfileContent() {
   const profileMutation = useUpdateMyProfile()
 
   const handleProfileSaved = () => {
-    toast.add({ title: "Profile updated!", type: "success" })
+    toast({ title: "Profile updated!", type: "success" })
     setInitialValues((prev) => ({
       ...prev,
       firstName,
@@ -185,19 +185,19 @@ export function ProfileContent() {
     onSuccess: (data) => {
       setImageUrl(data.image ?? "")
       setPreviewUrl(null)
-      toast.add({ title: "Avatar uploaded!", type: "success" })
+      toast({ title: "Avatar uploaded!", type: "success" })
       refetch()
     },
     onError: (err: { message?: string }) => {
       setPreviewUrl(null)
-      toast.add({ title: err.message || "Upload failed", type: "error" })
+      toast({ title: err.message || "Upload failed", type: "error" })
     },
   })
 
   const patientMutation = useMutation({
     ...trpc.patients.updateMe.mutationOptions(),
     onSuccess: () => {
-      toast.add({ title: "Personal details saved!", type: "success" })
+      toast({ title: "Personal details saved!", type: "success" })
       setInitialValues((prev) => ({
         ...prev,
         dob,
@@ -208,18 +208,17 @@ export function ProfileContent() {
       }))
       queryClient.invalidateQueries({ queryKey: trpc.patients.me.queryKey() })
     },
-    onError: (err) =>
-      toast.add({ title: err.message || "Failed", type: "error" }),
+    onError: (err) => toast({ title: err.message || "Failed", type: "error" }),
   })
 
   function handleUpload(file: File) {
     const allowed = ["image/jpeg", "image/png", "image/webp"]
     if (!allowed.includes(file.type)) {
-      toast.add({ title: "Only JPEG, PNG, WEBP allowed", type: "error" })
+      toast({ title: "Only JPEG, PNG, WEBP allowed", type: "error" })
       return
     }
     if (file.size > 2 * 1024 * 1024) {
-      toast.add({ title: "Max 2MB", type: "error" })
+      toast({ title: "Max 2MB", type: "error" })
       return
     }
     setPreviewUrl(URL.createObjectURL(file))

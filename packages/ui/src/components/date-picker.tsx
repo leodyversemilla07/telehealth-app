@@ -7,7 +7,7 @@ import {
   PopoverTrigger,
 } from "@workspace/ui/components/popover"
 import { cn } from "@workspace/ui/lib/utils"
-import { format, parseISO } from "date-fns"
+import { format, isValid, parseISO } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 import * as React from "react"
 
@@ -26,6 +26,12 @@ export interface DatePickerProps {
   id?: string
 }
 
+function parseDateValue(value?: string) {
+  if (!value) return null
+  const parsed = parseISO(value)
+  return isValid(parsed) ? parsed : null
+}
+
 export function DatePicker({
   value,
   onChange,
@@ -38,45 +44,19 @@ export function DatePicker({
   disabled,
   id,
 }: DatePickerProps) {
-  const dateValue = React.useMemo(() => {
-    if (!value) return undefined
-    try {
-      return parseISO(value)
-    } catch {
-      return undefined
-    }
-  }, [value])
+  const dateValue = React.useMemo(() => parseDateValue(value), [value])
+  const minDate = React.useMemo(() => parseDateValue(min), [min])
+  const maxDate = React.useMemo(() => parseDateValue(max), [max])
 
-  const minDate = React.useMemo(() => {
-    if (!min) return undefined
-    try {
-      return parseISO(min)
-    } catch {
-      return undefined
-    }
-  }, [min])
-
-  const maxDate = React.useMemo(() => {
-    if (!max) return undefined
-    try {
-      return parseISO(max)
-    } catch {
-      return undefined
-    }
-  }, [max])
-
-  const handleSelect = (date: Date | undefined) => {
-    if (!date) return
-    const formatted = format(date, "yyyy-MM-dd")
-    onChange?.(formatted)
-  }
-
-  // Month/year dropdown range for the calendar caption.
   const today = new Date()
   const resolvedFromYear =
     fromYear ?? (minDate ? minDate.getFullYear() : today.getFullYear() - 1)
   const resolvedToYear =
     toYear ?? (maxDate ? maxDate.getFullYear() : today.getFullYear() + 20)
+
+  // The month/year dropdown derives its range from the calendar bounds.
+  const calendarMin = min ?? `${resolvedFromYear}-01-01`
+  const calendarMax = max ?? `${resolvedToYear}-12-31`
 
   return (
     <Popover>
@@ -96,16 +76,12 @@ export function DatePicker({
         <Calendar
           mode="single"
           captionLayout="dropdown"
-          startMonth={new Date(resolvedFromYear, 0)}
-          endMonth={new Date(resolvedToYear, 11)}
-          selected={dateValue}
-          onSelect={handleSelect}
-          disabled={(date) => {
-            if (minDate && date < minDate) return true
-            if (maxDate && date > maxDate) return true
-            return false
+          min={calendarMin}
+          max={calendarMax}
+          value={dateValue ? value : null}
+          onValueChange={(next) => {
+            if (typeof next === "string") onChange?.(next)
           }}
-          autoFocus
         />
       </PopoverContent>
     </Popover>

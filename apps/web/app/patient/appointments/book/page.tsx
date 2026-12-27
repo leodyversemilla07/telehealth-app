@@ -161,7 +161,7 @@ export default function BookAppointmentPage() {
 
   const handleSymptomSearch = () => {
     if (!symptomText.trim()) {
-      toast.add({ title: "Please describe your symptoms", type: "error" })
+      toast({ title: "Please describe your symptoms", type: "error" })
       return
     }
     recommendMutation.mutate(
@@ -170,12 +170,12 @@ export default function BookAppointmentPage() {
         onSuccess: (data) => {
           if (data.specialties.length > 0) {
             setSpecialty(data.specialties[0] ?? "all")
-            toast.add({
+            toast({
               title: `AI suggests consulting a ${data.specialties.join(" or ")} specialist`,
               type: "success",
             })
           } else {
-            toast.add({
+            toast({
               title: "No specific specialty identified. Showing all doctors.",
               type: "info",
             })
@@ -184,7 +184,7 @@ export default function BookAppointmentPage() {
           setSymptomText("")
         },
         onError: (err: { message?: string }) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to analyze symptoms",
             type: "error",
           })
@@ -210,22 +210,22 @@ export default function BookAppointmentPage() {
   // Handle Booking Execution Transaction
   const handleConfirmBooking = () => {
     if (!selectedDoctor) {
-      toast.add({ title: "Please select a doctor", type: "error" })
+      toast({ title: "Please select a doctor", type: "error" })
       return
     }
     if (!selectedSlot) {
-      toast.add({ title: "Please select a time slot", type: "error" })
+      toast({ title: "Please select a time slot", type: "error" })
       return
     }
     if (!dpaConsent) {
-      toast.add({
+      toast({
         title: "You must review and consent to the Data Privacy Notice",
         type: "error",
       })
       return
     }
     if (!remoteConsent) {
-      toast.add({
+      toast({
         title: "You must consent to the remote consultation notice",
         type: "error",
       })
@@ -254,7 +254,7 @@ export default function BookAppointmentPage() {
       },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Appointment successfully booked in PHT time!",
             type: "success",
           })
@@ -262,7 +262,7 @@ export default function BookAppointmentPage() {
           router.push("/patient/appointments")
         },
         onError: (err) => {
-          toast.add({
+          toast({
             title:
               err.message || "Failed to book appointment. Slot may be taken.",
             type: "error",

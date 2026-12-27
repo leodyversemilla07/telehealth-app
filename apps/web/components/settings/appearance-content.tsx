@@ -29,7 +29,9 @@ export function AppearanceContent() {
 
         <Tabs
           value={theme || "system"}
-          onValueChange={(value) => setTheme(value)}
+          onValueChange={(value) => {
+            if (value) setTheme(value)
+          }}
         >
           <TabsList className="w-full justify-start">
             <TabsTrigger value="light" className="gap-2">

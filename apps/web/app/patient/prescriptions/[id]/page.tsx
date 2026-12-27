@@ -40,7 +40,7 @@ export default function PrescriptionDetailPage() {
   const prescription = prescriptions.find((rx) => rx.id === id)
 
   const handlePrint = () => {
-    toast.add({ title: "Preparing print view...", type: "info" })
+    toast({ title: "Preparing print view...", type: "info" })
     window.print()
   }
 
@@ -213,7 +213,6 @@ export default function PrescriptionDetailPage() {
             <Button
               variant="outline"
               size="sm"
-              nativeButton={false}
               className="text-xs h-8 border-border/60"
               render={<Link href="/patient/prescriptions" />}
             >

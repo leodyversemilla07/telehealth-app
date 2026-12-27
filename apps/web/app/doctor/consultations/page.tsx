@@ -86,7 +86,7 @@ export default function DoctorConsultationsPage() {
     if (!appointmentToCancel) return
 
     setCancelDialogOpen(false)
-    toast.add({
+    toast({
       title: "Cancelling consultation...",
       type: "loading",
       ...{ id: "cancel-appt" },
@@ -96,7 +96,7 @@ export default function DoctorConsultationsPage() {
       { id: appointmentToCancel.id },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Consultation successfully cancelled",
             type: "success",
             ...{
@@ -106,7 +106,7 @@ export default function DoctorConsultationsPage() {
           setAppointmentToCancel(null)
         },
         onError: (err) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to cancel consultation",
             type: "error",
             ...{
@@ -119,7 +119,7 @@ export default function DoctorConsultationsPage() {
   }
 
   const handleConfirm = (id: string) => {
-    toast.add({
+    toast({
       title: "Confirming appointment...",
       type: "loading",
       ...{ id: "confirm-appt" },
@@ -129,7 +129,7 @@ export default function DoctorConsultationsPage() {
       { id, status: "CONFIRMED" },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Appointment confirmed successfully!",
             type: "success",
             ...{
@@ -138,7 +138,7 @@ export default function DoctorConsultationsPage() {
           })
         },
         onError: (err) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to confirm appointment",
             type: "error",
             ...{
@@ -151,7 +151,7 @@ export default function DoctorConsultationsPage() {
   }
 
   const handleStartConsult = (id: string) => {
-    toast.add({
+    toast({
       title: "Starting consultation...",
       type: "loading",
       ...{ id: "start-appt" },
@@ -161,7 +161,7 @@ export default function DoctorConsultationsPage() {
       { id, status: "IN_PROGRESS" },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Consultation started!",
             type: "success",
             ...{ id: "start-appt" },
@@ -169,7 +169,7 @@ export default function DoctorConsultationsPage() {
           router.push(`/doctor/consultations/${id}`)
         },
         onError: (err) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to start consultation",
             type: "error",
             ...{
@@ -631,7 +631,6 @@ export default function DoctorConsultationsPage() {
                           {/* Join Call */}
                           {isJoinable && (
                             <Button
-                              nativeButton={false}
                               render={
                                 <Link
                                   href={`/doctor/consultations/${appt.id}`}
@@ -648,7 +647,6 @@ export default function DoctorConsultationsPage() {
                           {/* View Chart */}
                           {appt.status === "COMPLETED" && (
                             <Button
-                              nativeButton={false}
                               render={
                                 <Link
                                   href={`/doctor/consultations/${appt.id}`}

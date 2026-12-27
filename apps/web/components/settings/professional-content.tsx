@@ -103,13 +103,13 @@ export function ProfessionalContent() {
   const mutation = useMutation({
     ...trpc.doctors.updateMyProfile.mutationOptions(),
     onSuccess: () => {
-      toast.add({ title: "Professional info saved!", type: "success" })
+      toast({ title: "Professional info saved!", type: "success" })
       queryClient.invalidateQueries({
         queryKey: trpc.doctors.myProfile.queryKey(),
       })
     },
     onError: (err) =>
-      toast.add({
+      toast({
         title: err instanceof Error ? err.message : "Failed to save",
         type: "error",
       }),
@@ -151,10 +151,7 @@ export function ProfessionalContent() {
               professional information.
             </p>
           </div>
-          <Button
-            render={<Link href="/doctor/register" />}
-            nativeButton={false}
-          >
+          <Button render={<Link href="/doctor/register" />}>
             Complete Registration
           </Button>
         </div>

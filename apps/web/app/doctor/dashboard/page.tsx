@@ -117,7 +117,6 @@ export default function DoctorDashboardPage() {
             </CardDescription>
           </div>
           <Button
-            nativeButton={false}
             render={<Link href="/doctor/consultations" />}
             className="h-10 sm:w-fit font-semibold shadow-md shadow-primary/20 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl"
           >
@@ -300,7 +299,6 @@ export default function DoctorDashboardPage() {
       {/* Quick Actions */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4 flex flex-col items-center gap-1.5 border-border/50 hover:border-primary/30 hover:bg-primary/5"
           render={<Link href="/doctor/consultations" />}
@@ -311,14 +309,12 @@ export default function DoctorDashboardPage() {
         <Button
           variant="outline"
           className="h-auto py-4 flex flex-col items-center gap-1.5 border-border/50 hover:border-success/30 hover:bg-success/5"
-          nativeButton={false}
           render={<Link href="/doctor/schedule" />}
         >
           <CalendarDays className="h-5 w-5 text-success" />
           <span className="text-xs font-medium">Manage Schedule</span>
         </Button>
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4 flex flex-col items-center gap-1.5 border-border/50 hover:border-accent/30 hover:bg-accent/5"
           render={<Link href="/doctor/patients" />}
@@ -327,7 +323,6 @@ export default function DoctorDashboardPage() {
           <span className="text-xs font-medium">Patient List</span>
         </Button>
         <Button
-          nativeButton={false}
           variant="outline"
           className="h-auto py-4 flex flex-col items-center gap-1.5 border-border/50 hover:border-warning/30 hover:bg-warning/5"
           render={<Link href="/doctor/records" />}
@@ -351,7 +346,6 @@ export default function DoctorDashboardPage() {
           </CardHeader>
           <CardContent>
             <Button
-              nativeButton={false}
               render={<Link href="/doctor/consultations" />}
               size="sm"
               className="text-xs h-8"
@@ -373,7 +367,6 @@ export default function DoctorDashboardPage() {
           </CardHeader>
           <CardContent>
             <Button
-              nativeButton={false}
               render={<Link href="/doctor/consultations" />}
               size="sm"
               variant="secondary"
@@ -396,7 +389,6 @@ export default function DoctorDashboardPage() {
           </CardHeader>
           <CardContent>
             <Button
-              nativeButton={false}
               render={<Link href="/doctor/chat" />}
               size="sm"
               variant="outline"

@@ -42,7 +42,7 @@ export function TwoFactorContent() {
       setStep("verify")
     },
     onError: (err: { message?: string }) =>
-      toast.add({ title: err.message || "Failed", type: "error" }),
+      toast({ title: err.message || "Failed", type: "error" }),
   })
 
   const verifyMutation = useMutation({
@@ -53,13 +53,13 @@ export function TwoFactorContent() {
     },
     onSuccess: (data: unknown) => {
       const d = data as { backupCodes?: string[] } | null
-      toast.add({ title: "2FA enabled!", type: "success" })
+      toast({ title: "2FA enabled!", type: "success" })
       refetch()
       setBackupCodes(d?.backupCodes ?? [])
       setStep("backup")
     },
     onError: (err: { message?: string }) =>
-      toast.add({ title: err.message || "Invalid code", type: "error" }),
+      toast({ title: err.message || "Invalid code", type: "error" }),
   })
 
   const disableMutation = useMutation({
@@ -70,13 +70,13 @@ export function TwoFactorContent() {
       if (error) throw new Error(error.message)
     },
     onSuccess: () => {
-      toast.add({ title: "2FA disabled", type: "success" })
+      toast({ title: "2FA disabled", type: "success" })
       refetch()
       setShowDisable(false)
       setDisablePassword("")
     },
     onError: (err: { message?: string }) =>
-      toast.add({ title: err.message || "Failed", type: "error" }),
+      toast({ title: err.message || "Failed", type: "error" }),
   })
 
   function downloadBackupCodes() {

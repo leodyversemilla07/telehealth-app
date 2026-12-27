@@ -68,7 +68,7 @@ export default function AboutPage() {
   const handleContactSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!name || !email || !message) {
-      toast.add({
+      toast({
         title: "Please fill in all required fields",
         type: "error",
       })
@@ -78,7 +78,7 @@ export default function AboutPage() {
     setIsSubmitting(true)
     setTimeout(() => {
       setIsSubmitting(false)
-      toast.add({
+      toast({
         title: "Message sent! Our support team will get back to you shortly.",
         type: "success",
       })

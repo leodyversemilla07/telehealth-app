@@ -33,7 +33,8 @@ describe("RoleDialog", () => {
     )
     expect(screen.getByText("Change User Role")).toBeDefined()
     expect(screen.getByText("Pat Doe")).toBeDefined()
-    expect(screen.getByText("PATIENT")).toBeDefined()
+    // UI SDK Select also renders a hidden form-input textarea with the value.
+    expect(screen.getByText("PATIENT", { selector: "strong" })).toBeDefined()
   })
 
   it("disables confirm when the role is unchanged", () => {

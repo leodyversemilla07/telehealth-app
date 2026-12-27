@@ -21,7 +21,7 @@
 
 ## Overview
 
-The web app is a Next.js 16 App Router application built with React 19, Tailwind CSS v4, and Base UI. It provides three authenticated portals behind a shared public site:
+The web app is a Next.js 16 App Router application built with React 19, Tailwind CSS v4, and UI SDK. It provides three authenticated portals behind a shared public site:
 
 - **Patients** discover doctors, book and manage appointments, attend video consultations, chat with their care team, review records and prescriptions, run an AI-assisted symptom check, and manage their profile and privacy settings.
 - **Doctors** register with PRC credentials, publish availability, work through consultation queues, chart SOAP notes, issue prescriptions, review patient history, and message patients.
@@ -81,22 +81,22 @@ The app talks to the NestJS API through same-origin `/api/*` rewrites by default
 
 ## Tech stack
 
-| Layer                  | Technology                                               |
-| ---------------------- | -------------------------------------------------------- |
-| Framework              | Next.js 16.4 App Router, Turbopack                       |
-| UI runtime             | React 19.3                                               |
-| Language               | TypeScript 6                                             |
-| Styling                | Tailwind CSS v4, Base UI primitives from `@workspace/ui` |
-| Icons                  | Lucide React                                             |
-| Data fetching          | TanStack Query 5, tRPC 11 client, typed REST client      |
-| Real-time              | Socket.IO client                                         |
-| Video                  | LiveKit Components and `livekit-client`                  |
-| Auth                   | Better Auth client SDK                                   |
-| Forms and validation   | Shared Zod schemas from `@workspace/shared`              |
-| Theming                | `next-themes`                                            |
-| Unit testing           | Vitest 5, jsdom, Testing Library                         |
-| End-to-end testing     | Playwright 1.64                                          |
-| Formatting and linting | Biome 2                                                  |
+| Layer                  | Technology                                              |
+| ---------------------- | ------------------------------------------------------- |
+| Framework              | Next.js 16.4 App Router, Turbopack                      |
+| UI runtime             | React 19.3                                              |
+| Language               | TypeScript 6                                            |
+| Styling                | Tailwind CSS v4, UI SDK primitives from `@workspace/ui` |
+| Icons                  | Lucide React                                            |
+| Data fetching          | TanStack Query 5, tRPC 11 client, typed REST client     |
+| Real-time              | Socket.IO client                                        |
+| Video                  | LiveKit Components and `livekit-client`                 |
+| Auth                   | Better Auth client SDK                                  |
+| Forms and validation   | Shared Zod schemas from `@workspace/shared`             |
+| Theming                | `next-themes`                                           |
+| Unit testing           | Vitest 5, jsdom, Testing Library                        |
+| End-to-end testing     | Playwright 1.64                                         |
+| Formatting and linting | Biome 2                                                 |
 
 ## Route map
 
@@ -424,7 +424,7 @@ The API issues room-scoped tokens through `POST /api/video/join`; the browser co
 ## Design system
 
 - Tailwind CSS v4 tokens and global styles come from `@workspace/ui/globals.css`
-- Base UI primitives provide accessible dialogs, menus, tabs, and form controls
+- UI SDK primitives provide accessible dialogs, menus, tabs, and form controls
 - Shared components live in `packages/ui` and are re-exported through `@workspace/ui`
 - Lucide React supplies outline icons
 - `next-themes` handles light, dark, and system modes without a flash

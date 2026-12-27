@@ -7,10 +7,9 @@ import {
   PopoverTrigger,
 } from "@workspace/ui/components/popover"
 import { cn } from "@workspace/ui/lib/utils"
-import { format, parseISO } from "date-fns"
+import { format, isValid, parseISO } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 import * as React from "react"
-import type { DateRange } from "react-day-picker"
 
 export interface DateRangePickerProps {
   from?: string // YYYY-MM-DD
@@ -22,6 +21,12 @@ export interface DateRangePickerProps {
   id?: string
 }
 
+function parseDateValue(value?: string) {
+  if (!value) return null
+  const parsed = parseISO(value)
+  return isValid(parsed) ? parsed : null
+}
+
 export function DateRangePicker({
   from,
   to,
@@ -31,31 +36,20 @@ export function DateRangePicker({
   disabled,
   id,
 }: DateRangePickerProps) {
-  const dateRange: DateRange | undefined = React.useMemo(() => {
-    if (!from && !to) return undefined
-    return {
-      from: from ? parseISO(from) : undefined,
-      to: to ? parseISO(to) : undefined,
-    }
-  }, [from, to])
-
-  const handleSelect = (range: DateRange | undefined) => {
-    if (!onChange) return
-    onChange({
-      from: range?.from ? format(range.from, "yyyy-MM-dd") : undefined,
-      to: range?.to ? format(range.to, "yyyy-MM-dd") : undefined,
-    })
-  }
+  const fromDate = React.useMemo(() => parseDateValue(from), [from])
+  const toDate = React.useMemo(() => parseDateValue(to), [to])
 
   const displayLabel = React.useMemo(() => {
-    if (dateRange?.from) {
-      if (dateRange.to) {
-        return `${format(dateRange.from, "MMM d, yyyy")} – ${format(dateRange.to, "MMM d, yyyy")}`
-      }
-      return format(dateRange.from, "MMM d, yyyy")
+    if (!fromDate) return null
+    if (toDate) {
+      return `${format(fromDate, "MMM d, yyyy")} – ${format(toDate, "MMM d, yyyy")}`
     }
-    return null
-  }, [dateRange])
+    return format(fromDate, "MMM d, yyyy")
+  }, [fromDate, toDate])
+
+  const calendarValue: [string, string] | null =
+    fromDate && toDate && from && to ? [from, to] : null
+  const defaultMonth = from?.slice(0, 7) ?? to?.slice(0, 7)
 
   return (
     <Popover>
@@ -74,11 +68,17 @@ export function DateRangePicker({
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar
           mode="range"
-          defaultMonth={dateRange?.from}
-          selected={dateRange}
-          onSelect={handleSelect}
-          numberOfMonths={2}
-          autoFocus
+          defaultMonth={defaultMonth}
+          value={calendarValue}
+          onValueChange={(next) => {
+            if (!onChange) return
+            if (Array.isArray(next) && next.length === 2) {
+              onChange({ from: next[0], to: next[1] })
+            } else {
+              onChange({})
+            }
+          }}
+          months={2}
         />
       </PopoverContent>
     </Popover>

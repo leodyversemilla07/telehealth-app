@@ -98,11 +98,11 @@ export function MedicalDocumentsCard({
 
   const handleUpload = () => {
     if (!file) {
-      toast.add({ title: "Please choose a file to upload", type: "error" })
+      toast({ title: "Please choose a file to upload", type: "error" })
       return
     }
     if (file.size > DEFAULT_MB * 1024 * 1024) {
-      toast.add({
+      toast({
         title: `File is too large. Max allowed size is ${DEFAULT_MB}MB.`,
         type: "error",
       })
@@ -112,7 +112,7 @@ export function MedicalDocumentsCard({
       { appointmentId, type: type || undefined, file },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Document uploaded successfully",
             type: "success",
           })
@@ -121,7 +121,7 @@ export function MedicalDocumentsCard({
           if (fileInputRef.current) fileInputRef.current.value = ""
         },
         onError: (err) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to upload document",
             type: "error",
           })

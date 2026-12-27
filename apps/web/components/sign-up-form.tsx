@@ -95,7 +95,7 @@ export function SignUpForm({
           ),
       })
       if (result.success)
-        toast.add({ title: "Account created successfully!", type: "success" })
+        toast({ title: "Account created successfully!", type: "success" })
       return result
     },
     { error: null, success: false, email: "", role: "PATIENT" },
@@ -155,7 +155,7 @@ export function SignUpForm({
 
                 if (error) {
                   setVerificationState("idle")
-                  toast.add({
+                  toast({
                     title:
                       error.message ??
                       "Could not resend the verification email.",
@@ -165,7 +165,7 @@ export function SignUpForm({
                 }
 
                 setVerificationState("sent")
-                toast.add({
+                toast({
                   title: "Verification email sent. Please check your inbox.",
                   type: "success",
                 })

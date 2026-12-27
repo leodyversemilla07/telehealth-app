@@ -151,7 +151,7 @@ export default function DoctorConsultationDetailPage() {
 
   // Handle Video Calling End (F-CONSULT-06: Terminate room cleanly on server)
   const handleEndCall = () => {
-    toast.add({
+    toast({
       title: "Terminating virtual consultation session...",
       type: "loading",
       ...{
@@ -162,22 +162,22 @@ export default function DoctorConsultationDetailPage() {
       { appointmentId },
       {
         onSuccess: () => {
-          toast.close("video-end-doc")
+          toast.dismiss("video-end-doc")
           saveCallToken(null)
           saveCallUrl(null)
           setHasEndedCall(true)
-          toast.add({
+          toast({
             title: "Consultation room closed successfully.",
             type: "success",
           })
           refetchAppt()
         },
         onError: (err: Error) => {
-          toast.close("video-end-doc")
+          toast.dismiss("video-end-doc")
           // Fallback cleanup of local state so the doctor is not stuck
           saveCallToken(null)
           saveCallUrl(null)
-          toast.add({
+          toast({
             title: err.message || "Cleaned up local connection state.",
             type: "warning",
           })
@@ -189,7 +189,7 @@ export default function DoctorConsultationDetailPage() {
 
   // Handle Video Calling Init
   const handleJoinCall = () => {
-    toast.add({
+    toast({
       title: "Initializing secure Webrtc room context...",
       type: "loading",
       ...{
@@ -201,17 +201,17 @@ export default function DoctorConsultationDetailPage() {
       { appointmentId },
       {
         onSuccess: (data) => {
-          toast.close("video-join-doc")
+          toast.dismiss("video-join-doc")
           if (data.token && data.url) {
             saveCallToken(data.token)
             saveCallUrl(data.url)
-            toast.add({
+            toast({
               title: "Admitted to virtual consult room!",
               type: "success",
             })
             refetchAppt()
           } else {
-            toast.add({
+            toast({
               title:
                 "Invalid token signature returned from room token authority",
               type: "error",
@@ -219,8 +219,8 @@ export default function DoctorConsultationDetailPage() {
           }
         },
         onError: (err: Error) => {
-          toast.close("video-join-doc")
-          toast.add({
+          toast.dismiss("video-join-doc")
+          toast({
             title:
               err.message || "Failed to initialize Webrtc relay connection",
             type: "error",
@@ -234,7 +234,7 @@ export default function DoctorConsultationDetailPage() {
   const handleAddMedication = (e: React.FormEvent) => {
     e.preventDefault()
     if (!medName || !medDosage || !medFreq || !medDur) {
-      toast.add({
+      toast({
         title: "Medication Name, Dosage, Frequency, and Duration are required",
         type: "error",
       })
@@ -255,7 +255,7 @@ export default function DoctorConsultationDetailPage() {
     setMedFreq("")
     setMedDur("")
     setMedInst("")
-    toast.add({ title: "Medication added to draft chart", type: "success" })
+    toast({ title: "Medication added to draft chart", type: "success" })
   }
 
   // Medication Deleting
@@ -268,7 +268,7 @@ export default function DoctorConsultationDetailPage() {
     e.preventDefault()
 
     if (!diagnosis) {
-      toast.add({
+      toast({
         title: "A diagnostic assessment is required before finalizing.",
         type: "error",
       })
@@ -281,7 +281,7 @@ export default function DoctorConsultationDetailPage() {
   // Execute chart finalization after confirmation
   const handleConfirmFinalize = async () => {
     setShowFinalizeDialog(false)
-    toast.add({
+    toast({
       title: "Processing clinical signature...",
       type: "loading",
       ...{ id: "chart-sub" },
@@ -305,7 +305,7 @@ export default function DoctorConsultationDetailPage() {
         })),
       })
 
-      toast.add({
+      toast({
         title: "Clinical chart successfully signed and encrypted!",
         type: "success",
         ...{
@@ -319,7 +319,7 @@ export default function DoctorConsultationDetailPage() {
         err instanceof Error
           ? err.message
           : "Failed to finalize consultation chart."
-      toast.add({
+      toast({
         title: message,
         type: "error",
         ...{

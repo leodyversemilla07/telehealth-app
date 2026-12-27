@@ -65,7 +65,7 @@ export function ConsultationRoom({
     // their video is absent. Microphone failure is left to LiveKit's own UI.
     if (kind === "videoinput" && !audioOnly) {
       setAudioOnly(true)
-      toast.add({
+      toast({
         title: "Camera unavailable — continuing with audio only.",
         type: "warning",
       })

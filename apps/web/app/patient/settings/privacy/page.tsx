@@ -72,7 +72,7 @@ export default function PrivacyConsentPage() {
     setIsDeleting(true)
     try {
       await deleteAccount.mutateAsync()
-      toast.add({
+      toast({
         title: "Your account has been deactivated and anonymized.",
         type: "success",
       })
@@ -83,7 +83,7 @@ export default function PrivacyConsentPage() {
       }
       router.push("/")
     } catch (err) {
-      toast.add({
+      toast({
         title: err instanceof Error ? err.message : "Failed to delete account.",
         type: "error",
       })
@@ -101,7 +101,7 @@ export default function PrivacyConsentPage() {
       { consentType: consentType as ConsentType, granted },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: granted
               ? "Consent granted successfully"
               : "Consent revoked successfully",
@@ -109,7 +109,7 @@ export default function PrivacyConsentPage() {
           })
         },
         onError: (err: { message?: string }) => {
-          toast.add({
+          toast({
             title: err.message || "Failed to update consent preference",
             type: "error",
           })
@@ -148,12 +148,12 @@ export default function PrivacyConsentPage() {
       link.click()
       link.remove()
       URL.revokeObjectURL(url)
-      toast.add({
+      toast({
         title: `Consent history exported (${file.recordCount} record(s)).`,
         type: "success",
       })
     } catch (err) {
-      toast.add({
+      toast({
         title: err instanceof Error ? err.message : "The export failed.",
         type: "error",
       })

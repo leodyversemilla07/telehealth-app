@@ -74,7 +74,7 @@ The monorepo is organized around a typed tRPC/REST API, a Next.js application, a
 
 | Area         | Technology                                                                                                                   |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Frontend     | Next.js 16 (App Router, Turbopack), React 19, Tailwind CSS v4, Base UI, TanStack Query, Socket.IO client, LiveKit Components |
+| Frontend     | Next.js 16 (App Router, Turbopack), React 19, Tailwind CSS v4, UI SDK, TanStack Query, Socket.IO client, LiveKit Components |
 | Backend      | NestJS 12, Express 5, tRPC 11, Zod, Pino, Socket.IO                                                                          |
 | Data         | PostgreSQL 16, Prisma ORM 8, Redis (optional for shared rate limits, cache, and Socket.IO rooms)                             |
 | Auth         | Better Auth 1.7 — email/password, email verification, TOTP 2FA, account lockout, RBAC                                        |
@@ -115,7 +115,7 @@ telehealth-app/
 │   ├── env/                 # Root .env loader and validation
 │   ├── shared/              # Shared Zod schemas, types, and utilities
 │   ├── typescript-config/   # Shared TypeScript configuration
-│   └── ui/                  # Base UI + Tailwind component library
+│   └── ui/                  # UI SDK + Tailwind component library
 ├── docs/                    # Software requirements and design system
 ├── .github/workflows/       # CI, E2E, and Dependabot auto-merge
 ├── turbo.json

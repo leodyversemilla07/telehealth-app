@@ -4,7 +4,6 @@ import { headers } from "next/headers"
 
 import "@workspace/ui/globals.css"
 import { Toaster } from "@workspace/ui/components/toast"
-import { TooltipProvider } from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
 import { SkipToContent } from "@/components/skip-to-content"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -103,7 +102,7 @@ export default async function RootLayout({
         <SkipToContent />
         <ThemeProvider nonce={nonce}>
           <TRPCReactProvider>
-            <TooltipProvider>{children}</TooltipProvider>
+            {children}
             <Toaster />
           </TRPCReactProvider>
         </ThemeProvider>

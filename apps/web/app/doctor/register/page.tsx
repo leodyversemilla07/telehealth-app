@@ -221,7 +221,7 @@ export default function DoctorRegisterPage() {
       // Send the null-normalized payload (empty strings would fail the
       // API's ISO 8601 / decimal validation on optional fields).
       await trpcClient.doctors.register.mutate(formAsPayload(form))
-      toast.add({ title: "Application submitted for review!", type: "success" })
+      toast({ title: "Application submitted for review!", type: "success" })
       const submitted = formAsApplication(form)
       setForm(EMPTY_FORM)
       // Registering flips the DB role to DOCTOR; the session token still

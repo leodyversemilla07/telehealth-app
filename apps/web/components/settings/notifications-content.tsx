@@ -50,13 +50,13 @@ export function NotificationsContent() {
       { [key]: !prefs[key] },
       {
         onSuccess: () => {
-          toast.add({
+          toast({
             title: "Notification preferences updated",
             type: "success",
           })
         },
         onError: () => {
-          toast.add({ title: "Failed to update preferences", type: "error" })
+          toast({ title: "Failed to update preferences", type: "error" })
         },
       },
     )
