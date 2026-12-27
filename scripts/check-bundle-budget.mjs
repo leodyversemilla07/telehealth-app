@@ -13,6 +13,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import process from "node:process"
+import { runInNewContext } from "node:vm"
 import { gzipSync } from "node:zlib"
 
 // The script lives in the repo-root scripts/ directory; the web app is the
@@ -82,20 +83,37 @@ for (const { route, dir, budgetKb } of BUDGETS) {
     "page_client-reference-manifest.js",
   )
   if (!existsSync(manifestPath)) {
-    console.warn(`⚠ ${route}: no client manifest found — skipped`)
+    console.error(`${route}: no client manifest found`)
+    failed = true
     continue
   }
 
-  const manifest = readFileSync(manifestPath, "utf8")
+  // Turbopack can encode chunk paths as concatenations in the generated JS.
+  // Read the resolved manifest from this project's build output.
+  const context = {}
+  runInNewContext(readFileSync(manifestPath, "utf8"), context, {
+    filename: manifestPath,
+    timeout: 1_000,
+  })
+  const manifest = JSON.stringify(context.__RSC_MANIFEST ?? {})
   const chunks = [
     ...new Set(manifest.match(/static\/chunks\/[^"']+\.js/g) ?? []),
   ]
+  if (chunks.length === 0) {
+    console.error(`${route}: no JavaScript chunks found in the client manifest`)
+    failed = true
+    continue
+  }
 
   let raw = 0
   let gzip = 0
   for (const chunk of chunks) {
-    const file = path.join(NEXT_DIR, chunk.replace(/^\.\//, ""))
-    if (!existsSync(file)) continue
+    const file = path.join(NEXT_DIR, chunk)
+    if (!existsSync(file)) {
+      console.error(`${route}: missing JavaScript chunk ${chunk}`)
+      failed = true
+      continue
+    }
     const bytes = readFileSync(file)
     raw += bytes.length
     gzip += gzipSync(bytes).length
@@ -124,8 +142,7 @@ for (const result of results) {
 
 if (failed) {
   console.error(
-    "\nBundle budget exceeded. Split the offending route's heavy dependencies " +
-      "(dynamic import) or raise the budget deliberately.",
+    "\nBundle budget check failed. Review the missing files or over-budget routes above.",
   )
   process.exit(1)
 }

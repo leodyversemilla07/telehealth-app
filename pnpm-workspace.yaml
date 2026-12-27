@@ -4,20 +4,12 @@ packages:
 
 # Security-pinned transitive deps (pnpm >=10 settings live here, not in
 # package.json):
-#  - ws: engine.io 6.6.8 caps it at the vulnerable ~8.20.1, and pnpm's
-#    `update` refuses to bump the transitive engine.io to the version that
-#    admits ws ~8.21.0, so we pin the patched ws directly.
-#  - jsdom>undici: jsdom (via vitest, misdeclared as a prod dep by
-#    better-auth / isomorphic-dompurify) pins undici 7.27.2; the advisory
-#    fixes land in 7.29.1, which is inside jsdom's ^7.25.0 range. The scoped
-#    override forces the in-range patched version (8.x would break jsdom:
-#    it needs the removed undici/lib/handler/wrap-handler.js).
+#  - ws and engine.io: keep Socket.IO's client and server transports on
+#    patched releases.
 #  - fast-uri: ajv@8.18.0 (NestJS CLI tooling) pins 3.1.x, which trails a
 #    string of advisories (authority injection, host confusion, case
 #    normalization); 3.1.8 is the current patched 3.x (4.x is a forced
 #    major we don't need).
-#  - engine.io: socket.io@4.8.4 admits 6.6.8, below the DoS fix
-#    (>=6.6.10); 6.6.10 stays in the ~6.6 range socket.io wants.
 #  - multer, mysql2, and qs: framework/auth transitive ranges currently
 #    resolve vulnerable releases; force the advisory's patched versions.
 #  - js-yaml: keep each transitive consumer on its existing major while
@@ -28,9 +20,8 @@ packages:
 #  - nanoid@3: postcss (via next/tailwind/vite) resolves 3.3.17, below the
 #    GHSA fix (>=3.3.18); scoped to 3.x so a future nanoid 4/5 consumer is
 #    untouched.
-#  - better-auth>next: better-auth pulls next 16.3.5 (<16.3.6 RCE fix) into
-#    api/auth/db workspaces; force the web's 16.4.0 (dev-only there, never
-#    imported by the API).
+#  - better-auth>next: keep the optional Next.js dependency on the web
+#    app's patched release across workspaces.
 #  - proxy-addr: express (api) / MCP SDK (shadcn tooling) resolve 2.0.7,
 #    below the IP-spoofing fix (>=2.0.8).
 #  - handlebars: ts-jest (dev) pins 4.7.9, below the AST-injection fixes
@@ -39,16 +30,13 @@ packages:
 #    (1.x→1.1.21, 2.x→2.1.7, 5.x→5.0.12); all dev-only via jest/shadcn.
 #  - source-map-js: magicast (Prisma config loader) resolves 1.2.1, below
 #    the fix (>=1.2.2); verified `prisma generate` still runs.
-#  - sharp: better-auth>next resolves 0.35.4; force the 0.35.5 the web
-#    already runs.
-#  - @modelcontextprotocol/sdk: shadcn tooling resolves 1.30.0, below the
-#    fix (>=1.31.0); dev CLI only.
-#  - shadcn/@dotenvx undici: the jsdom-scoped pin doesn't cover undici
-#    copies under the shadcn CLI tree (dev only); pin those parents too.
+#  - sharp: keep Next.js and the web app on the same patched release.
+#  - semver@6: keep older Babel consumers on the patched 6.x release.
+#  - shadcn/@dotenvx undici: pin the CLI's dev-only Undici copies.
 #    express-rate-limit/socks>ip-address, shadcn>postcss-selector-parser,
 #    pino-pretty>fast-copy and iso-dompurify>dompurify are the same story:
 #    dev/tooling-time transitives with patch-level fixes, except dompurify
-#    (low, sanitizer — patch release, no API change).
+#    (used by the API sanitizer).
 #  - ACCEPTED (no patched release upstream, all dev-only): braces<=3.0.3
 #    (stack-exhaustion via shadcn tooling) and sprintf-js<=1.1.3 (DoS via
 #    unbounded precision). Revisit if a fix lands or they reach prod paths.
@@ -67,37 +55,36 @@ packages:
 #    (comma-format DoS), vite 8.3.5 (launch-editor escaping), dompurify
 #    3.4.17 (SAFE_FOR_TEMPLATES bypass), undici 7.30.1 (EventSource DoS).
 overrides:
-  ws: 8.21.2
-  jsdom>undici: 7.30.1
+  ws: 8.23.0
   shadcn>undici: 7.30.1
   '@dotenvx/dotenvx>undici': 7.30.1
   '@shadcn/registry>undici': 7.30.1
   fast-uri: 3.1.9
   multer: 2.5.0
-  mysql2: 3.23.1
+  mysql2: 3.25.0
   qs: 6.17.1
   body-parser: 2.4.0
   js-yaml@3: 3.15.2
   js-yaml@4: 4.3.2
   hono: 4.13.7
   socket.io-parser: 4.2.7
-  engine.io: 6.6.10
+  engine.io: 6.6.13
   '@nestjs/swagger>js-yaml': 5.4.1
-  vite: 8.3.5
+  vite: 8.3.7
   nanoid@3: 3.3.18
-  better-auth>next: 16.4.3
+  better-auth>next: 16.5.3
   proxy-addr: 2.0.8
   handlebars: 4.7.10
   brace-expansion@1: 1.1.21
   brace-expansion@2: 2.1.7
   brace-expansion@5: 5.0.12
   source-map-js: 1.2.2
-  sharp: 0.35.5
-  '@modelcontextprotocol/sdk': 1.31.0
+  sharp: 0.35.6
+  semver@6: 6.3.2
   ip-address: 10.7.7
   fast-copy: 4.1.0
   postcss-selector-parser: 7.1.6
-  isomorphic-dompurify>dompurify: 3.4.17
+  isomorphic-dompurify>dompurify: 3.5.0
   # Better Auth still advertises optional Prisma 7 peers. This repo uses
   # @prisma/orm-better-auth against Prisma ORM 8, so strip those optional
   # peers instead of letting pnpm auto-install the legacy packages.
@@ -105,6 +92,11 @@ overrides:
   'better-auth>prisma:peer': '-'
   '@better-auth/prisma-adapter>@prisma/client:peer': '-'
   '@better-auth/prisma-adapter>prisma:peer': '-'
+# nestjs-trpc pins an exact rxjs 7.8.1 peer; the API runs 7.8.2, which is the
+# same minor line and satisfies every other NestJS peer.
+peerDependencyRules:
+  allowedVersions:
+    'nestjs-trpc>rxjs': '7.8.2'
 allowBuilds:
   '@nestjs/core': true
   '@parcel/watcher': true
