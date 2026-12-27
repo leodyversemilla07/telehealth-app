@@ -5,19 +5,17 @@ import {
   type Prisma8Mock,
   queryWhere,
 } from "@test/mocks/prisma8"
-import webPush from "web-push"
+import { sendNotification, setVapidDetails } from "web-push"
 import { PrismaService } from "../prisma/prisma.service"
 import { PushService } from "./push.service"
 
 jest.mock("web-push", () => ({
-  __esModule: true,
-  default: {
-    setVapidDetails: jest.fn(),
-    sendNotification: jest.fn(),
-  },
+  setVapidDetails: jest.fn(),
+  sendNotification: jest.fn(),
 }))
 
-const sendNotificationMock = webPush.sendNotification as jest.Mock
+const setVapidDetailsMock = setVapidDetails as jest.Mock
+const sendNotificationMock = sendNotification as jest.Mock
 
 describe("PushService", () => {
   let service: PushService
@@ -56,7 +54,7 @@ describe("PushService", () => {
     it("should configure VAPID when both keys are present", () => {
       service.onModuleInit()
 
-      expect(webPush.setVapidDetails).toHaveBeenCalledWith(
+      expect(setVapidDetailsMock).toHaveBeenCalledWith(
         "mailto:admin@telehealth.app",
         "public-key",
         "private-key",
@@ -71,7 +69,7 @@ describe("PushService", () => {
 
       service.onModuleInit()
 
-      expect(webPush.setVapidDetails).not.toHaveBeenCalled()
+      expect(setVapidDetailsMock).not.toHaveBeenCalled()
       expect(service.isConfigured()).toBe(false)
       expect(service.getVapidPublicKey()).toBeNull()
     })

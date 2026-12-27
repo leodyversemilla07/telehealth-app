@@ -94,9 +94,13 @@ overrides:
   '@better-auth/prisma-adapter>prisma:peer': '-'
 # nestjs-trpc pins an exact rxjs 7.8.1 peer; the API runs 7.8.2, which is the
 # same minor line and satisfies every other NestJS peer.
+# @nestjs/schematics 12.1.0 pulls @angular-devkit/core 22.3.0, whose optional
+# watcher peer asks for chokidar 6 while @nestjs/cli pins chokidar 5.0.0.
+# Nest's build and watch flows use the CLI's own chokidar, not devkit's.
 peerDependencyRules:
   allowedVersions:
     'nestjs-trpc>rxjs': '7.8.2'
+    '@angular-devkit/core>chokidar': '5.0.0'
 allowBuilds:
   '@nestjs/core': true
   '@parcel/watcher': true

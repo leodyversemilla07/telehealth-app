@@ -1,6 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
-import webPush, { type PushSubscription as WebPushSubscription } from "web-push"
+import {
+  sendNotification,
+  setVapidDetails,
+  type PushSubscription as WebPushSubscription,
+} from "web-push"
 import type { Env } from "../config/env.validation"
 import { PrismaService } from "../prisma/prisma.service"
 
@@ -31,7 +35,7 @@ export class PushService implements OnModuleInit {
       "mailto:admin@telehealth.app"
 
     if (publicKey && privateKey) {
-      webPush.setVapidDetails(subject, publicKey, privateKey)
+      setVapidDetails(subject, publicKey, privateKey)
       this.vapidConfigured = true
       this.logger.log("Web Push VAPID configured")
     } else {
@@ -117,7 +121,7 @@ export class PushService implements OnModuleInit {
             endpoint: sub.endpoint,
             keys: { p256dh: sub.p256dh, auth: sub.auth },
           }
-          return webPush.sendNotification(pushSub, message)
+          return sendNotification(pushSub, message)
         },
       ),
     )
