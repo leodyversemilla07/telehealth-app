@@ -16,6 +16,7 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
 import { Bell, BellOff, BellRing, CheckCheck } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 import {
   useMarkAllAsRead,
@@ -28,6 +29,7 @@ import { usePushNotifications } from "@/hooks/use-push-notifications"
 import { toDate } from "@/lib/dates"
 
 export function NotificationBell() {
+  const router = useRouter()
   const [isOpen, setIsOpen] = useState(false)
   const push = usePushNotifications()
 
@@ -146,6 +148,23 @@ export function NotificationBell() {
                 onClick={() => {
                   if (!notification.isRead) {
                     markReadMutation.mutate({ id: notification.id })
+                  }
+
+                  // Older booking notifications predate stored links. Keep those
+                  // useful by opening the appointments list instead.
+                  const targetUrl =
+                    notification.url ??
+                    (notification.title === "Appointment Booked Successfully"
+                      ? "/patient/appointments"
+                      : null)
+
+                  // Only navigate to same-origin, root-relative app paths.
+                  if (
+                    targetUrl?.startsWith("/") &&
+                    new URL(targetUrl, window.location.origin).origin ===
+                      window.location.origin
+                  ) {
+                    router.push(targetUrl)
                   }
                 }}
               >

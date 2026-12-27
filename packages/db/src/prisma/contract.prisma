@@ -273,6 +273,7 @@ namespace public {
     type      pg.enum(NotificationType)
     title     String
     body      String?
+    url       String?
     isRead    Boolean                       @default(false)
     readAt    DateTime(storage: timestamp)?
     createdAt DateTime(storage: timestamp)  @default(now()) @onCreate(now())

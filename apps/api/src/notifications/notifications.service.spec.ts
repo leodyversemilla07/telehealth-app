@@ -195,6 +195,38 @@ describe("NotificationsService", () => {
       })
     })
 
+    it("should persist and include an optional URL in browser push payloads", async () => {
+      notificationPreference().first.mockResolvedValue(null)
+      notification().create.mockResolvedValue({
+        id: "n3",
+        userId: "u1",
+        type: "APPOINTMENT_CONFIRMATION",
+        title: "Appointment Booked Successfully",
+        url: "/patient/appointments/appt-1",
+      })
+
+      await service.createNotification(
+        "u1",
+        "APPOINTMENT_CONFIRMATION",
+        "Appointment Booked Successfully",
+        "Booked",
+        "/patient/appointments/appt-1",
+      )
+
+      expect(notification().create).toHaveBeenCalledWith({
+        userId: "u1",
+        type: "APPOINTMENT_CONFIRMATION",
+        title: "Appointment Booked Successfully",
+        body: "Booked",
+        url: "/patient/appointments/appt-1",
+      })
+      expect(push.sendToUser).toHaveBeenCalledWith("u1", {
+        title: "Appointment Booked Successfully",
+        body: "Booked",
+        url: "/patient/appointments/appt-1",
+      })
+    })
+
     it("should create notification without body", async () => {
       notificationPreference().first.mockResolvedValue(null)
       notification().create.mockResolvedValue({

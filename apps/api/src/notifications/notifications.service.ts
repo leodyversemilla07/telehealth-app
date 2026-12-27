@@ -113,6 +113,7 @@ export class NotificationsService {
     type: NotificationType,
     title: string,
     body?: string,
+    url?: string,
   ) {
     // Check user's notification preferences before creating
     const prefs = await this.getPreferences(userId)
@@ -137,17 +138,20 @@ export class NotificationsService {
       type,
       title,
       body,
+      ...(url ? { url } : {}),
     })
 
     if (prefs.pushEnabled) {
       this.socket.emitToUser(userId, "notification", notification)
 
       // Fire-and-forget browser push (non-blocking)
-      this.push.sendToUser(userId, { title, body }).catch((err) => {
-        this.logger.warn(
-          `Push notification failed for user ${userId}: ${err instanceof Error ? err.message : String(err)}`,
-        )
-      })
+      this.push
+        .sendToUser(userId, { title, body, ...(url ? { url } : {}) })
+        .catch((err) => {
+          this.logger.warn(
+            `Push notification failed for user ${userId}: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        })
     }
 
     return notification

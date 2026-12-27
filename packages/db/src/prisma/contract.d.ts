@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'a27a824b1621727b636da3f3665309ee5addb96735e1129d34ced65076ac45af'>;
+  StorageHashBase<'930dd196f52452eb7a063dd666f89df27b488cd711795e539a8a529fbecf6afa'>;
 export type ExecutionHash =
   ExecutionHashBase<'594fe0b6730724fc91226b48a1596ebfff88361e300c574f100fa58fa903bb46'>;
 export type ProfileHash =
@@ -600,6 +600,7 @@ export namespace Models {
     readAt: FieldOutputTypes['public']['Notification']['readAt'];
     title: FieldOutputTypes['public']['Notification']['title'];
     type: FieldOutputTypes['public']['Notification']['type'];
+    url: FieldOutputTypes['public']['Notification']['url'];
     userId: FieldOutputTypes['public']['Notification']['userId'];
     user: public_User;
     readonly [RelationKeys]?: 'user';
@@ -2263,6 +2264,12 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/enum@1';
                   readonly nullable: false;
                   readonly typeParams: { readonly typeName: 'NotificationType' };
+                  readonly many: false;
+                };
+                readonly url: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly userId: {
@@ -4360,6 +4367,10 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly typeName: 'NotificationType' };
                 };
               };
+              readonly url: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly userId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -4387,6 +4398,7 @@ type ContractBase = Omit<
                 readonly readAt: { readonly column: 'readAt' };
                 readonly title: { readonly column: 'title' };
                 readonly type: { readonly column: 'type' };
+                readonly url: { readonly column: 'url' };
                 readonly userId: { readonly column: 'userId' };
               };
             };

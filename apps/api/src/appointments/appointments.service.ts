@@ -474,6 +474,7 @@ export class AppointmentsService {
           "APPOINTMENT_CONFIRMATION",
           "New Appointment Booked",
           `Patient ${appointmentPatient.name ?? "Someone"} has booked a ${appointment.type.toLowerCase()} consultation with you on ${formattedTime}.`,
+          `/doctor/consultations/${appointment.id}`,
         )
         // Notify the Patient
         await this.notifications.createNotification(
@@ -481,6 +482,7 @@ export class AppointmentsService {
           "APPOINTMENT_CONFIRMATION",
           "Appointment Booked Successfully",
           `Your ${appointment.type.toLowerCase()} consultation with Dr. ${appointmentUser.name ?? "Doctor"} is booked for ${formattedTime}.`,
+          `/patient/appointments/${appointment.id}`,
         )
       }
     } catch (err) {

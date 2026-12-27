@@ -14,6 +14,7 @@ export interface Notification {
   id: string
   title: string
   body: string | null
+  url: string | null
   isRead: boolean
   readAt: string | null
   createdAt: string
