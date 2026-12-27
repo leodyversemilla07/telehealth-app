@@ -23,19 +23,11 @@
  * apply a provider event without a per-provider mapping table.
  */
 export type PaymentState =
-  | "pending"
-  | "paid"
-  | "failed"
-  | "refunded"
-  | "cancelled"
+  "pending" | "paid" | "failed" | "refunded" | "cancelled"
 
 /** What a canonical webhook event means. */
 export type PaymentEventType =
-  | "paid"
-  | "failed"
-  | "refunded"
-  | "pending"
-  | "expired"
+  "paid" | "failed" | "refunded" | "pending" | "expired"
 
 export interface CheckoutLine {
   /** Name shown to the patient on the gateway's checkout page. */

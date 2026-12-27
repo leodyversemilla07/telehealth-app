@@ -5,10 +5,7 @@ import { apiClient } from "@/lib/api-client"
 import { useTRPC } from "@/lib/trpc/client"
 
 export type MedicalDocumentType =
-  | "LAB_RESULT"
-  | "PRESCRIPTION"
-  | "IMAGING"
-  | "OTHER"
+  "LAB_RESULT" | "PRESCRIPTION" | "IMAGING" | "OTHER"
 
 export interface MedicalDocumentDto {
   id: string

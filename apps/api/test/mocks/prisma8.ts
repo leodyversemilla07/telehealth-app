@@ -674,12 +674,7 @@ export type NotificationType =
   (typeof NotificationType)[keyof typeof NotificationType]
 
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | { [key: string]: JsonValue }
-  | JsonValue[]
+  string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[]
 
 export type Db = Prisma8Mock
 

@@ -25,14 +25,14 @@
     "consent:notice:bump": "node scripts/bump-consent-notice.mjs --bump"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
-    "@nestjs/cli": "^11.0.24",
+    "@biomejs/biome": "^2.6.12",
+    "@nestjs/cli": "^12.1.0",
     "@workspace/typescript-config": "workspace:*",
     "concurrently": "^10.1.0",
-    "turbo": "^2.11.13",
+    "turbo": "^2.11.17",
     "typescript": "^6.0.3"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.31.0",
   "engines": {
     "node": ">=24 <26"
   }

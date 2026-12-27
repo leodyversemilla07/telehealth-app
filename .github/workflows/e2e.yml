@@ -55,7 +55,7 @@ jobs:
 
       - uses: pnpm/setup@v2
         with:
-          version: 12.23.0
+          version: 12.31.0
           runtime: node@24
           install: false
           cache: true

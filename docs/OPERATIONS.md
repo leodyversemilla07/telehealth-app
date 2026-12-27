@@ -3,7 +3,7 @@
 How to deploy, operate, verify and recover the Telehealth MVP.
 
 - **Stack:** Next.js 16 web (port 3000) → NestJS 12 API (port 3001) → PostgreSQL 16 + Redis 8 (optional for a single API instance)
-- **Runtime:** Node.js 24+, pnpm 12.23.0
+- **Runtime:** Node.js 24+, pnpm 12.31.0
 - **Processes:** built API (`pnpm --filter api start`) and built web server (`pnpm --filter web start`, or `apps/web/Procfile`)
 - **Source of truth for configuration:** the repository-root `.env` (shared by the apps and the Prisma CLI)
 

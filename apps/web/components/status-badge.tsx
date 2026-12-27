@@ -2,11 +2,7 @@ import { Badge } from "@workspace/ui/components/badge"
 import { cn } from "@workspace/ui/lib/utils"
 
 type AppointmentStatus =
-  | "BOOKED"
-  | "CONFIRMED"
-  | "IN_PROGRESS"
-  | "COMPLETED"
-  | "CANCELLED"
+  "BOOKED" | "CONFIRMED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED"
 
 const STATUS_STYLES: Record<AppointmentStatus, string> = {
   BOOKED: "text-info border-info bg-info/10",
