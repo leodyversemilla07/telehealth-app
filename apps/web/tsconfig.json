@@ -17,6 +17,7 @@
   "include": [
     "next-env.d.ts",
     "next.config.ts",
+    "vitest*.config.mts",
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts"

@@ -8,6 +8,11 @@ const WEB_URL = process.env.WEB_URL || "http://localhost:3000"
 // then only drives the browser and never starts local servers.
 const externalServers = process.env.E2E_EXTERNAL_SERVERS === "true"
 
+// CI builds the web app before running Playwright. Local runs can opt in to
+// the same production server after building, or use next dev for iteration.
+const productionWeb =
+  !!process.env.CI || process.env.E2E_WEB_PRODUCTION === "true"
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
@@ -39,9 +44,9 @@ export default defineConfig({
           env: { THROTTLE_LIMIT: "500" },
         },
         {
-          command: "pnpm --filter web run dev",
+          command: productionWeb ? "pnpm start" : "pnpm dev",
           url: WEB_URL,
-          reuseExistingServer: !process.env.CI,
+          reuseExistingServer: !productionWeb,
           timeout: 120_000,
         },
       ],

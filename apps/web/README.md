@@ -250,7 +250,7 @@ apps/web/
 ├── test/                       # Vitest setup and unit tests
 ├── next.config.mjs             # Rewrites, image config, security headers
 ├── proxy.ts                    # CSP and server-side route guards
-└── vitest.config.ts            # Unit test and coverage configuration
+└── vitest.config.mts           # Unit test and coverage configuration
 ```
 
 ## Getting started
@@ -442,7 +442,7 @@ pnpm --filter web test
 pnpm --filter web test:cov
 ```
 
-Vitest runs in jsdom with Testing Library. The suite covers dashboards, booking, the symptom checker, consultation room, admin dialogs, API client behavior, shared schemas, and domain hooks. Coverage gates are enforced at 71% statements, 60% branches, 66% functions, and 71% lines.
+Vitest runs in jsdom with React Testing Library and reads app aliases from `tsconfig.json`. Use it for functions, hooks, and synchronous components. Use Playwright for async Server Components and real App Router navigation, as recommended in the [Next.js testing guide](https://nextjs.org/docs/app/guides/testing). Coverage gates are 71% statements, 60% branches, 68% functions, and 72% lines.
 
 ### End-to-end tests
 
@@ -451,7 +451,9 @@ pnpm --filter web test:e2e
 pnpm --filter web test:e2e:ui
 ```
 
-Playwright starts both the API and web dev servers, runs Chromium with one worker, and retries twice in CI. Specs cover authentication, the appointment lifecycle, portal navigation, video consultation, and a production smoke path. The demo accounts and TOTP secret come from `packages/db/prisma/seed.ts`.
+Playwright starts the API and web dev servers locally. In CI, Playwright serves the prebuilt web app with `next start` to test production behavior. To use that mode locally, build the app and its workspace dependencies first, then set `E2E_WEB_PRODUCTION=true` when running `pnpm --filter web test:e2e`. Use a seeded test database for the authenticated specs.
+
+The suite runs Chromium with one worker and up to two retries in CI. It covers authentication, the appointment lifecycle, portal navigation, video consultation, and smoke checks. The demo accounts and TOTP secret come from `packages/db/prisma/seed.ts`.
 
 The `e2e` workflow runs against PostgreSQL and Redis on every pull request, on pushes to `main`, and nightly. The `ci` workflow runs formatting, linting, type-checking, unit tests, coverage, and a production build.
 

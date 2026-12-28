@@ -99,7 +99,7 @@ jobs:
         working-directory: apps/api
         run: pnpm run test:cov --silent
 
-      # Web unit coverage gate — vitest + v8 thresholds in vitest.config.ts
+      # Web unit coverage gate — vitest + v8 thresholds in vitest.config.mts
       # (anti-regression; raise toward API parity as page tests land).
       - name: Coverage gate (Web)
         working-directory: apps/web

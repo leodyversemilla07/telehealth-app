@@ -1,5 +1,6 @@
 import path from "node:path"
 import react from "@vitejs/plugin-react"
+import tsconfigPaths from "vite-tsconfig-paths"
 import { defineConfig } from "vitest/config"
 
 /**
@@ -12,7 +13,7 @@ import { defineConfig } from "vitest/config"
  * owner of "how much of this page is tested".
  */
 export default defineConfig({
-  plugins: [react()],
+  plugins: [tsconfigPaths(), react()],
   test: {
     environment: "jsdom",
     globals: true,
@@ -23,11 +24,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@": import.meta.dirname,
-      "@workspace/ui": path.resolve(
-        import.meta.dirname,
-        "../../packages/ui/src",
-      ),
+      // Match the unit suite's source resolution for the shared workspace.
       "@workspace/shared": path.resolve(
         import.meta.dirname,
         "../../packages/shared/src",

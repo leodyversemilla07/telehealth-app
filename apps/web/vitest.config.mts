@@ -1,15 +1,16 @@
 import path from "node:path"
 import react from "@vitejs/plugin-react"
+import tsconfigPaths from "vite-tsconfig-paths"
 import { defineConfig } from "vitest/config"
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [tsconfigPaths(), react()],
   test: {
     environment: "jsdom",
     globals: true,
     setupFiles: ["./test/setup.ts"],
     include: ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
-    // The axe suite runs separately (vitest.a11y.config.ts): it renders
+    // The axe suite runs separately (vitest.a11y.config.mts): it renders
     // pages to scan them for WCAG violations, which would otherwise pull
     // whole route files into the unit-coverage denominator.
     exclude: ["e2e/**", "node_modules/**", "test/a11y.test.tsx"],
@@ -35,11 +36,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@": import.meta.dirname,
-      "@workspace/ui": path.resolve(
-        import.meta.dirname,
-        "../../packages/ui/src",
-      ),
+      // Test shared source directly without requiring a prebuilt dist.
       "@workspace/shared": path.resolve(
         import.meta.dirname,
         "../../packages/shared/src",

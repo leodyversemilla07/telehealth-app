@@ -65,9 +65,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build workspace packages
-        # Same proven command as the ci job: turbo builds every package
-        # (nest + next + prisma deps) topologically, so start:dev / next dev
-        # resolve @telehealth/* dists on a fresh checkout.
+        # Build workspace dependencies and the production Next.js output
+        # that Playwright serves with next start in CI.
         run: pnpm build
 
       - name: Apply migrations
