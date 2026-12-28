@@ -13,6 +13,7 @@ import {
 } from "@test/mocks/prisma8"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { PrismaService } from "../prisma/prisma.service"
+import { createConsultationInput } from "./records.contracts"
 import { RecordsService } from "./records.service"
 
 describe("RecordsService", () => {
@@ -98,6 +99,67 @@ describe("RecordsService", () => {
       id: "apt-1",
     })
     expect(prisma.transaction).toHaveBeenCalledTimes(1)
+    expect(prisma.orm.public.Consultation.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        afterVisitInstructions: null,
+        followUpDate: null,
+      }),
+    )
+  })
+
+  it("publishes the validated summary with the chart without copying it to audit logs", async () => {
+    prisma.orm.public.DoctorProfile.first.mockResolvedValue({ id: "doc-1" })
+    prisma.orm.public.Appointment.first.mockResolvedValue({
+      id: "apt-1",
+      doctorId: "doc-1",
+      status: "COMPLETED",
+    })
+    prisma.orm.public.Consultation.first.mockResolvedValue(null)
+    prisma.orm.public.Consultation.create.mockResolvedValue({ id: "cons-1" })
+
+    await service.createConsultation(
+      "doctor-user",
+      createConsultationInput.parse({
+        appointmentId: "apt-1",
+        doctorNotes: "Clinical chart findings",
+        afterVisitSummary: {
+          instructions: "  Bring the results to your next visit.  ",
+          followUpDate: "2027-01-09",
+        },
+        prescriptions: [],
+      }),
+    )
+
+    expect(prisma.orm.public.Consultation.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        doctorNotes: "Clinical chart findings",
+        afterVisitInstructions: "Bring the results to your next visit.",
+        followUpDate: "2027-01-09",
+      }),
+    )
+    expect(
+      prisma.orm.public.Consultation.create.mock.calls[0][0],
+    ).not.toHaveProperty("prescriptions")
+    expect(auditLogs.createLog).toHaveBeenCalledTimes(1)
+    expect(auditLogs.createLog).toHaveBeenCalledWith(
+      "doctor-user",
+      "Created consultation",
+      "cons-1",
+      "Appointment: apt-1",
+    )
+  })
+
+  it.each([
+    { instructions: "   ", followUpDate: "2027-01-09" },
+    { instructions: "Bring the results.", followUpDate: "2027-02-30" },
+    { instructions: "a".repeat(2001) },
+  ])("rejects invalid after-visit summary input", (afterVisitSummary) => {
+    expect(
+      createConsultationInput.safeParse({
+        appointmentId: "apt-1",
+        afterVisitSummary,
+      }).success,
+    ).toBe(false)
   })
 
   it("createConsultation should create consultation with intake notes and prescriptions", async () => {
@@ -158,9 +220,11 @@ describe("RecordsService", () => {
     ).rejects.toThrow(ForbiddenException)
   })
 
-  it("getConsultationByAppointment should enforce patient ownership", async () => {
+  it("only returns the published summary to the patient who owns the appointment", async () => {
     prisma.orm.public.Consultation.first.mockResolvedValue({
       id: "cons-1",
+      afterVisitInstructions: "Bring the results to your next visit.",
+      followUpDate: "2027-01-09",
       appointment: {
         patientId: "patient-2",
         doctorId: "doc-1",
@@ -170,6 +234,12 @@ describe("RecordsService", () => {
     await expect(
       service.getConsultationByAppointment("apt-1", "patient-1", "PATIENT"),
     ).rejects.toThrow(ForbiddenException)
+    await expect(
+      service.getConsultationByAppointment("apt-1", "patient-2", "PATIENT"),
+    ).resolves.toMatchObject({
+      afterVisitInstructions: "Bring the results to your next visit.",
+      followUpDate: "2027-01-09",
+    })
   })
 
   it("getConsultationByAppointment should throw when no consultation exists", async () => {

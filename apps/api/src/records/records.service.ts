@@ -114,7 +114,9 @@ export class RecordsService {
           doctorNotes: dto.doctorNotes ?? null,
           diagnosis: dto.diagnosis ?? null,
           plan: dto.plan ?? null,
-          ...(prescriptionsData
+          afterVisitInstructions: dto.afterVisitSummary?.instructions ?? null,
+          followUpDate: dto.afterVisitSummary?.followUpDate ?? null,
+          ...(prescriptionsData?.length
             ? { prescriptions: (p) => p.create(prescriptionsData) }
             : {}),
         })

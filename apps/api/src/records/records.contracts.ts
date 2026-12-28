@@ -27,6 +27,12 @@ export const createConsultationInput = z.object({
   doctorNotes: z.string().max(2000).optional(),
   diagnosis: z.string().max(500).optional(),
   plan: z.string().max(2000).optional(),
+  afterVisitSummary: z
+    .object({
+      instructions: z.string().trim().min(1).max(2000),
+      followUpDate: z.iso.date().optional(),
+    })
+    .optional(),
   prescriptions: z.array(createPrescriptionInput).optional(),
 })
 

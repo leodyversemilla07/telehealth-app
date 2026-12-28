@@ -41,8 +41,18 @@ test.describe("Admin Portal", () => {
   test("admin can open the user management page", async ({ page }) => {
     await loginAs(page, "admin")
     await page.goto("/admin/users")
-    await expect(page.getByText("admin@example.com").first()).toBeVisible({
+    const main = page.getByRole("main")
+    const table = main.getByRole("table", { includeHidden: true })
+    const email = main.getByText("admin@example.com", { exact: true })
+    await expect(
+      table.getByRole("cell", { name: "admin@example.com", exact: true }),
+    ).toBeVisible({
       timeout: 15_000,
     })
+    await expect(email.filter({ visible: true })).toHaveCount(1)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(table).toBeHidden()
+    await expect(email.filter({ visible: true })).toHaveCount(1)
   })
 })

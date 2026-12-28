@@ -239,6 +239,8 @@ namespace public {
     doctorNotes   String?
     diagnosis     String?
     plan          String?
+    afterVisitInstructions String?
+    followUpDate  String?
     createdAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
     updatedAt     DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
     prescriptions Prescription[]

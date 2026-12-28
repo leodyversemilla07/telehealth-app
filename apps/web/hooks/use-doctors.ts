@@ -15,3 +15,11 @@ export function useDoctors(filters?: {
     ...trpc.doctors.list.queryOptions(filters ?? {}),
   })
 }
+
+export function useDoctor(id: string) {
+  const trpc = useTRPC()
+  return useQuery({
+    ...trpc.doctors.byId.queryOptions({ id }),
+    enabled: !!id,
+  })
+}

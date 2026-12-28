@@ -8,15 +8,6 @@ import {
 } from "@tanstack/react-query"
 import { useTRPC } from "@/lib/trpc/client"
 
-// ─── Query Keys ──────────────────────────────────────────────
-
-export const recordKeys = {
-  all: ["records"] as const,
-  lists: () => [...recordKeys.all, "list"] as const,
-  detail: (id: string) => [...recordKeys.all, "detail", id] as const,
-  prescriptions: () => [...recordKeys.all, "prescriptions"] as const,
-}
-
 // ─── Patient Records ─────────────────────────────────────────
 
 export function usePatientRecords() {
@@ -56,7 +47,17 @@ export function useCreateConsultation() {
   const qc = useQueryClient()
   return useMutation({
     ...trpc.records.create.mutationOptions(),
-    onSuccess: () => qc.invalidateQueries({ queryKey: recordKeys.lists() }),
+    onSuccess: async (_data, { appointmentId }) => {
+      await Promise.all([
+        qc.invalidateQueries({
+          queryKey: trpc.records.byAppointment.queryKey({ appointmentId }),
+        }),
+        qc.invalidateQueries({ queryKey: trpc.records.myRecords.queryKey() }),
+        qc.invalidateQueries({
+          queryKey: trpc.records.myPrescriptions.queryKey(),
+        }),
+      ])
+    },
   })
 }
 

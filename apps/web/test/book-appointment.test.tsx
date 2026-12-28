@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import {
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
@@ -13,7 +13,7 @@ const mockGet = vi.fn()
 const slotsHolder = vi.hoisted(() => ({
   slots: [] as Array<Record<string, unknown>>,
 }))
-const navHolder = vi.hoisted(() => ({ push: vi.fn() }))
+const navHolder = vi.hoisted(() => ({ push: vi.fn(), search: "" }))
 const bookingHolder = vi.hoisted(() => ({ create: vi.fn() }))
 const recommendationHolder = vi.hoisted(() => ({ recommend: vi.fn() }))
 vi.mock("@/lib/api-client", () => ({
@@ -29,12 +29,7 @@ vi.mock("@workspace/ui/components/toast", () => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: navHolder.push }),
-  useSearchParams: () => ({
-    get: (key: string) =>
-      ({ search: null, specialty: null, symptom: null, doctorId: null })[
-        key ?? ""
-      ] ?? null,
-  }),
+  useSearchParams: () => new URLSearchParams(navHolder.search),
   Link: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
 
@@ -45,6 +40,19 @@ vi.mock("@/lib/trpc/client", () => ({
         queryOptions: () => ({
           queryKey: ["doctors", "list"],
           queryFn: async () => MOCK_DOCTORS,
+        }),
+      },
+      byId: {
+        queryOptions: ({ id }: { id: string }) => ({
+          queryKey: ["doctors", "byId", id],
+          queryFn: async () => {
+            if (id !== "follow-up-doctor") throw new Error("Doctor not found")
+            return {
+              id,
+              specialty: "General Practice",
+              user: { name: "Dr. Follow-up" },
+            }
+          },
         }),
       },
     },
@@ -199,6 +207,45 @@ describe("BookAppointmentPage - AI symptom feature", () => {
   it("renders the search input", async () => {
     await renderBookAppointment()
     expect(screen.getByPlaceholderText(/e.g. Dr. Maria Santos/i)).toBeDefined()
+  })
+})
+
+describe("BookAppointmentPage - follow-up link", () => {
+  it("opens a doctor outside the directory page and lets the patient close booking", async () => {
+    navHolder.search = "doctorId=follow-up-doctor"
+    try {
+      const user = userEvent.setup()
+      await renderBookAppointment()
+      const dialog = await screen.findByRole("dialog", {
+        name: /schedule appointment/i,
+      })
+      expect(dialog).toHaveAccessibleDescription(
+        /reserving a slot with dr\. follow-up/i,
+      )
+
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+      await waitFor(() => expect(dialog).not.toBeVisible())
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    } finally {
+      navHolder.search = ""
+    }
+  })
+
+  it("lets the patient use the directory when the linked doctor is unavailable", async () => {
+    navHolder.search = "doctorId=unavailable"
+    try {
+      await renderBookAppointment()
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Could not open booking for this doctor",
+      )
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(
+        (await screen.findAllByRole("button", { name: /book consult/i }))
+          .length,
+      ).toBeGreaterThan(0)
+    } finally {
+      navHolder.search = ""
+    }
   })
 })
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { getTrpcCalls, setTrpcHandlers } from "./helpers/trpc-mock"
@@ -148,11 +148,8 @@ async function renderAdminDoctors({ fail = false } = {}) {
   return result
 }
 
-/** First element carrying the label, with an explicit failure instead of `!`. */
-function first(label: string): HTMLElement {
-  const [el] = screen.getAllByText(label)
-  if (!el) throw new Error(`No element found for ${label}`)
-  return el
+async function doctorTable() {
+  return within(await screen.findByRole("table"))
 }
 
 describe("AdminDoctorsPage", () => {
@@ -192,9 +189,10 @@ describe("AdminDoctorsPage", () => {
 
   it("shows doctor rows after loading", async () => {
     await renderAdminDoctors()
-    await screen.findByText("Dr. Heart")
-    expect(screen.getByText("Dr. Skin")).toBeDefined()
-    expect(screen.getByText("Dr. Child")).toBeDefined()
+    const table = await doctorTable()
+    expect(table.getByText("Dr. Heart")).toBeInTheDocument()
+    expect(table.getByText("Dr. Skin")).toBeDefined()
+    expect(table.getByText("Dr. Child")).toBeDefined()
   })
 
   it("shows pagination controls", async () => {
@@ -204,23 +202,28 @@ describe("AdminDoctorsPage", () => {
 
   it("shows approve button for pending doctors", async () => {
     await renderAdminDoctors()
-    await screen.findByText("Dr. Heart")
-    const approveButtons = screen.getAllByText("Approve")
+    const table = await doctorTable()
+    expect(table.getByText("Dr. Heart")).toBeInTheDocument()
+    const approveButtons = table.getAllByRole("button", { name: "Approve" })
     expect(approveButtons.length).toBe(1)
   })
 
   it("shows revoke button for approved doctors", async () => {
     await renderAdminDoctors()
-    await screen.findByText("Dr. Heart")
-    const revokeButtons = screen.getAllByText("Revoke")
+    const table = await doctorTable()
+    expect(table.getByText("Dr. Heart")).toBeInTheDocument()
+    const revokeButtons = table.getAllByRole("button", { name: "Revoke" })
     expect(revokeButtons.length).toBe(2)
   })
 
   it("approves a pending doctor", async () => {
     await renderAdminDoctors()
-    await screen.findByText("Dr. Skin")
+    const table = await doctorTable()
+    const row = await table.findByRole("row", { name: /dr. skin/i })
 
-    await userEvent.setup().click(screen.getByText("Approve"))
+    await userEvent
+      .setup()
+      .click(within(row).getByRole("button", { name: "Approve" }))
 
     await waitFor(() =>
       expect(getTrpcCalls()).toContainEqual({
@@ -233,9 +236,17 @@ describe("AdminDoctorsPage", () => {
 
   it("verifies an approved doctor's credentials", async () => {
     await renderAdminDoctors()
-    await screen.findByText("Dr. Heart")
+    const table = await doctorTable()
+    expect(table.getByText("Dr. Heart")).toBeInTheDocument()
 
-    await userEvent.setup().click(first("Verify"))
+    await userEvent
+      .setup()
+      .click(
+        within(table.getByRole("row", { name: /dr. heart/i })).getByRole(
+          "button",
+          { name: "Verify" },
+        ),
+      )
 
     await waitFor(() =>
       expect(getTrpcCalls()).toContainEqual({
@@ -248,10 +259,16 @@ describe("AdminDoctorsPage", () => {
 
   it("revokes approval through the reject dialog with a reason", async () => {
     await renderAdminDoctors()
-    await screen.findByText("Dr. Heart")
+    const table = await doctorTable()
+    expect(table.getByText("Dr. Heart")).toBeInTheDocument()
 
     const user = userEvent.setup()
-    await user.click(first("Revoke"))
+    await user.click(
+      within(table.getByRole("row", { name: /dr. heart/i })).getByRole(
+        "button",
+        { name: "Revoke" },
+      ),
+    )
     await screen.findByText("Revoke doctor approval")
 
     await user.type(
@@ -271,10 +288,16 @@ describe("AdminDoctorsPage", () => {
 
   it("closes the reject dialog without patching on Cancel", async () => {
     await renderAdminDoctors()
-    await screen.findByText("Dr. Heart")
+    const table = await doctorTable()
+    expect(table.getByText("Dr. Heart")).toBeInTheDocument()
 
     const user = userEvent.setup()
-    await user.click(first("Revoke"))
+    await user.click(
+      within(table.getByRole("row", { name: /dr. heart/i })).getByRole(
+        "button",
+        { name: "Revoke" },
+      ),
+    )
     await screen.findByText("Revoke doctor approval")
     await user.click(screen.getByText("Cancel"))
 
@@ -288,13 +311,14 @@ describe("AdminDoctorsPage", () => {
 
   it("filters to pending doctors only", async () => {
     await renderAdminDoctors()
-    await screen.findByText("Dr. Heart")
+    const table = await doctorTable()
+    expect(table.getByText("Dr. Heart")).toBeInTheDocument()
 
     await userEvent
       .setup()
       .click(screen.getByRole("button", { name: /^Pending/ }))
 
-    expect(await screen.findByText("Dr. Skin")).toBeDefined()
+    expect(await table.findByText("Dr. Skin")).toBeDefined()
     await waitFor(() => {
       expect(screen.queryAllByText("Dr. Heart")).toHaveLength(0)
     })
@@ -302,7 +326,8 @@ describe("AdminDoctorsPage", () => {
 
   it("filters by search term across name, email and specialty", async () => {
     await renderAdminDoctors()
-    await screen.findByText("Dr. Heart")
+    const table = await doctorTable()
+    expect(table.getByText("Dr. Heart")).toBeInTheDocument()
 
     await userEvent
       .setup()
@@ -311,7 +336,7 @@ describe("AdminDoctorsPage", () => {
         "dermatology",
       )
 
-    expect(await screen.findByText("Dr. Skin")).toBeDefined()
+    expect(await table.findByText("Dr. Skin")).toBeDefined()
     await waitFor(() => {
       expect(screen.queryAllByText("Dr. Heart")).toHaveLength(0)
     })
@@ -319,7 +344,8 @@ describe("AdminDoctorsPage", () => {
 
   it("shows the empty state when a filter matches nothing", async () => {
     await renderAdminDoctors()
-    await screen.findByText("Dr. Heart")
+    const table = await doctorTable()
+    expect(table.getByText("Dr. Heart")).toBeInTheDocument()
 
     await userEvent
       .setup()

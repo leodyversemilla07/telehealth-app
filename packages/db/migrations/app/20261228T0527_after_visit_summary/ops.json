@@ -1,0 +1,122 @@
+[
+  {
+    "id": "column.public.consultations.afterVisitInstructions",
+    "label": "Add column \"afterVisitInstructions\" to \"consultations\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "afterVisitInstructions",
+        "table": "consultations"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"afterVisitInstructions\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "consultations",
+          "afterVisitInstructions"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"afterVisitInstructions\" on \"consultations\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"afterVisitInstructions\"",
+        "sql": "ALTER TABLE \"public\".\"consultations\" ADD COLUMN \"afterVisitInstructions\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"afterVisitInstructions\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "consultations",
+          "afterVisitInstructions"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"afterVisitInstructions\" on \"consultations\""
+        }
+      },
+      {
+        "description": "verify column \"afterVisitInstructions\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "consultations",
+          "afterVisitInstructions",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.consultations.followUpDate",
+    "label": "Add column \"followUpDate\" to \"consultations\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "followUpDate",
+        "table": "consultations"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"followUpDate\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "consultations",
+          "followUpDate"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"followUpDate\" on \"consultations\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"followUpDate\"",
+        "sql": "ALTER TABLE \"public\".\"consultations\" ADD COLUMN \"followUpDate\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"followUpDate\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "consultations",
+          "followUpDate"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"followUpDate\" on \"consultations\""
+        }
+      },
+      {
+        "description": "verify column \"followUpDate\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "consultations",
+          "followUpDate",
+          "text"
+        ]
+      }
+    ]
+  }
+]

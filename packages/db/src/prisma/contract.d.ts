@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'930dd196f52452eb7a063dd666f89df27b488cd711795e539a8a529fbecf6afa'>;
+  StorageHashBase<'843c1d371e04ec6b194715d082fbedb3b5048551d57da0e35ebdec6330892df7'>;
 export type ExecutionHash =
   ExecutionHashBase<'594fe0b6730724fc91226b48a1596ebfff88361e300c574f100fa58fa903bb46'>;
 export type ProfileHash =
@@ -542,10 +542,12 @@ export namespace Models {
     readonly [RelationKeys]?: 'appointment' | 'user';
   };
   export type public_Consultation = {
+    afterVisitInstructions: FieldOutputTypes['public']['Consultation']['afterVisitInstructions'];
     appointmentId: FieldOutputTypes['public']['Consultation']['appointmentId'];
     createdAt: FieldOutputTypes['public']['Consultation']['createdAt'];
     diagnosis: FieldOutputTypes['public']['Consultation']['diagnosis'];
     doctorNotes: FieldOutputTypes['public']['Consultation']['doctorNotes'];
+    followUpDate: FieldOutputTypes['public']['Consultation']['followUpDate'];
     id: FieldOutputTypes['public']['Consultation']['id'];
     patientNotes: FieldOutputTypes['public']['Consultation']['patientNotes'];
     plan: FieldOutputTypes['public']['Consultation']['plan'];
@@ -1776,6 +1778,12 @@ type ContractBase = Omit<
             };
             readonly consultations: {
               columns: {
+                readonly afterVisitInstructions: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly appointmentId: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -1797,6 +1805,12 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly doctorNotes: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly followUpDate: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
@@ -3998,6 +4012,10 @@ type ContractBase = Omit<
           };
           readonly Consultation: {
             readonly fields: {
+              readonly afterVisitInstructions: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly appointmentId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -4015,6 +4033,10 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly doctorNotes: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly followUpDate: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
@@ -4068,10 +4090,12 @@ type ContractBase = Omit<
               readonly table: 'consultations';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly afterVisitInstructions: { readonly column: 'afterVisitInstructions' };
                 readonly appointmentId: { readonly column: 'appointmentId' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly diagnosis: { readonly column: 'diagnosis' };
                 readonly doctorNotes: { readonly column: 'doctorNotes' };
+                readonly followUpDate: { readonly column: 'followUpDate' };
                 readonly id: { readonly column: 'id' };
                 readonly patientNotes: { readonly column: 'patientNotes' };
                 readonly plan: { readonly column: 'plan' };

@@ -118,7 +118,10 @@ describe("accessibility — admin console", () => {
 describe("accessibility — patient flows", () => {
   it("booking page has no WCAG A/AA violations", async () => {
     setTrpcHandlers({
-      doctors: { list: { query: () => [] } },
+      doctors: {
+        list: { query: () => [] },
+        byId: { query: () => null },
+      },
       availability: { getAvailableSlots: { query: () => [] } },
       appointments: { create: { mutation: (input) => input } },
       recommendations: { recommend: { mutation: () => ({ doctors: [] }) } },

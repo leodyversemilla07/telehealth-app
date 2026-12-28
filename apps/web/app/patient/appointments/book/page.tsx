@@ -78,10 +78,11 @@ import {
   Video,
 } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { ErrorAlert } from "@/components/error-alert"
 import { TimeSlotPicker } from "@/components/time-slot-picker"
 import { useAvailableSlots, useBookAppointment } from "@/hooks/use-appointments"
-import { useDoctors } from "@/hooks/use-doctors"
+import { useDoctor, useDoctors } from "@/hooks/use-doctors"
 import { useRecommendDoctors } from "@/hooks/use-recommendations"
 
 const SPECIALTIES = [
@@ -112,9 +113,10 @@ export default function BookAppointmentPage() {
   const [sort, setSort] = useState<"name" | "price">("name")
 
   // Booking Modal States
-  const [selectedDoctor, setSelectedDoctor] = useState<DoctorForBooking | null>(
-    null,
-  )
+  // Undefined follows the deep link; a manual selection or dismissal takes over.
+  const [doctorOverride, setSelectedDoctor] = useState<
+    DoctorForBooking | null | undefined
+  >(undefined)
   const [bookingDate, setBookingDate] = useState<string>(() =>
     toPHTDate(new Date()),
   )
@@ -133,18 +135,13 @@ export default function BookAppointmentPage() {
     sort,
   })
 
-  // Pre-select doctor if doctorId param is passed
-  useEffect(() => {
-    if (initialDoctorId && doctors.length > 0 && !selectedDoctor) {
-      const match = doctors.find((d) => d.id === initialDoctorId)
-      if (match) {
-        setSelectedDoctor(match)
-        if (initialSymptom) {
-          setVisitSymptoms(initialSymptom)
-        }
-      }
-    }
-  }, [initialDoctorId, doctors, selectedDoctor, initialSymptom])
+  // Look up linked doctors directly: the directory only loads the first page.
+  const linkedDoctorId = doctorOverride === undefined ? initialDoctorId : null
+  const { data: linkedDoctor, error: linkedDoctorError } = useDoctor(
+    linkedDoctorId ?? "",
+  )
+  const selectedDoctor =
+    doctorOverride === undefined ? (linkedDoctor ?? null) : doctorOverride
 
   // 2. Fetch Slots Query (triggers when booking date & doctor change)
   const { data: slots = [], isPending: slotsLoading } = useAvailableSlots(
@@ -297,6 +294,13 @@ export default function BookAppointmentPage() {
           </CardDescription>
         </CardHeader>
       </Card>
+
+      {linkedDoctorId && linkedDoctorError && !linkedDoctor && (
+        <ErrorAlert
+          title="Could not open booking for this doctor"
+          description="You can still search the directory for an available doctor."
+        />
+      )}
 
       {/* Directory Search & Filters */}
       <Card className="border-border/70">

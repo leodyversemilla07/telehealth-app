@@ -18,6 +18,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog"
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { Label } from "@workspace/ui/components/label"
 import { Separator } from "@workspace/ui/components/separator"
@@ -122,6 +130,8 @@ export default function DoctorConsultationDetailPage() {
   const [diagnosis, setDiagnosis] = useState("")
   const [doctorNotes, setDoctorNotes] = useState("")
   const [plan, setPlan] = useState("")
+  const [afterVisitInstructions, setAfterVisitInstructions] = useState("")
+  const [followUpDate, setFollowUpDate] = useState("")
   const [prescriptions, setPrescriptions] = useState<PrescriptionInput[]>([])
 
   // Medication Builder State
@@ -141,8 +151,11 @@ export default function DoctorConsultationDetailPage() {
     error: apptError,
     refetch: refetchAppt,
   } = useAppointment(appointmentId)
-  const { data: consultationRecord, isPending: recordLoading } =
-    useAppointmentConsultation(appointmentId)
+  const {
+    data: consultationRecord,
+    isPending: recordLoading,
+    error: recordError,
+  } = useAppointmentConsultation(appointmentId)
 
   // 2. Mutations
   const joinRoomMutation = useJoinRoom()
@@ -267,7 +280,7 @@ export default function DoctorConsultationDetailPage() {
   const handleSubmitChart = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!diagnosis) {
+    if (!diagnosis.trim()) {
       toast({
         title: "A diagnostic assessment is required before finalizing.",
         type: "error",
@@ -296,6 +309,12 @@ export default function DoctorConsultationDetailPage() {
         diagnosis: diagnosis.trim(),
         doctorNotes: doctorNotes.trim() || undefined,
         plan: plan.trim() || undefined,
+        afterVisitSummary: afterVisitInstructions.trim()
+          ? {
+              instructions: afterVisitInstructions.trim(),
+              followUpDate: followUpDate || undefined,
+            }
+          : undefined,
         prescriptions: prescriptions.map((p) => ({
           medicationName: p.medicationName,
           dosage: p.dosage,
@@ -390,6 +409,10 @@ export default function DoctorConsultationDetailPage() {
   })
 
   const isCompleted = !!consultationRecord && !!consultationRecord.id
+  const canChart =
+    recordError?.data?.code === "NOT_FOUND" &&
+    (appt.status === "COMPLETED" ||
+      (appt.status === "IN_PROGRESS" && hasEndedCall))
   const isJoinable =
     appt.status === "CONFIRMED" || appt.status === "IN_PROGRESS"
 
@@ -594,6 +617,27 @@ you attach. Private storage, accessible only to you and your patient."
                             </div>
                           </div>
                         </div>
+
+                        {consultationRecord.afterVisitInstructions && (
+                          <section className="flex flex-col gap-2">
+                            <h4 className="font-semibold">
+                              Published after-visit summary
+                            </h4>
+                            <p className="whitespace-pre-wrap break-words">
+                              {consultationRecord.afterVisitInstructions}
+                            </p>
+                            {consultationRecord.followUpDate && (
+                              <p>
+                                Recommended follow-up:{" "}
+                                <time
+                                  dateTime={consultationRecord.followUpDate}
+                                >
+                                  {consultationRecord.followUpDate}
+                                </time>
+                              </p>
+                            )}
+                          </section>
+                        )}
 
                         <Separator className="bg-border/30" />
 
@@ -862,7 +906,7 @@ you attach. Private storage, accessible only to you and your patient."
                   </div>
                 )}
               </>
-            ) : hasEndedCall ? (
+            ) : canChart ? (
               // ─────────────────────────────────────────────────────────────
               // ACTIVE SOAP CLINICAL CHARTING FORM (after call ended)
               // ─────────────────────────────────────────────────────────────
@@ -939,6 +983,50 @@ you attach. Private storage, accessible only to you and your patient."
 
                     <Separator className="bg-border/30" />
 
+                    <FieldSet>
+                      <FieldLegend>After-visit summary (optional)</FieldLegend>
+                      <FieldGroup>
+                        <Field>
+                          <FieldLabel htmlFor="after-visit-instructions">
+                            Instructions for the patient
+                          </FieldLabel>
+                          <Textarea
+                            id="after-visit-instructions"
+                            rows={4}
+                            maxLength={2000}
+                            value={afterVisitInstructions}
+                            onChange={(e) =>
+                              setAfterVisitInstructions(e.target.value)
+                            }
+                            aria-describedby="after-visit-description"
+                          />
+                          <FieldDescription id="after-visit-description">
+                            Write in plain language. Finalizing the chart
+                            publishes these instructions to the patient’s
+                            appointment page.
+                          </FieldDescription>
+                        </Field>
+                        <Field data-disabled={!afterVisitInstructions.trim()}>
+                          <FieldLabel htmlFor="follow-up-date">
+                            Recommended follow-up date (optional)
+                          </FieldLabel>
+                          <Input
+                            id="follow-up-date"
+                            type="date"
+                            value={followUpDate}
+                            onChange={(e) => setFollowUpDate(e.target.value)}
+                            disabled={!afterVisitInstructions.trim()}
+                            aria-describedby="follow-up-description"
+                          />
+                          <FieldDescription id="follow-up-description">
+                            This recommends a date; it does not reserve a slot.
+                          </FieldDescription>
+                        </Field>
+                      </FieldGroup>
+                    </FieldSet>
+
+                    <Separator className="bg-border/30" />
+
                     {/* E-Prescriptions Module */}
                     <div className="space-y-4">
                       <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
@@ -973,6 +1061,7 @@ you attach. Private storage, accessible only to you and your patient."
                                   type="button"
                                   variant="ghost"
                                   size="icon"
+                                  aria-label={`Remove ${rx.medicationName}`}
                                   className="h-7 w-7 text-muted-foreground hover:text-destructive shrink-0"
                                   onClick={() => handleRemoveMedication(idx)}
                                 >
@@ -1163,6 +1252,8 @@ you attach. Private storage, accessible only to you and your patient."
             <DialogDescription>
               Are you sure you want to finalize this clinical record? This will
               permanently close the session and sign the e-prescription ledger.
+              {afterVisitInstructions.trim() &&
+                " The after-visit summary will be published to the patient."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">

@@ -86,6 +86,10 @@ async function renderAdminPayments(payments: unknown[] = [PAID_PAYMENT]) {
   return result
 }
 
+async function paymentTable() {
+  return within(await screen.findByRole("table"))
+}
+
 describe("AdminPaymentsPage", () => {
   beforeEach(() => {
     setTrpcHandlers({})
@@ -94,23 +98,28 @@ describe("AdminPaymentsPage", () => {
   it("lists the payments with patient, amount and status", async () => {
     await renderAdminPayments()
 
-    expect(await screen.findByText("Alice Johnson")).toBeDefined()
-    expect(screen.getByText("Dr. Maria Santos")).toBeDefined()
-    expect(screen.getByText(/₱500\.00/)).toBeDefined()
-    expect(screen.getByText("Paid")).toBeDefined()
+    const table = await paymentTable()
+    expect(await table.findByText("Alice Johnson")).toBeDefined()
+    expect(table.getByText("Dr. Maria Santos")).toBeDefined()
+    expect(table.getByText(/₱500\.00/)).toBeDefined()
+    expect(table.getByText("Paid")).toBeDefined()
   })
 
   it("says when no payment was recorded", async () => {
     await renderAdminPayments([])
 
-    expect(await screen.findByText(/no payments recorded yet/i)).toBeDefined()
+    expect(
+      await (await paymentTable()).findByText(/no payments recorded yet/i),
+    ).toBeDefined()
   })
 
   it("refunds a settled payment after a reason was given", async () => {
     const user = userEvent.setup()
     await renderAdminPayments()
 
-    await user.click(await screen.findByRole("button", { name: /refund/i }))
+    await user.click(
+      await (await paymentTable()).findByRole("button", { name: /^refund$/i }),
+    )
 
     const dialog = await screen.findByRole("dialog")
     await user.type(
@@ -143,7 +152,11 @@ describe("AdminPaymentsPage", () => {
       { ...PAID_PAYMENT, status: "PENDING", providerMode: "live" },
     ])
 
-    await user.click(await screen.findByRole("button", { name: /reconcile/i }))
+    await user.click(
+      await (await paymentTable()).findByRole("button", {
+        name: /^reconcile$/i,
+      }),
+    )
 
     await waitFor(() => {
       expect(getLastTrpcCall("payments.reconcile")).toEqual({
@@ -158,7 +171,9 @@ describe("AdminPaymentsPage", () => {
     const user = userEvent.setup()
     await renderAdminPayments()
 
-    await user.click(await screen.findByRole("button", { name: /refund/i }))
+    await user.click(
+      await (await paymentTable()).findByRole("button", { name: /^refund$/i }),
+    )
 
     const dialog = await screen.findByRole("dialog")
     const confirm = within(dialog).getByRole("button", { name: /^refund$/i })

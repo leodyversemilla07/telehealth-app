@@ -1139,6 +1139,13 @@
           },
           "Consultation": {
             "fields": {
+              "afterVisitInstructions": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "appointmentId": {
                 "nullable": false,
                 "type": {
@@ -1164,6 +1171,13 @@
                 }
               },
               "doctorNotes": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "followUpDate": {
                 "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
@@ -1237,6 +1251,9 @@
             },
             "storage": {
               "fields": {
+                "afterVisitInstructions": {
+                  "column": "afterVisitInstructions"
+                },
                 "appointmentId": {
                   "column": "appointmentId"
                 },
@@ -1248,6 +1265,9 @@
                 },
                 "doctorNotes": {
                   "column": "doctorNotes"
+                },
+                "followUpDate": {
+                  "column": "followUpDate"
                 },
                 "id": {
                   "column": "id"
@@ -4843,6 +4863,11 @@
             },
             "consultations": {
               "columns": {
+                "afterVisitInstructions": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "appointmentId": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -4866,6 +4891,11 @@
                   "nullable": true
                 },
                 "doctorNotes": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "followUpDate": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true
@@ -6624,7 +6654,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "930dd196f52452eb7a063dd666f89df27b488cd711795e539a8a529fbecf6afa"
+    "storageHash": "843c1d371e04ec6b194715d082fbedb3b5048551d57da0e35ebdec6330892df7"
   },
   "execution": {
     "executionHash": "594fe0b6730724fc91226b48a1596ebfff88361e300c574f100fa58fa903bb46",

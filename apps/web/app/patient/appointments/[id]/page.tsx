@@ -62,6 +62,7 @@ import { useAppointmentConsultation } from "@/hooks/use-records"
 import { useCheckReview, useCreateReview } from "@/hooks/use-reviews"
 import { useJoinRoom } from "@/hooks/use-video"
 import { toDate } from "@/lib/dates"
+import { AfterVisitSummary } from "./_components/after-visit-summary"
 
 /** Format a call duration (seconds) as "Xm Ys" (or "Xs" under a minute). */
 function formatCallDuration(totalSeconds: number): string {
@@ -560,6 +561,11 @@ export default function AppointmentDetailPage() {
             {/* Consultation Record (if completed) */}
             {appt.status === "COMPLETED" && consultation && (
               <>
+                <AfterVisitSummary
+                  instructions={consultation.afterVisitInstructions}
+                  followUpDate={consultation.followUpDate}
+                  doctorId={appt.doctorId}
+                />
                 <Separator className="bg-border/30" />
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
