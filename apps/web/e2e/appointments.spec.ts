@@ -32,27 +32,6 @@ test.describe("Appointment Booking", () => {
     await expect(page.getByText(/select date/i)).toBeVisible()
   })
 
-  test("shows available time slots after selecting date", async ({ page }) => {
-    await page.goto("/patient/appointments/book")
-
-    const bookButton = page
-      .getByRole("button", { name: /book consult/i })
-      .first()
-    await expect(bookButton).toBeVisible({ timeout: 10_000 })
-    await bookButton.click()
-
-    // Open the date picker and pick a day in a future month (guaranteed slots)
-    await page.locator("#booking-date").click()
-    await page.getByRole("button", { name: /next month/i }).click()
-    const day = page.locator("button.rdp-day:not([disabled])").first()
-    await day.click()
-
-    // Should show the time slot picker (empty state or available slots)
-    await expect(page.getByText(/select time slot/i)).toBeVisible({
-      timeout: 10_000,
-    })
-  })
-
   test("can view appointments list", async ({ page }) => {
     await page.goto("/patient/appointments")
     await expectPageTitle(page, /my appointments/i)

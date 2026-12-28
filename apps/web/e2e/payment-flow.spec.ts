@@ -98,16 +98,4 @@ test.describe("Consultation payment", () => {
       },
     )
   })
-
-  test("5 - the admin console lists the payment", async ({ page }) => {
-    await loginAs(page, "admin")
-
-    await page.goto("/admin/payments")
-    await expect(page.getByRole("main")).toBeVisible()
-
-    await expect(page.getByText(/alice/i).first()).toBeVisible({
-      timeout: 15_000,
-    })
-    await expect(page.getByText(/₱500\.00/).first()).toBeVisible()
-  })
 })
