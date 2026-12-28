@@ -99,6 +99,7 @@ overrides:
   # Nest's build and watch flows use the CLI's own chokidar, not devkit's.
   '@angular-devkit/core>chokidar:peer': '5.0.0'
 allowBuilds:
+  '@swc/core': true
   '@nestjs/core': true
   '@parcel/watcher': true
   '@scarf/scarf': true
