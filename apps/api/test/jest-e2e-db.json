@@ -13,7 +13,8 @@
     "^@workspace/shared$": "<rootDir>/mocks/workspace-shared.ts",
     "^isomorphic-dompurify$": "<rootDir>/mocks/isomorphic-dompurify.ts",
     "^better-auth/node$": "<rootDir>/mocks/better-auth-node.ts",
-    "^@telehealth/auth$": "<rootDir>/mocks/telehealth-auth.ts"
+    "^@telehealth/auth$": "<rootDir>/mocks/telehealth-auth.ts",
+    "^@prisma/orm-framework/contract/is-plain-record$": "<rootDir>/mocks/is-plain-record.ts"
   },
   "resolver": "<rootDir>/resolver.cjs"
 }
