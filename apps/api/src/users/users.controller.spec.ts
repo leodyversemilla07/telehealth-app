@@ -1,4 +1,5 @@
 import { BadRequestException } from "@nestjs/common"
+import type { Mock } from "vitest"
 import { StorageService } from "../storage/storage.service"
 import { UsersController } from "./users.controller"
 import { UsersService } from "./users.service"
@@ -10,16 +11,16 @@ import { UsersService } from "./users.service"
 describe("UsersController", () => {
   let controller: UsersController
   let usersService: {
-    updateProfile: jest.Mock
-    getActiveSessions: jest.Mock
-    revokeSession: jest.Mock
-    revokeOtherSessions: jest.Mock
-    deleteAccount: jest.Mock
+    updateProfile: Mock
+    getActiveSessions: Mock
+    revokeSession: Mock
+    revokeOtherSessions: Mock
+    deleteAccount: Mock
   }
   let storage: {
-    validateMimeType: jest.Mock
-    validateSize: jest.Mock
-    uploadFile: jest.Mock
+    validateMimeType: Mock
+    validateSize: Mock
+    uploadFile: Mock
     allowedMimeTypes: string[]
     maxFileSize: number
   }
@@ -31,18 +32,16 @@ describe("UsersController", () => {
 
   beforeEach(() => {
     usersService = {
-      updateProfile: jest.fn().mockResolvedValue({ id: "user-1" }),
-      getActiveSessions: jest.fn().mockResolvedValue([]),
-      revokeSession: jest.fn().mockResolvedValue({ success: true }),
-      revokeOtherSessions: jest.fn().mockResolvedValue({ count: 2 }),
-      deleteAccount: jest.fn().mockResolvedValue({ success: true }),
+      updateProfile: vi.fn().mockResolvedValue({ id: "user-1" }),
+      getActiveSessions: vi.fn().mockResolvedValue([]),
+      revokeSession: vi.fn().mockResolvedValue({ success: true }),
+      revokeOtherSessions: vi.fn().mockResolvedValue({ count: 2 }),
+      deleteAccount: vi.fn().mockResolvedValue({ success: true }),
     }
     storage = {
-      validateMimeType: jest.fn().mockReturnValue(true),
-      validateSize: jest.fn().mockReturnValue(true),
-      uploadFile: jest
-        .fn()
-        .mockResolvedValue("https://cdn/uploads/avatar-1.jpg"),
+      validateMimeType: vi.fn().mockReturnValue(true),
+      validateSize: vi.fn().mockReturnValue(true),
+      uploadFile: vi.fn().mockResolvedValue("https://cdn/uploads/avatar-1.jpg"),
       allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"],
       maxFileSize: 2 * 1024 * 1024,
     }

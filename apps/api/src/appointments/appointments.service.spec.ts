@@ -22,6 +22,7 @@ import {
   REMOTE_CONSULTATION_CONSENT_TYPE,
   REMOTE_CONSULTATION_NOTICE_VERSION,
 } from "@workspace/shared"
+import type { Mock } from "vitest"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { EmailService } from "../common/services/email.service"
 import { NotificationsService } from "../notifications/notifications.service"
@@ -33,10 +34,10 @@ import { AppointmentsService } from "./appointments.service"
 describe("AppointmentsService", () => {
   let service: AppointmentsService
   let prisma: Prisma8Mock
-  let notifications: { createNotification: jest.Mock }
-  let auditLogs: { createLog: jest.Mock }
-  let payments: { cancelPendingPayments: jest.Mock }
-  let email: { sendAppointmentReminder: jest.Mock; sendMail: jest.Mock }
+  let notifications: { createNotification: Mock }
+  let auditLogs: { createLog: Mock }
+  let payments: { cancelPendingPayments: Mock }
+  let email: { sendAppointmentReminder: Mock; sendMail: Mock }
 
   beforeEach(async () => {
     const prismaMock = createPrisma8Mock()
@@ -51,29 +52,29 @@ describe("AppointmentsService", () => {
         {
           provide: NotificationsService,
           useValue: {
-            createNotification: jest.fn(),
+            createNotification: vi.fn(),
           },
         },
         {
           provide: AuditLogsService,
-          useValue: { createLog: jest.fn() },
+          useValue: { createLog: vi.fn() },
         },
         {
           provide: PaymentsService,
-          useValue: { cancelPendingPayments: jest.fn().mockResolvedValue(0) },
+          useValue: { cancelPendingPayments: vi.fn().mockResolvedValue(0) },
         },
         {
           provide: EmailService,
           useValue: {
-            sendAppointmentReminder: jest.fn().mockResolvedValue(undefined),
-            sendMail: jest.fn().mockResolvedValue(undefined),
+            sendAppointmentReminder: vi.fn().mockResolvedValue(undefined),
+            sendMail: vi.fn().mockResolvedValue(undefined),
           },
         },
         {
           provide: RedisService,
           useValue: {
-            tryAcquireLock: jest.fn().mockResolvedValue("lock-token"),
-            releaseLock: jest.fn().mockResolvedValue(undefined),
+            tryAcquireLock: vi.fn().mockResolvedValue("lock-token"),
+            releaseLock: vi.fn().mockResolvedValue(undefined),
           },
         },
       ],
@@ -82,15 +83,15 @@ describe("AppointmentsService", () => {
     service = module.get<AppointmentsService>(AppointmentsService)
     prisma = module.get<PrismaService>(PrismaService) as unknown as Prisma8Mock
     notifications = module.get(NotificationsService) as {
-      createNotification: jest.Mock
+      createNotification: Mock
     }
-    auditLogs = module.get(AuditLogsService) as { createLog: jest.Mock }
+    auditLogs = module.get(AuditLogsService) as { createLog: Mock }
     payments = module.get(PaymentsService) as {
-      cancelPendingPayments: jest.Mock
+      cancelPendingPayments: Mock
     }
     email = module.get(EmailService) as {
-      sendAppointmentReminder: jest.Mock
-      sendMail: jest.Mock
+      sendAppointmentReminder: Mock
+      sendMail: Mock
     }
   })
 
@@ -748,7 +749,7 @@ describe("AppointmentsService", () => {
       } else {
         process.env.CANCELLATION_WINDOW_HOURS = originalWindow
       }
-      jest.clearAllMocks()
+      vi.clearAllMocks()
     })
 
     const apt = (overrides: Partial<Record<string, unknown>> = {}) => ({
@@ -900,7 +901,7 @@ describe("AppointmentsService", () => {
       prisma.orm.public.Appointment.updateFirst.mockResolvedValue(
         apt({ status: "CANCELLED" }),
       )
-      ;(auditLogs.createLog as jest.Mock).mockRejectedValue(new Error("boom"))
+      ;(auditLogs.createLog as Mock).mockRejectedValue(new Error("boom"))
 
       const result = await service.cancel("apt-1", "user-1", "PATIENT")
       expect(result.status).toBe("CANCELLED")
@@ -910,7 +911,7 @@ describe("AppointmentsService", () => {
   // ─── Update status (state machine) ────────────────────────────────────
 
   describe("updateStatus", () => {
-    afterEach(() => jest.clearAllMocks())
+    afterEach(() => vi.clearAllMocks())
 
     const base = {
       id: "apt-1",
@@ -1035,7 +1036,7 @@ describe("AppointmentsService", () => {
       prisma.orm.public.Appointment.updateFirst.mockResolvedValue(
         updated("CONFIRMED"),
       )
-      ;(auditLogs.createLog as jest.Mock).mockRejectedValue(new Error("boom"))
+      ;(auditLogs.createLog as Mock).mockRejectedValue(new Error("boom"))
 
       const result = await service.updateStatus(
         "apt-1",
@@ -1050,7 +1051,7 @@ describe("AppointmentsService", () => {
   // ─── Reschedule ───────────────────────────────────────────────────────
 
   describe("reschedule", () => {
-    afterEach(() => jest.clearAllMocks())
+    afterEach(() => vi.clearAllMocks())
 
     const apt = (overrides: Record<string, unknown> = {}) => ({
       id: "apt-1",
@@ -1184,7 +1185,7 @@ describe("AppointmentsService", () => {
   // ─── Reminder cron ────────────────────────────────────────────────────
 
   describe("sendUpcomingReminders", () => {
-    afterEach(() => jest.clearAllMocks())
+    afterEach(() => vi.clearAllMocks())
 
     const appt = (overrides: Record<string, unknown> = {}) => ({
       id: "apt-1",
@@ -1237,7 +1238,7 @@ describe("AppointmentsService", () => {
     it("should not fail the cron when an email send rejects", async () => {
       prisma.orm.public.Appointment.all.mockResolvedValue([appt()])
       prisma.orm.public.Appointment.updateFirst.mockResolvedValue(appt())
-      ;(email.sendAppointmentReminder as jest.Mock)
+      ;(email.sendAppointmentReminder as Mock)
         .mockRejectedValueOnce(new Error("smtp down"))
         .mockRejectedValueOnce(new Error("smtp down"))
 
@@ -1251,7 +1252,7 @@ describe("AppointmentsService", () => {
       const ok = appt({ id: "ok" })
       prisma.orm.public.Appointment.all.mockResolvedValue([bad, ok])
       // The patient notification for `bad` fails; everything else succeeds
-      ;(notifications.createNotification as jest.Mock).mockRejectedValueOnce(
+      ;(notifications.createNotification as Mock).mockRejectedValueOnce(
         new Error("push fail"),
       )
       prisma.orm.public.Appointment.updateFirst.mockResolvedValue(ok)

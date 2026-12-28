@@ -1,3 +1,4 @@
+import type { Mock } from "vitest"
 import type { AuthedTrpcContext } from "../trpc/context.types"
 import { AdminRouter } from "./admin.router"
 import { AdminService } from "./admin.service"
@@ -5,19 +6,19 @@ import { AdminService } from "./admin.service"
 describe("AdminRouter", () => {
   let router: AdminRouter
   let service: {
-    getDashboardStats: jest.Mock
-    getReports: jest.Mock
-    listUsers: jest.Mock
-    getUser: jest.Mock
-    updateUser: jest.Mock
-    banUser: jest.Mock
-    unbanUser: jest.Mock
-    setRole: jest.Mock
-    listAllDoctors: jest.Mock
-    approveDoctor: jest.Mock
-    rejectDoctor: jest.Mock
-    verifyDoctor: jest.Mock
-    unverifyDoctor: jest.Mock
+    getDashboardStats: Mock
+    getReports: Mock
+    listUsers: Mock
+    getUser: Mock
+    updateUser: Mock
+    banUser: Mock
+    unbanUser: Mock
+    setRole: Mock
+    listAllDoctors: Mock
+    approveDoctor: Mock
+    rejectDoctor: Mock
+    verifyDoctor: Mock
+    unverifyDoctor: Mock
   }
 
   const ctx = {
@@ -26,19 +27,19 @@ describe("AdminRouter", () => {
 
   beforeEach(() => {
     service = {
-      getDashboardStats: jest.fn().mockResolvedValue({ totalUsers: 1 }),
-      getReports: jest.fn().mockResolvedValue({ totalAppointments: 5 }),
-      listUsers: jest.fn().mockResolvedValue({ items: [], total: 0 }),
-      getUser: jest.fn().mockResolvedValue({ id: "u1" }),
-      updateUser: jest.fn().mockResolvedValue({ id: "u1" }),
-      banUser: jest.fn().mockResolvedValue({ id: "u1" }),
-      unbanUser: jest.fn().mockResolvedValue({ id: "u1" }),
-      setRole: jest.fn().mockResolvedValue({ id: "u1", role: "DOCTOR" }),
-      listAllDoctors: jest.fn().mockResolvedValue({ items: [], total: 0 }),
-      approveDoctor: jest.fn().mockResolvedValue({ id: "doc-1" }),
-      rejectDoctor: jest.fn().mockResolvedValue({ id: "doc-1" }),
-      verifyDoctor: jest.fn().mockResolvedValue({ id: "doc-1" }),
-      unverifyDoctor: jest.fn().mockResolvedValue({ id: "doc-1" }),
+      getDashboardStats: vi.fn().mockResolvedValue({ totalUsers: 1 }),
+      getReports: vi.fn().mockResolvedValue({ totalAppointments: 5 }),
+      listUsers: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+      getUser: vi.fn().mockResolvedValue({ id: "u1" }),
+      updateUser: vi.fn().mockResolvedValue({ id: "u1" }),
+      banUser: vi.fn().mockResolvedValue({ id: "u1" }),
+      unbanUser: vi.fn().mockResolvedValue({ id: "u1" }),
+      setRole: vi.fn().mockResolvedValue({ id: "u1", role: "DOCTOR" }),
+      listAllDoctors: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+      approveDoctor: vi.fn().mockResolvedValue({ id: "doc-1" }),
+      rejectDoctor: vi.fn().mockResolvedValue({ id: "doc-1" }),
+      verifyDoctor: vi.fn().mockResolvedValue({ id: "doc-1" }),
+      unverifyDoctor: vi.fn().mockResolvedValue({ id: "doc-1" }),
     }
     router = new AdminRouter(service as unknown as AdminService)
   })

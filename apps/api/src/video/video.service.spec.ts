@@ -6,18 +6,19 @@ import {
   type Prisma8Mock,
   queryWhere,
 } from "@test/mocks/prisma8"
+import type { Mocked } from "vitest"
 import { PrismaService } from "../prisma/prisma.service"
 import { VideoService } from "./video.service"
 
-jest.mock("livekit-server-sdk", () => ({
-  AccessToken: jest.fn().mockImplementation(() => ({
-    addGrant: jest.fn(),
-    toJwt: jest.fn().mockResolvedValue("mock-jwt-token"),
-  })),
-  RoomServiceClient: jest.fn().mockImplementation(() => ({
-    createRoom: jest.fn().mockResolvedValue({ name: "appointment-apt-1" }),
-    deleteRoom: jest.fn().mockResolvedValue(undefined),
-  })),
+vi.mock("livekit-server-sdk", () => ({
+  AccessToken: class {
+    addGrant = vi.fn()
+    toJwt = vi.fn().mockResolvedValue("mock-jwt-token")
+  },
+  RoomServiceClient: class {
+    createRoom = vi.fn().mockResolvedValue({ name: "appointment-apt-1" })
+    deleteRoom = vi.fn().mockResolvedValue(undefined)
+  },
 }))
 
 describe("VideoService", () => {
@@ -26,7 +27,7 @@ describe("VideoService", () => {
 
   function mockConfig(
     overrides: Record<string, string> = {},
-  ): jest.Mocked<ConfigService> {
+  ): Mocked<ConfigService> {
     const defaults: Record<string, string> = {
       LIVEKIT_URL: "wss://livekit.example.com",
       LIVEKIT_API_KEY: "apikey",
@@ -34,8 +35,8 @@ describe("VideoService", () => {
       ...overrides,
     }
     return {
-      get: jest.fn((key: string) => defaults[key] ?? null),
-    } as unknown as jest.Mocked<ConfigService>
+      get: vi.fn((key: string) => defaults[key] ?? null),
+    } as unknown as Mocked<ConfigService>
   }
 
   function mockPrisma(): Prisma8Mock {

@@ -9,6 +9,7 @@ import {
   queryWhere,
   whereArgs,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { PrismaService } from "../prisma/prisma.service"
 import { AuditLogsService } from "./audit-logs.service"
 
@@ -17,7 +18,7 @@ import { AuditLogsService } from "./audit-logs.service"
  * `Date` values to `{}`, so this helper preserves the exact instant values.
  */
 function evaluateFieldWhereCallbacks(
-  terminalMock: jest.Mock,
+  terminalMock: Mock,
   field: string,
 ): unknown[] {
   const fieldProxy = new Proxy(

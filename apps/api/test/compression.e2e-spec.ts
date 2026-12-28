@@ -1,6 +1,6 @@
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http"
-import { afterAll, beforeAll, describe, expect, it } from "@jest/globals"
 import type { INestApplication } from "@nestjs/common"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 /**
  * Response-compression e2e.

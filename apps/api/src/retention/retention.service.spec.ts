@@ -6,6 +6,7 @@ import {
   queryWhere,
   whereArgs,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { PrismaService } from "../prisma/prisma.service"
 import { RedisService } from "../redis/redis.service"
 import { RetentionService } from "./retention.service"
@@ -15,7 +16,7 @@ import { RetentionService } from "./retention.service"
  * `Date` values to `{}`, so this helper preserves the exact instant values.
  */
 function evaluateFieldWhereCallbacks(
-  terminalMock: jest.Mock,
+  terminalMock: Mock,
   field: string,
 ): unknown[] {
   const fieldProxy = new Proxy(
@@ -45,17 +46,17 @@ function evaluateFieldWhereCallbacks(
 }
 
 function buildConfigMock(overrides: Record<string, number> = {}): {
-  get: jest.Mock
+  get: Mock
 } {
   return {
-    get: jest.fn((key: string) => overrides[key] ?? undefined),
+    get: vi.fn((key: string) => overrides[key] ?? undefined),
   }
 }
 
 describe("RetentionService", () => {
   let service: RetentionService
   let prisma: Prisma8Mock
-  let config: { get: jest.Mock }
+  let config: { get: Mock }
 
   beforeEach(async () => {
     prisma = createPrisma8Mock()
@@ -69,8 +70,8 @@ describe("RetentionService", () => {
         {
           provide: RedisService,
           useValue: {
-            tryAcquireLock: jest.fn().mockResolvedValue("lock-token"),
-            releaseLock: jest.fn().mockResolvedValue(undefined),
+            tryAcquireLock: vi.fn().mockResolvedValue("lock-token"),
+            releaseLock: vi.fn().mockResolvedValue(undefined),
           },
         },
       ],

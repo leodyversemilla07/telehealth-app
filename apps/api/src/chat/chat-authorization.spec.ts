@@ -21,7 +21,7 @@ describe("Chat authorization security", () => {
         },
         {
           provide: SocketService,
-          useValue: { emitToUser: jest.fn() },
+          useValue: { emitToUser: vi.fn() },
         },
       ],
     }).compile()

@@ -1,11 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  jest,
-} from "@jest/globals"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { collectScanKeys, RedisService } from "./redis.service"
 
 const originalRedisUrl = process.env.REDIS_URL
@@ -19,7 +12,7 @@ describe("RedisService in-memory fallback", () => {
   })
 
   afterEach(async () => {
-    jest.useRealTimers()
+    vi.useRealTimers()
     await service.onApplicationShutdown()
     if (originalRedisUrl === undefined) {
       delete process.env.REDIS_URL
@@ -61,21 +54,21 @@ describe("RedisService in-memory fallback", () => {
   })
 
   it("allows a fresh window after expiry", async () => {
-    jest.useFakeTimers()
-    jest.setSystemTime(new Date("2026-01-01T00:00:00Z"))
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"))
     await service.increment("client", 1_000, 1, 1_000, "rest")
     await expect(
       service.increment("client", 1_000, 1, 1_000, "rest"),
     ).resolves.toMatchObject({ isBlocked: true })
 
-    jest.setSystemTime(new Date("2026-01-01T00:00:02Z"))
+    vi.setSystemTime(new Date("2026-01-01T00:00:02Z"))
     await expect(
       service.increment("client", 1_000, 1, 1_000, "rest"),
     ).resolves.toMatchObject({ totalHits: 1, isBlocked: false })
   })
 
   it("does not attach a distributed socket adapter without REDIS_URL", async () => {
-    const server = { adapter: jest.fn() }
+    const server = { adapter: vi.fn() }
     await expect(service.configureSocketIo(server as never)).resolves.toBe(
       false,
     )

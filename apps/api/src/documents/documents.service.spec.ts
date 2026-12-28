@@ -9,16 +9,17 @@ import {
   type Prisma8Mock,
   queryWhere,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { StorageService } from "../storage/storage.service"
 import { DocumentsService } from "./documents.service"
 
 type MockStorage = {
-  validateMimeType: jest.Mock
-  validateSize: jest.Mock
-  uploadFile: jest.Mock
-  read: jest.Mock
+  validateMimeType: Mock
+  validateSize: Mock
+  uploadFile: Mock
+  read: Mock
   allowedMimeTypes: readonly string[]
   maxFileSize: number
 }
@@ -26,10 +27,10 @@ type MockStorage = {
 function buildMocks() {
   const prisma: Prisma8Mock = createPrisma8Mock()
   const storage: MockStorage = {
-    validateMimeType: jest.fn(() => true),
-    validateSize: jest.fn(() => true),
-    uploadFile: jest.fn(),
-    read: jest.fn(),
+    validateMimeType: vi.fn(() => true),
+    validateSize: vi.fn(() => true),
+    uploadFile: vi.fn(),
+    read: vi.fn(),
     allowedMimeTypes: ["image/jpeg", "application/pdf"] as const,
     maxFileSize: 10 * 1024 * 1024,
   }
@@ -59,7 +60,7 @@ describe("DocumentsService", () => {
         },
         {
           provide: AuditLogsService,
-          useValue: { createLog: jest.fn() },
+          useValue: { createLog: vi.fn() },
         },
       ],
     }).compile()

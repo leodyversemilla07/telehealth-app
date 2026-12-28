@@ -1,3 +1,4 @@
+import type { Mock } from "vitest"
 import type { AuthedTrpcContext } from "../trpc/context.types"
 import { UsersRouter } from "./users.router"
 import { UsersService } from "./users.service"
@@ -5,11 +6,11 @@ import { UsersService } from "./users.service"
 describe("UsersRouter", () => {
   let router: UsersRouter
   let service: {
-    updateProfile: jest.Mock
-    getActiveSessions: jest.Mock
-    revokeSession: jest.Mock
-    revokeOtherSessions: jest.Mock
-    deleteAccount: jest.Mock
+    updateProfile: Mock
+    getActiveSessions: Mock
+    revokeSession: Mock
+    revokeOtherSessions: Mock
+    deleteAccount: Mock
   }
 
   const ctx = {
@@ -19,11 +20,11 @@ describe("UsersRouter", () => {
 
   beforeEach(() => {
     service = {
-      updateProfile: jest.fn().mockResolvedValue({ id: "user-1" }),
-      getActiveSessions: jest.fn().mockResolvedValue([]),
-      revokeSession: jest.fn().mockResolvedValue({ success: true }),
-      revokeOtherSessions: jest.fn().mockResolvedValue({ success: true }),
-      deleteAccount: jest.fn().mockResolvedValue({ success: true }),
+      updateProfile: vi.fn().mockResolvedValue({ id: "user-1" }),
+      getActiveSessions: vi.fn().mockResolvedValue([]),
+      revokeSession: vi.fn().mockResolvedValue({ success: true }),
+      revokeOtherSessions: vi.fn().mockResolvedValue({ success: true }),
+      deleteAccount: vi.fn().mockResolvedValue({ success: true }),
     }
     router = new UsersRouter(service as unknown as UsersService)
   })

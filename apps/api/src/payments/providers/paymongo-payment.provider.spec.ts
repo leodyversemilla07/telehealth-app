@@ -147,7 +147,7 @@ describe("PayMongoPaymentProvider", () => {
   })
 
   it("creates a checkout session with the metadata reference", async () => {
-    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
           data: {
@@ -189,7 +189,7 @@ describe("PayMongoPaymentProvider", () => {
   })
 
   it("fails when the provider rejects the checkout", async () => {
-    const fetchMock = jest
+    const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response("nope", { status: 422 }))
     await expect(
@@ -207,7 +207,7 @@ describe("PayMongoPaymentProvider", () => {
   })
 
   it("fetches the current state of a checkout session", async () => {
-    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
           data: {
@@ -239,7 +239,7 @@ describe("PayMongoPaymentProvider", () => {
   })
 
   it("returns null when the checkout session cannot be fetched", async () => {
-    const fetchMock = jest
+    const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response("nope", { status: 404 }))
     await expect(provider.fetchPayment("chk_missing")).resolves.toBeNull()

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest"
 import type { AuthedTrpcContext } from "../trpc/context.types"
 import { ConsentRouter } from "./consent.router"
 import { ConsentService } from "./consent.service"
@@ -5,11 +6,11 @@ import { ConsentService } from "./consent.service"
 describe("ConsentRouter", () => {
   let router: ConsentRouter
   let service: {
-    recordConsent: jest.Mock
-    getUserConsents: jest.Mock
-    exportHistory: jest.Mock
+    recordConsent: Mock
+    getUserConsents: Mock
+    exportHistory: Mock
   }
-  let appointments: { revokeConsultationConsent: jest.Mock }
+  let appointments: { revokeConsultationConsent: Mock }
 
   const ctx = {
     user: { id: "user-1", role: "PATIENT" },
@@ -18,9 +19,9 @@ describe("ConsentRouter", () => {
 
   beforeEach(() => {
     service = {
-      recordConsent: jest.fn().mockResolvedValue({ id: "log-1" }),
-      getUserConsents: jest.fn().mockResolvedValue([]),
-      exportHistory: jest.fn().mockResolvedValue({
+      recordConsent: vi.fn().mockResolvedValue({ id: "log-1" }),
+      getUserConsents: vi.fn().mockResolvedValue([]),
+      exportHistory: vi.fn().mockResolvedValue({
         filename: "consent-history-2026-11-29.json",
         mimeType: "application/json;charset=utf-8",
         content: "{}",
@@ -29,7 +30,7 @@ describe("ConsentRouter", () => {
       }),
     }
     appointments = {
-      revokeConsultationConsent: jest.fn().mockResolvedValue({
+      revokeConsultationConsent: vi.fn().mockResolvedValue({
         id: "appt-1",
         status: "CANCELLED",
         startTime: new Date("2026-12-01T10:00:00.000Z"),

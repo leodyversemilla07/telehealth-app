@@ -1,16 +1,17 @@
 import type { ExecutionContext } from "@nestjs/common"
-import { of } from "rxjs"
+import { firstValueFrom, of } from "rxjs"
+import type { Mock } from "vitest"
 import { RequestIdInterceptor } from "./request-id.interceptor"
 
 describe("RequestIdInterceptor", () => {
   let interceptor: RequestIdInterceptor
   let request: { headers: Record<string, string>; requestId?: string }
-  let response: { setHeader: jest.Mock }
+  let response: { setHeader: Mock }
 
   beforeEach(() => {
     interceptor = new RequestIdInterceptor()
     request = { headers: {} }
-    response = { setHeader: jest.fn() }
+    response = { setHeader: vi.fn() }
   })
 
   function buildContext(): ExecutionContext {
@@ -44,13 +45,11 @@ describe("RequestIdInterceptor", () => {
     expect(response.setHeader).toHaveBeenCalledWith("X-Request-Id", "trace-42")
   })
 
-  it("emits the handled value downstream", (done) => {
+  it("emits the handled value downstream", async () => {
     const callHandler = { handle: () => of({ hello: "world" }) }
-    interceptor
-      .intercept(buildContext(), callHandler as never)
-      .subscribe((value) => {
-        expect(value).toEqual({ hello: "world" })
-        done()
-      })
+    const value = await firstValueFrom(
+      interceptor.intercept(buildContext(), callHandler as never),
+    )
+    expect(value).toEqual({ hello: "world" })
   })
 })

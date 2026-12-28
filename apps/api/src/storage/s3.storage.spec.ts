@@ -5,15 +5,16 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3"
+import type { MockInstance } from "vitest"
 import { S3Storage } from "./s3.storage"
 
 /**
  * The dynamic import() inside S3Storage loads the real @aws-sdk/client-s3
- * (jest cannot intercept it without ESM vm support), so we stub the client
+ * (the dynamic import is intentionally outside the test module graph), so we stub the client
  * boundary instead: every real command funnels through S3Client.prototype.send.
  */
 describe("S3Storage", () => {
-  let sendSpy: jest.SpyInstance
+  let sendSpy: MockInstance
   let clientConfigs: Array<{ region?: string; credentials?: unknown }>
 
   const originalEnv: Record<string, string | undefined> = {
@@ -33,19 +34,17 @@ describe("S3Storage", () => {
     delete process.env.AWS_ACCESS_KEY_ID
     delete process.env.AWS_SECRET_ACCESS_KEY
     clientConfigs = []
-    sendSpy = jest
-      .spyOn(S3Client.prototype, "send")
-      .mockImplementation(function (
-        this: { config: unknown },
-        _command: unknown,
-      ) {
-        clientConfigs.push(this.cfg as never)
-        return Promise.resolve({})
-      })
+    sendSpy = vi.spyOn(S3Client.prototype, "send").mockImplementation(function (
+      this: { config: unknown },
+      _command: unknown,
+    ) {
+      clientConfigs.push(this.cfg as never)
+      return Promise.resolve({})
+    })
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
     for (const [key, value] of Object.entries(originalEnv)) {
       if (value === undefined) {
         delete process.env[key]

@@ -7,6 +7,7 @@ import {
   queryWhere,
   whereArgs,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { AdminService } from "../admin/admin.service"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { CacheService } from "../common/cache/cache.service"
@@ -22,7 +23,7 @@ import { UsersService } from "../users/users.service"
  * `Date` values to `{}`, so this helper preserves the exact instant values.
  */
 function evaluateFieldWhereCallbacks(
-  terminalMock: jest.Mock,
+  terminalMock: Mock,
   field: string,
   callIndex = -1,
 ): unknown[] {
@@ -56,17 +57,17 @@ describe("AdminService (service-level, mocked Prisma)", () => {
   let service: AdminService
   let prisma: Prisma8Mock
   let usersServiceMock: {
-    findAll: jest.Mock
-    findById: jest.Mock
-    setRole: jest.Mock
-    updateProfile: jest.Mock
-    banUser: jest.Mock
-    unbanUser: jest.Mock
+    findAll: Mock
+    findById: Mock
+    setRole: Mock
+    updateProfile: Mock
+    banUser: Mock
+    unbanUser: Mock
   }
   let doctorsServiceMock: {
-    findAll: jest.Mock
-    approve: jest.Mock
-    reject: jest.Mock
+    findAll: Mock
+    approve: Mock
+    reject: Mock
   }
   const originalRedisUrl = process.env.REDIS_URL
 
@@ -83,18 +84,18 @@ describe("AdminService (service-level, mocked Prisma)", () => {
     prisma = createPrisma8Mock()
 
     usersServiceMock = {
-      findAll: jest.fn(),
-      findById: jest.fn(),
-      setRole: jest.fn(),
-      updateProfile: jest.fn(),
-      banUser: jest.fn(),
-      unbanUser: jest.fn(),
+      findAll: vi.fn(),
+      findById: vi.fn(),
+      setRole: vi.fn(),
+      updateProfile: vi.fn(),
+      banUser: vi.fn(),
+      unbanUser: vi.fn(),
     }
 
     doctorsServiceMock = {
-      findAll: jest.fn(),
-      approve: jest.fn(),
-      reject: jest.fn(),
+      findAll: vi.fn(),
+      approve: vi.fn(),
+      reject: vi.fn(),
     }
 
     const module: TestingModule = await Test.createTestingModule({
@@ -103,14 +104,14 @@ describe("AdminService (service-level, mocked Prisma)", () => {
         CacheService,
         RedisService,
         { provide: PrismaService, useValue: prisma },
-        { provide: AuditLogsService, useValue: { createLog: jest.fn() } },
+        { provide: AuditLogsService, useValue: { createLog: vi.fn() } },
         {
           provide: NotificationsService,
-          useValue: { createNotification: jest.fn() },
+          useValue: { createNotification: vi.fn() },
         },
         {
           provide: SecurityAlertsService,
-          useValue: { createAlert: jest.fn() },
+          useValue: { createAlert: vi.fn() },
         },
         { provide: UsersService, useValue: usersServiceMock },
         { provide: DoctorsService, useValue: doctorsServiceMock },

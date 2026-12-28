@@ -1,17 +1,18 @@
+import type { Mocked } from "vitest"
 import type { StorageProvider } from "./storage.interface"
 import { StorageService } from "./storage.service"
 
 describe("StorageService", () => {
   let service: StorageService
-  let provider: jest.Mocked<StorageProvider>
+  let provider: Mocked<StorageProvider>
 
   beforeEach(() => {
     provider = {
-      save: jest.fn(),
-      delete: jest.fn(),
-      exists: jest.fn(),
-      list: jest.fn(),
-      read: jest.fn(),
+      save: vi.fn(),
+      delete: vi.fn(),
+      exists: vi.fn(),
+      list: vi.fn(),
+      read: vi.fn(),
     }
     service = new StorageService(provider)
   })

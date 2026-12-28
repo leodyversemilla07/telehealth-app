@@ -141,7 +141,7 @@ const universalResponse = () =>
 
 describe("payment provider contract", () => {
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   describe("the registry", () => {
@@ -203,7 +203,7 @@ describe("payment provider contract", () => {
     })
 
     it("opens a checkout that returns a session id and a checkout URL", async () => {
-      const fetchMock = jest
+      const fetchMock = vi
         .spyOn(globalThis, "fetch")
         .mockResolvedValue(universalResponse())
 
@@ -224,7 +224,7 @@ describe("payment provider contract", () => {
     })
 
     it("refunds through the provider", async () => {
-      jest.spyOn(globalThis, "fetch").mockResolvedValue(universalResponse())
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(universalResponse())
 
       const result = await provider().refund({
         providerReference: "cs_1",
@@ -237,7 +237,7 @@ describe("payment provider contract", () => {
     })
 
     it("reports the current state of a payment", async () => {
-      jest.spyOn(globalThis, "fetch").mockResolvedValue(universalResponse())
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(universalResponse())
 
       const details = await provider().fetchPayment("cs_1")
 

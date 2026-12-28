@@ -1,17 +1,18 @@
 import { Logger } from "@nestjs/common"
 import { Resend } from "resend"
+import type { Mock } from "vitest"
 import { sendEmail, sendSecurityAlertEmail } from "./email"
 
-jest.mock("resend", () => {
+vi.mock("resend", () => {
   const sent: unknown[] = []
   return {
     Resend: class {
       apiKey: string
-      emails: { send: jest.Mock }
+      emails: { send: Mock }
       constructor(apiKey: string) {
         this.apiKey = apiKey
         this.emails = {
-          send: jest.fn().mockResolvedValue({ error: null, data: {} }),
+          send: vi.fn().mockResolvedValue({ error: null, data: {} }),
         }
         sent.push(this)
       }
@@ -21,13 +22,13 @@ jest.mock("resend", () => {
 })
 
 const resendMock = Resend as unknown as {
-  __sent: Array<{ apiKey: string; emails: { send: jest.Mock } }>
+  __sent: Array<{ apiKey: string; emails: { send: Mock } }>
 }
 
 /** The single cached client (email util keeps a module-level singleton). */
 function client(): {
   apiKey: string
-  emails: { send: jest.Mock }
+  emails: { send: Mock }
 } {
   const c = resendMock.__sent[0]
   if (!c) throw new Error("Resend client not yet created")
@@ -40,7 +41,7 @@ describe("email util", () => {
   beforeEach(async () => {
     // clearAllMocks only clears call history — the factory's default send()
     // implementation survives, and every test overrides it explicitly.
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     process.env.RESEND_API_KEY = "re_test_key"
     process.env.EMAIL_FROM = undefined
     // Warm-up: the util caches ONE Resend client as a module singleton; run a
@@ -62,7 +63,7 @@ describe("email util", () => {
 
   it("silently swallows a missing RESEND_API_KEY for non-critical mail", async () => {
     delete process.env.RESEND_API_KEY
-    const errorSpy = jest
+    const errorSpy = vi
       .spyOn(Logger.prototype, "error")
       .mockImplementation(() => undefined)
 
@@ -92,7 +93,7 @@ describe("email util", () => {
   })
 
   it("sends through Resend, creates the client once, and logs success", async () => {
-    const logSpy = jest
+    const logSpy = vi
       .spyOn(Logger.prototype, "log")
       .mockImplementation(() => undefined)
     client().emails.send.mockResolvedValue({ error: null, data: {} })
@@ -132,7 +133,7 @@ describe("email util", () => {
   })
 
   it("swallows delivery errors for non-critical mail", async () => {
-    const errorSpy = jest
+    const errorSpy = vi
       .spyOn(Logger.prototype, "error")
       .mockImplementation(() => undefined)
     client().emails.send.mockResolvedValue({ error: new Error("down") })

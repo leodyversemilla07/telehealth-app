@@ -5,15 +5,21 @@ import {
   type Request,
   type Response,
 } from "express"
+import type { Mock } from "vitest"
+import { vi } from "vitest"
 
-// ── Module-level doubles (mock-prefixed so jest.mock factories close over them) ──
+// ── Module-level doubles (mock-prefixed so vi.mock factories close over them) ──
 const mockRouteHandlers: Array<{
   path: string
   handler: (req: Request, res: Response) => void
 }> = []
 const mockMiddleware: unknown[][] = []
-const mockSocketHandlers: Record<string, (socket: unknown) => void> = {}
-const mockHelmetOpts: unknown[] = []
+const hoistedMocks = vi.hoisted(() => ({
+  mockSocketHandlers: {} as Record<string, (socket: unknown) => void>,
+  mockHelmetOpts: [] as unknown[],
+  mockGetSession: vi.fn(),
+  mockCreate: vi.fn(),
+}))
 const mockCorsOrigins: Array<
   (
     origin: string | undefined,
@@ -22,33 +28,32 @@ const mockCorsOrigins: Array<
 > = []
 
 const mockHttpServer = { __mockServer: true }
-const mockGetSession = jest.fn()
-const mockGetHealth = jest.fn()
-const mockStorageRead = jest.fn()
-const mockSocketSetServer = jest.fn()
-const mockRedisConfigureSocketIo = jest.fn().mockResolvedValue(false)
-const mockMedicalDocumentFindFirst = jest.fn()
+const mockGetHealth = vi.fn()
+const mockStorageRead = vi.fn()
+const mockSocketSetServer = vi.fn()
+const mockRedisConfigureSocketIo = vi.fn().mockResolvedValue(false)
+const mockMedicalDocumentFindFirst = vi.fn()
 
 const mockExpress = {
-  set: jest.fn() as unknown as Express["set"],
+  set: vi.fn() as unknown as Express["set"],
   get: ((path: string, handler: (req: Request, res: Response) => void) => {
     mockRouteHandlers.push({ path, handler })
     return mockExpress
   }) as unknown as Express["get"],
-  use: jest.fn() as unknown as Express["use"],
+  use: vi.fn() as unknown as Express["use"],
 } as Express
 
 const mockApp = {
   getHttpAdapter: () => ({ getInstance: () => mockExpress }),
-  setGlobalPrefix: jest.fn(),
-  enableShutdownHooks: jest.fn(),
+  setGlobalPrefix: vi.fn(),
+  enableShutdownHooks: vi.fn(),
   getHttpServer: () => mockHttpServer,
-  use: jest.fn((...args: unknown[]) => {
+  use: vi.fn((...args: unknown[]) => {
     mockMiddleware.push(args)
   }),
-  useGlobalFilters: jest.fn(),
-  useGlobalInterceptors: jest.fn(),
-  enableCors: jest.fn(
+  useGlobalFilters: vi.fn(),
+  useGlobalInterceptors: vi.fn(),
+  enableCors: vi.fn(
     (opts: {
       origin: (
         o: string | undefined,
@@ -58,8 +63,8 @@ const mockApp = {
       mockCorsOrigins.push(opts.origin)
     },
   ),
-  useGlobalPipes: jest.fn(),
-  get: jest.fn((token: unknown) => {
+  useGlobalPipes: vi.fn(),
+  get: vi.fn((token: unknown) => {
     const name = (token as { name?: string } | undefined)?.name
     if (name === "SocketService") return { setServer: mockSocketSetServer }
     if (name === "RedisService") {
@@ -68,8 +73,8 @@ const mockApp = {
     if (name === "StorageService") return { read: mockStorageRead }
     if (name === "PrismaService") {
       const query: Record<string, unknown> = {}
-      query.where = jest.fn(() => query)
-      query.include = jest.fn(() => query)
+      query.where = vi.fn(() => query)
+      query.include = vi.fn(() => query)
       query.first = mockMedicalDocumentFindFirst
       return {
         orm: { public: { MedicalDocument: query } },
@@ -80,42 +85,46 @@ const mockApp = {
     }
     return undefined
   }),
-  listen: jest.fn().mockResolvedValue(undefined),
+  listen: vi.fn().mockResolvedValue(undefined),
 }
 
-const mockCreate = jest.fn().mockResolvedValue(mockApp)
+hoistedMocks.mockCreate.mockResolvedValue(mockApp)
 
-// ── jest.mock factories (hoisted above all imports by babel-plugin-jest) ──
-jest.mock("@nestjs/core", () => ({
-  NestFactory: { create: mockCreate },
+// ── Vitest hoists vi.mock factories above imports ──
+vi.mock("@nestjs/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@nestjs/core")>()
+  return {
+    ...actual,
+    NestFactory: { ...actual.NestFactory, create: hoistedMocks.mockCreate },
+  }
+})
+vi.mock("@telehealth/env/load", () => ({}))
+vi.mock("./app.module", () => ({ AppModule: {} }))
+vi.mock("./auth/auth", () => ({
+  auth: { api: { getSession: hoistedMocks.mockGetSession } },
 }))
-jest.mock("@telehealth/env/load", () => ({}))
-jest.mock("./app.module", () => ({ AppModule: {} }))
-jest.mock("./auth/auth", () => ({
-  auth: { api: { getSession: mockGetSession } },
-}))
-jest.mock("./config/swagger.config", () => ({ setupSwagger: jest.fn() }))
-jest.mock("./notifications/socket.service", () => ({
+vi.mock("./config/swagger.config", () => ({ setupSwagger: vi.fn() }))
+vi.mock("./notifications/socket.service", () => ({
   SocketService: class {},
 }))
-jest.mock("./redis/redis.service", () => ({
+vi.mock("./redis/redis.service", () => ({
   RedisService: class {},
 }))
-jest.mock("./storage/storage.service", () => ({
+vi.mock("./storage/storage.service", () => ({
   StorageService: class {},
 }))
-jest.mock("socket.io", () => ({
+vi.mock("socket.io", () => ({
   Server: class {
     on(event: string, handler: (socket: unknown) => void) {
-      mockSocketHandlers[event] = handler
+      hoistedMocks.mockSocketHandlers[event] = handler
     }
   },
 }))
-jest.mock("helmet", () => ({
+vi.mock("helmet", () => ({
   __esModule: true,
   default: (opts: unknown) => {
-    mockHelmetOpts.push(opts)
-    return jest.fn()
+    hoistedMocks.mockHelmetOpts.push(opts)
+    return vi.fn()
   },
 }))
 
@@ -123,11 +132,12 @@ import { auth } from "./auth/auth"
 import { setupSwagger } from "./config/swagger.config"
 import { createApp } from "./create-app"
 
+const { mockSocketHandlers, mockHelmetOpts, mockCreate } = hoistedMocks
+
 // createApp() pulls the full module graph (incl. the real generated Prisma
-// client via PrismaService) inside the per-test beforeEach. On a cold ts-jest
-// cache that import alone can exceed Jest's 5s default hook timeout, so this
-// suite runs with a longer budget.
-jest.setTimeout(20_000)
+// client via PrismaService) inside the per-test beforeEach. Give the suite
+// extra time for the module graph to initialize on a cold transform cache.
+vi.setConfig({ testTimeout: 20_000 })
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -141,11 +151,11 @@ async function bootAndFlush() {
 
 function makeRes() {
   return {
-    status: jest.fn().mockReturnThis(),
-    json: jest.fn(),
-    setHeader: jest.fn(),
-    send: jest.fn(),
-    end: jest.fn(),
+    status: vi.fn().mockReturnThis(),
+    json: vi.fn(),
+    setHeader: vi.fn(),
+    send: vi.fn(),
+    end: vi.fn(),
   }
 }
 
@@ -164,9 +174,9 @@ function makeSocket(partial: { token?: string; cookie?: string } = {}) {
       headers: {},
     },
     data: {} as Record<string, unknown>,
-    on: jest.fn(),
-    join: jest.fn(),
-    disconnect: jest.fn(),
+    on: vi.fn(),
+    join: vi.fn(),
+    disconnect: vi.fn(),
   }
   if (partial.cookie) {
     socket.handshake.headers.cookie = partial.cookie
@@ -198,11 +208,11 @@ const originalEnv: Record<string, string | undefined> = {
 
 describe("main bootstrap", () => {
   beforeAll(() => {
-    jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined)
+    vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined)
   })
 
   afterAll(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
     for (const [key, value] of Object.entries(originalEnv)) {
       if (value === undefined) {
         delete process.env[key]
@@ -216,7 +226,7 @@ describe("main bootstrap", () => {
     process.env.NODE_ENV = "development"
     process.env.PORT = "3101"
     delete process.env.LIVEKIT_URL
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     mockMiddleware.length = 0
     mockRouteHandlers.length = 0
     mockHelmetOpts.length = 0
@@ -304,7 +314,7 @@ describe("main bootstrap", () => {
 
   it("enables CORS for no-origin and allowed origins, rejects others", () => {
     const origin = mockCorsOrigins[0]
-    const cb = jest.fn()
+    const cb = vi.fn()
     origin(undefined, cb)
     expect(cb).toHaveBeenCalledWith(null, true)
     origin("http://localhost:3001", cb)
@@ -346,15 +356,16 @@ describe("main bootstrap", () => {
   })
 
   it("skips Swagger in production", async () => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     process.env.NODE_ENV = "production"
     await bootAndFlush()
     expect(setupSwagger).not.toHaveBeenCalled()
   })
 
   it("main.ts boots createApp() and listens on the configured PORT", async () => {
-    jest.clearAllMocks()
-    jest.isolateModules(() => void require("./main"))
+    vi.clearAllMocks()
+    vi.resetModules()
+    await import("./main")
     await new Promise((resolve) => setTimeout(resolve, 0))
     await new Promise((resolve) => setImmediate(resolve))
     expect(mockCreate).toHaveBeenCalled()
@@ -368,7 +379,7 @@ describe("main bootstrap", () => {
     await uploadsHandler()(
       makeReq({ params: { key: "../etc/passwd" } }),
       res as unknown as Response,
-      jest.fn() as never,
+      vi.fn() as never,
     )
     expect(res.status).toHaveBeenCalledWith(400)
     expect(res.end).toHaveBeenCalled()
@@ -379,7 +390,7 @@ describe("main bootstrap", () => {
     await uploadsHandler()(
       makeReq({ params: { key: "a/b" } }),
       res as unknown as Response,
-      jest.fn() as never,
+      vi.fn() as never,
     )
     expect(res.status).toHaveBeenCalledWith(400)
   })
@@ -393,26 +404,26 @@ describe("main bootstrap", () => {
     await uploadsHandler()(
       makeReq({ params: { key: "avatar-u-1.jpg" } }),
       res as unknown as Response,
-      jest.fn() as never,
+      vi.fn() as never,
     )
     expect(res.setHeader).toHaveBeenCalledWith("Content-Type", "image/jpeg")
     expect(res.send).toHaveBeenCalledWith(Buffer.from("bytes"))
   })
 
   it("401s non-avatar keys without credentials", async () => {
-    ;(auth.api.getSession as jest.Mock).mockResolvedValue(null)
+    ;(auth.api.getSession as Mock).mockResolvedValue(null)
     const res = makeRes()
     await uploadsHandler()(
       makeReq({ params: { key: "report-1.pdf" } }),
       res as unknown as Response,
-      jest.fn() as never,
+      vi.fn() as never,
     )
     expect(res.status).toHaveBeenCalledWith(401)
     expect(res.end).toHaveBeenCalled()
   })
 
   it("authenticates non-avatar keys via bearer token", async () => {
-    ;(auth.api.getSession as jest.Mock).mockResolvedValue({
+    ;(auth.api.getSession as Mock).mockResolvedValue({
       user: { id: "u1" },
     })
     mockStorageRead.mockResolvedValue({
@@ -426,13 +437,13 @@ describe("main bootstrap", () => {
         headers: { authorization: "Bearer tok123" },
       }),
       res as unknown as Response,
-      jest.fn() as never,
+      vi.fn() as never,
     )
     expect(res.send).toHaveBeenCalledWith(Buffer.from("private"))
   })
 
   it("authenticates non-avatar keys via session cookie", async () => {
-    ;(auth.api.getSession as jest.Mock).mockResolvedValue({
+    ;(auth.api.getSession as Mock).mockResolvedValue({
       user: { id: "u1" },
     })
     mockStorageRead.mockResolvedValue({
@@ -446,13 +457,13 @@ describe("main bootstrap", () => {
         headers: { cookie: "session=abc; Path=/" },
       }),
       res as unknown as Response,
-      jest.fn() as never,
+      vi.fn() as never,
     )
     expect(res.send).toHaveBeenCalledWith(Buffer.from("private"))
   })
 
   it("403s non-avatar keys when the session user is not the document owner", async () => {
-    ;(auth.api.getSession as jest.Mock).mockResolvedValue({
+    ;(auth.api.getSession as Mock).mockResolvedValue({
       user: { id: "stranger-9" },
     })
     mockMedicalDocumentFindFirst.mockResolvedValue({
@@ -465,7 +476,7 @@ describe("main bootstrap", () => {
         headers: { cookie: "session=abc; Path=/" },
       }),
       res as unknown as Response,
-      jest.fn() as never,
+      vi.fn() as never,
     )
     expect(res.status).toHaveBeenCalledWith(403)
     // The storage layer must not be hit for forbidden keys
@@ -473,11 +484,11 @@ describe("main bootstrap", () => {
   })
 
   it("falls through to 404 handling for unknown keys (no key-validity leak)", async () => {
-    ;(auth.api.getSession as jest.Mock).mockResolvedValue({
+    ;(auth.api.getSession as Mock).mockResolvedValue({
       user: { id: "u1" },
     })
     mockMedicalDocumentFindFirst.mockResolvedValue(null)
-    const next = jest.fn()
+    const next = vi.fn()
     await uploadsHandler()(
       makeReq({
         params: { key: "does-not-exist.pdf" },
@@ -492,7 +503,7 @@ describe("main bootstrap", () => {
 
   it("falls through to the 404 path when the object is missing", async () => {
     mockStorageRead.mockResolvedValue(null)
-    const next = jest.fn()
+    const next = vi.fn()
     const res = makeRes()
     await uploadsHandler()(
       makeReq({ params: { key: "avatar-u-1.jpg" } }),
@@ -505,7 +516,7 @@ describe("main bootstrap", () => {
 
   it("forwards storage errors to the error middleware", async () => {
     mockStorageRead.mockRejectedValue(new Error("s3 down"))
-    const next = jest.fn()
+    const next = vi.fn()
     const res = makeRes()
     await uploadsHandler()(
       makeReq({ params: { key: "avatar-u-1.jpg" } }),
@@ -524,7 +535,7 @@ describe("main bootstrap", () => {
   })
 
   it("disconnects sockets without a session", () => {
-    ;(auth.api.getSession as jest.Mock).mockResolvedValue(null)
+    ;(auth.api.getSession as Mock).mockResolvedValue(null)
     mockSocketHandlers.connection(makeSocket())
     const socket = makeSocket()
     mockSocketHandlers.connection(socket)
@@ -532,7 +543,7 @@ describe("main bootstrap", () => {
   })
 
   it("joins sockets authenticated via bearer token", async () => {
-    ;(auth.api.getSession as jest.Mock).mockResolvedValue({
+    ;(auth.api.getSession as Mock).mockResolvedValue({
       user: { id: "user-tok" },
     })
     const socket = makeSocket({ token: "tok123" })
@@ -544,7 +555,7 @@ describe("main bootstrap", () => {
   })
 
   it("authenticates via session cookie when no token is present", async () => {
-    ;(auth.api.getSession as jest.Mock).mockResolvedValue({
+    ;(auth.api.getSession as Mock).mockResolvedValue({
       user: { id: "user-cookie" },
     })
     const socket = makeSocket({ cookie: "session=abc; Path=/" })

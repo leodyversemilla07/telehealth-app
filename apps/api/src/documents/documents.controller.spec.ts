@@ -1,4 +1,5 @@
 import type { Response } from "express"
+import type { Mock } from "vitest"
 import { DocumentsController } from "./documents.controller"
 import { DocumentsService } from "./documents.service"
 
@@ -9,10 +10,10 @@ import { DocumentsService } from "./documents.service"
 describe("DocumentsController", () => {
   let controller: DocumentsController
   let service: {
-    upload: jest.Mock
-    listForAppointment: jest.Mock
-    listForUser: jest.Mock
-    getFile: jest.Mock
+    upload: Mock
+    listForAppointment: Mock
+    listForUser: Mock
+    getFile: Mock
   }
 
   const session = {
@@ -22,10 +23,10 @@ describe("DocumentsController", () => {
 
   beforeEach(() => {
     service = {
-      upload: jest.fn().mockResolvedValue({ id: "doc-1" }),
-      listForAppointment: jest.fn().mockResolvedValue([]),
-      listForUser: jest.fn().mockResolvedValue([]),
-      getFile: jest.fn().mockResolvedValue({
+      upload: vi.fn().mockResolvedValue({ id: "doc-1" }),
+      listForAppointment: vi.fn().mockResolvedValue([]),
+      listForUser: vi.fn().mockResolvedValue([]),
+      getFile: vi.fn().mockResolvedValue({
         data: Buffer.from("bytes"),
         contentType: "application/pdf",
         fileName: "result.pdf",
@@ -50,8 +51,8 @@ describe("DocumentsController", () => {
 
   it("streamFile writes the document headers and bytes", async () => {
     const res = {
-      setHeader: jest.fn(),
-      send: jest.fn(),
+      setHeader: vi.fn(),
+      send: vi.fn(),
     } as unknown as Response
 
     await controller.streamFile(session as never, "doc-1", res)
@@ -81,8 +82,8 @@ describe("DocumentsController", () => {
       sizeBytes: 1,
     })
     const res = {
-      setHeader: jest.fn(),
-      send: jest.fn(),
+      setHeader: vi.fn(),
+      send: vi.fn(),
     } as unknown as Response
 
     await controller.streamFile(session as never, "doc-2", res)

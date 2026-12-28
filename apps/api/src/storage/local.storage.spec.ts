@@ -3,15 +3,15 @@ import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { LocalStorage } from "./local.storage"
 
-jest.mock("node:fs")
-jest.mock("node:fs/promises")
+vi.mock("node:fs")
+vi.mock("node:fs/promises")
 
 const mocked = {
-  existsSync: jest.mocked(existsSync),
-  mkdirSync: jest.mocked(mkdirSync),
-  unlinkSync: jest.mocked(unlinkSync),
-  readFile: jest.mocked(readFile),
-  writeFile: jest.mocked(writeFile),
+  existsSync: vi.mocked(existsSync),
+  mkdirSync: vi.mocked(mkdirSync),
+  unlinkSync: vi.mocked(unlinkSync),
+  readFile: vi.mocked(readFile),
+  writeFile: vi.mocked(writeFile),
 }
 
 describe("LocalStorage", () => {
@@ -20,7 +20,7 @@ describe("LocalStorage", () => {
 
   beforeEach(() => {
     process.env.BETTER_AUTH_URL = "http://localhost:3001"
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     mocked.existsSync.mockReturnValue(true) // base dir exists by default
     storage = new LocalStorage()
   })

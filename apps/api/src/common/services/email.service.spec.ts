@@ -1,15 +1,15 @@
 import { sendEmail } from "../utils/email"
 import { EmailService } from "./email.service"
 
-jest.mock("../utils/email")
+vi.mock("../utils/email")
 
-const sendEmailMock = jest.mocked(sendEmail)
+const sendEmailMock = vi.mocked(sendEmail)
 
 describe("EmailService", () => {
   let service: EmailService
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     sendEmailMock.mockResolvedValue(undefined)
     service = new EmailService()
   })

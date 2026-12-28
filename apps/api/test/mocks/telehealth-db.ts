@@ -13,4 +13,4 @@ import { createPrisma8Mock } from "./prisma8"
 export const db = createPrisma8Mock()
 export const prisma = db
 export const contract = db.contract
-export const closeDb = jest.fn().mockResolvedValue(undefined)
+export const closeDb = vi.fn().mockResolvedValue(undefined)

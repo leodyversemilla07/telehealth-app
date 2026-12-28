@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from "@jest/globals"
 import { type INestApplication, NotFoundException } from "@nestjs/common"
 import { ConfigModule } from "@nestjs/config"
 import { Test, type TestingModule } from "@nestjs/testing"
 import type { ModelMock } from "@test/mocks/prisma8"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { NotificationsModule } from "../src/notifications/notifications.module"
 import { NotificationsService } from "../src/notifications/notifications.service"
 import { PrismaService } from "../src/prisma/prisma.service"
@@ -30,7 +30,7 @@ describe("Notifications (module e2e)", () => {
   })
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
   })
 
   afterAll(async () => {

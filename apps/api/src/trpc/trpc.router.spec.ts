@@ -2,12 +2,12 @@ import { type INestApplication } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
 import { AppRouterHost } from "nestjs-trpc"
 
-// better-auth ships ESM-only (`.mjs`) and jest runs CJS — this is a router
-// wiring test, not an auth-session test, so stub the auth package boundary:
+// This is a router wiring test, not an auth-session test, so stub the auth
+// package boundary:
 // auth.ts calls createAuth(deps) at import (returning a stub auth object) and
 // TrpcContext.create() calls auth.api.getSession only per-request.
-jest.mock("@telehealth/auth", () => ({
-  createAuth: jest.fn(() => ({ api: { getSession: jest.fn() } })),
+vi.mock("@telehealth/auth", () => ({
+  createAuth: vi.fn(() => ({ api: { getSession: vi.fn() } })),
 }))
 
 import { AdminRouter } from "../admin/admin.router"
@@ -119,17 +119,17 @@ describe("tRPC AppRouter wiring", () => {
         {
           provide: DoctorsService,
           useValue: {
-            findApproved: jest.fn().mockResolvedValue(listed),
-            findById: jest.fn(),
-            findByUserId: jest.fn(),
-            register: jest.fn(),
-            updateProfile: jest.fn(),
+            findApproved: vi.fn().mockResolvedValue(listed),
+            findById: vi.fn(),
+            findByUserId: vi.fn(),
+            register: vi.fn(),
+            updateProfile: vi.fn(),
           },
         },
         {
           provide: AppointmentsService,
           useValue: {
-            revokeConsultationConsent: jest
+            revokeConsultationConsent: vi
               .fn()
               .mockResolvedValue({ id: "apt-1", status: "CANCELLED" }),
           },
@@ -138,17 +138,17 @@ describe("tRPC AppRouter wiring", () => {
         {
           provide: RecordsService,
           useValue: {
-            getPatientRecords: jest.fn().mockResolvedValue({
+            getPatientRecords: vi.fn().mockResolvedValue({
               items: [],
               total: 0,
               limit: 20,
               offset: 0,
             }),
-            getPatientPrescriptions: jest.fn(),
-            createConsultation: jest.fn(),
-            getConsultationByAppointment: jest.fn(),
-            getDoctorPatients: jest.fn(),
-            getPatientRecordsForDoctor: jest.fn(),
+            getPatientPrescriptions: vi.fn(),
+            createConsultation: vi.fn(),
+            getConsultationByAppointment: vi.fn(),
+            getDoctorPatients: vi.fn(),
+            getPatientRecordsForDoctor: vi.fn(),
           },
         },
         { provide: DocumentsService, useValue: {} },
@@ -157,8 +157,8 @@ describe("tRPC AppRouter wiring", () => {
         {
           provide: PatientsService,
           useValue: {
-            findByUserId: jest.fn(),
-            updateProfile: jest.fn(),
+            findByUserId: vi.fn(),
+            updateProfile: vi.fn(),
           },
         },
         { provide: AdminService, useValue: {} },
@@ -168,15 +168,15 @@ describe("tRPC AppRouter wiring", () => {
         {
           provide: PaymentsService,
           useValue: {
-            createCheckout: jest.fn(),
-            findMyPayments: jest.fn().mockResolvedValue([]),
-            findOne: jest.fn(),
-            list: jest.fn().mockResolvedValue([]),
-            refund: jest.fn(),
-            reconcile: jest.fn(),
-            confirmPayment: jest.fn(),
-            listProviders: jest.fn().mockReturnValue([]),
-            getActiveProvider: jest.fn().mockReturnValue({ id: "mock" }),
+            createCheckout: vi.fn(),
+            findMyPayments: vi.fn().mockResolvedValue([]),
+            findOne: vi.fn(),
+            list: vi.fn().mockResolvedValue([]),
+            refund: vi.fn(),
+            reconcile: vi.fn(),
+            confirmPayment: vi.fn(),
+            listProviders: vi.fn().mockReturnValue([]),
+            getActiveProvider: vi.fn().mockReturnValue({ id: "mock" }),
             activeCapabilities: { manualConfirmation: true },
           },
         },

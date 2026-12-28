@@ -1,4 +1,3 @@
-import { afterAll, beforeAll, describe, expect, it } from "@jest/globals"
 import type { INestApplication } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
 import type { Db } from "@telehealth/db"
@@ -9,12 +8,13 @@ import {
 import { AppRouterHost } from "nestjs-trpc"
 import request from "supertest"
 import type { App } from "supertest/types"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { mockGetSession } from "./mocks/telehealth-auth"
 
 /**
  * FULL-STACK e2e against a REAL Postgres (local or CI service): real
  * Prisma 8 client → real queries → real schema. The only mocked
- * layer is better-auth (ESM-only under jest) — sessions are injected through
+ * layer is better-auth — sessions are injected through
  * the guard so the app's own services/REST surface run against the database
  * for real.
  *

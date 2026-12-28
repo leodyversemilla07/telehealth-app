@@ -33,25 +33,25 @@ describe("AppointmentsService (service-level, mocked Prisma)", () => {
         },
         {
           provide: NotificationsService,
-          useValue: { createNotification: jest.fn() },
+          useValue: { createNotification: vi.fn() },
         },
         {
           provide: AuditLogsService,
-          useValue: { createLog: jest.fn() },
+          useValue: { createLog: vi.fn() },
         },
         {
           provide: PaymentsService,
-          useValue: { cancelPendingPayments: jest.fn().mockResolvedValue(0) },
+          useValue: { cancelPendingPayments: vi.fn().mockResolvedValue(0) },
         },
         {
           provide: EmailService,
-          useValue: { sendAppointmentReminder: jest.fn() },
+          useValue: { sendAppointmentReminder: vi.fn() },
         },
         {
           provide: RedisService,
           useValue: {
-            tryAcquireLock: jest.fn().mockResolvedValue("lock-token"),
-            releaseLock: jest.fn().mockResolvedValue(undefined),
+            tryAcquireLock: vi.fn().mockResolvedValue("lock-token"),
+            releaseLock: vi.fn().mockResolvedValue(undefined),
           },
         },
       ],

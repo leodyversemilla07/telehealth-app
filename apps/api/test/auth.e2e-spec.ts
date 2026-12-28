@@ -1,4 +1,3 @@
-import { afterAll, beforeAll, describe, expect, it } from "@jest/globals"
 import type { INestApplication } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
 import {
@@ -9,7 +8,9 @@ import {
 } from "@test/mocks/prisma8"
 import request from "supertest"
 import type { App } from "supertest/types"
-import { PrismaService } from "@/prisma/prisma.service"
+import type { Mock } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { PrismaService } from "../src/prisma/prisma.service.js"
 import { mockGetSession } from "./mocks/telehealth-auth"
 
 /**
@@ -57,7 +58,7 @@ describe("API (e2e) — full AppModule", () => {
 
   describe("health", () => {
     it("serves the health endpoint with database probe", async () => {
-      const client = prisma as unknown as { db: { query: jest.Mock } }
+      const client = prisma as unknown as { db: { query: Mock } }
       client.db.query.mockResolvedValue([{ ok: 1 }])
       const res = await request(app.getHttpServer()).get("/").expect(200)
 

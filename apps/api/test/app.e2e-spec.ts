@@ -4,9 +4,7 @@ import request from "supertest"
 import type { App } from "supertest/types"
 import { AppController } from "@/app.controller"
 import { AppService } from "@/app.service"
-import { PrismaService } from "@/prisma/prisma.service"
-
-jest.mock("@/prisma/prisma.service")
+import { PrismaService } from "../src/prisma/prisma.service.js"
 
 describe("AppController (e2e)", () => {
   let app: INestApplication<App>
@@ -20,13 +18,13 @@ describe("AppController (e2e)", () => {
           provide: PrismaService,
           useValue: {
             raw: {
-              sql: jest.fn(() => ({
+              sql: vi.fn(() => ({
                 returnsRow: () => ({
                   build: () => ({ ok: true }),
                 }),
               })),
             },
-            query: jest.fn().mockResolvedValue([{ ok: 1 }]),
+            query: vi.fn().mockResolvedValue([{ ok: 1 }]),
           },
         },
       ],

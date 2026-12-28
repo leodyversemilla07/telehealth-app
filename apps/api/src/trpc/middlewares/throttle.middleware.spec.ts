@@ -1,12 +1,5 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  jest,
-} from "@jest/globals"
 import type { MiddlewareOptions, MiddlewareResponse } from "nestjs-trpc"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { RedisService } from "../../redis/redis.service"
 import { ThrottleMiddleware } from "./throttle.middleware"
 
@@ -36,7 +29,7 @@ describe("ThrottleMiddleware", () => {
   })
 
   afterEach(() => {
-    jest.useRealTimers()
+    vi.useRealTimers()
     delete process.env.THROTTLE_LIMIT
     if (originalRedisUrl === undefined) {
       delete process.env.REDIS_URL
@@ -75,8 +68,8 @@ describe("ThrottleMiddleware", () => {
   })
 
   it("resets the window after the TTL elapses", async () => {
-    jest.useFakeTimers()
-    jest.setSystemTime(new Date("2026-01-01T00:00:00Z"))
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"))
     for (let i = 0; i < 30; i++) {
       await middleware.use(opts("1.2.3.4", {}, "p.a"))
     }
@@ -85,7 +78,7 @@ describe("ThrottleMiddleware", () => {
     ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" })
 
     // TTL (60s) expired and the 30s sweep also ran.
-    jest.setSystemTime(new Date("2026-01-01T00:01:31Z"))
+    vi.setSystemTime(new Date("2026-01-01T00:01:31Z"))
     await expect(
       middleware.use(opts("1.2.3.4", {}, "p.a")),
     ).resolves.toMatchObject({ ok: true })
@@ -150,8 +143,8 @@ describe("ThrottleMiddleware", () => {
   })
 
   it("prunes expired entries so the map stays bounded", async () => {
-    jest.useFakeTimers()
-    jest.setSystemTime(new Date("2026-01-01T00:00:00Z"))
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"))
     const m = new ThrottleMiddleware(rateLimits)
     await m.use(opts("1.1.1.1", {}, "p.a"))
     await m.use(opts("2.2.2.2", {}, "p.b"))
@@ -161,7 +154,7 @@ describe("ThrottleMiddleware", () => {
     expect(windows.size).toBe(2)
 
     // 91s later: both entries expired, sweep ran during this call.
-    jest.setSystemTime(new Date("2026-01-01T00:01:31Z"))
+    vi.setSystemTime(new Date("2026-01-01T00:01:31Z"))
     await m.use(opts("3.3.3.3", {}, "p.c"))
     expect(windows.size).toBe(1)
   })

@@ -27,7 +27,7 @@ describe("ChatService", () => {
         },
         {
           provide: SocketService,
-          useValue: { emitToUser: jest.fn() },
+          useValue: { emitToUser: vi.fn() },
         },
       ],
     }).compile()

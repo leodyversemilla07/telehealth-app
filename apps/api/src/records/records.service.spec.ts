@@ -11,6 +11,7 @@ import {
   queryOffset,
   queryWhere,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { createConsultationInput } from "./records.contracts"
@@ -19,11 +20,11 @@ import { RecordsService } from "./records.service"
 describe("RecordsService", () => {
   let service: RecordsService
   let prisma: Prisma8Mock
-  let auditLogs: { createLog: jest.Mock }
+  let auditLogs: { createLog: Mock }
 
   beforeEach(async () => {
     prisma = createPrisma8Mock()
-    auditLogs = { createLog: jest.fn() }
+    auditLogs = { createLog: vi.fn() }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -196,7 +197,7 @@ describe("RecordsService", () => {
       }),
     )
     expect(createArg.prescriptions).toEqual(expect.any(Function))
-    const nested = { create: jest.fn() }
+    const nested = { create: vi.fn() }
     ;(createArg.prescriptions as (q: typeof nested) => unknown)(nested)
     expect(nested.create).toHaveBeenCalledWith([
       expect.objectContaining({ medicationName: "Paracetamol" }),
@@ -358,7 +359,7 @@ describe("RecordsService", () => {
       }),
     )
     expect(createArg.prescriptions).toEqual(expect.any(Function))
-    const nested = { create: jest.fn() }
+    const nested = { create: vi.fn() }
     ;(createArg.prescriptions as (q: typeof nested) => unknown)(nested)
     expect(nested.create).toHaveBeenCalledWith(
       expect.arrayContaining([

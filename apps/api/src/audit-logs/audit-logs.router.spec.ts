@@ -1,12 +1,13 @@
+import type { Mock } from "vitest"
 import { AuditLogsRouter } from "./audit-logs.router"
 import { AuditLogsService } from "./audit-logs.service"
 
 describe("AuditLogsRouter", () => {
   let router: AuditLogsRouter
-  let service: { getLogs: jest.Mock }
+  let service: { getLogs: Mock }
 
   beforeEach(() => {
-    service = { getLogs: jest.fn().mockResolvedValue({ items: [] }) }
+    service = { getLogs: vi.fn().mockResolvedValue({ items: [] }) }
     router = new AuditLogsRouter(service as unknown as AuditLogsService)
   })
 

@@ -1,4 +1,5 @@
 import type { UserSession } from "@thallesp/nestjs-better-auth"
+import type { Mock } from "vitest"
 import { JoinRoomDto } from "./dto"
 import { VideoController } from "./video.controller"
 import { VideoService } from "./video.service"
@@ -6,8 +7,8 @@ import { VideoService } from "./video.service"
 describe("VideoController", () => {
   let controller: VideoController
   let service: {
-    joinRoom: jest.Mock
-    endRoom: jest.Mock
+    joinRoom: Mock
+    endRoom: Mock
   }
 
   const session = { user: { id: "user-1", role: "DOCTOR" } } as UserSession
@@ -15,8 +16,8 @@ describe("VideoController", () => {
 
   beforeEach(() => {
     service = {
-      joinRoom: jest.fn().mockResolvedValue({ token: "tk" }),
-      endRoom: jest.fn().mockResolvedValue({ status: "ENDED" }),
+      joinRoom: vi.fn().mockResolvedValue({ token: "tk" }),
+      endRoom: vi.fn().mockResolvedValue({ status: "ENDED" }),
     }
     controller = new VideoController(service as unknown as VideoService)
   })

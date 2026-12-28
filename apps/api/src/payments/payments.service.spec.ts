@@ -8,6 +8,7 @@ import {
   type Prisma8Mock,
   queryWhere,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import type { PaymentProvider } from "./payment-provider"
 import { PaymentProvidersService } from "./payment-providers.service"
 import { PaymentsService } from "./payments.service"
@@ -27,12 +28,12 @@ function statusFromContext(context: QueryContextLike): string | undefined {
 describe("PaymentsService", () => {
   let service: PaymentsService
   let prisma: Prisma8Mock
-  let auditLogs: { createLog: jest.Mock }
+  let auditLogs: { createLog: Mock }
   let provider: PaymentProvider & {
-    createCheckout: jest.Mock
-    refund: jest.Mock
-    fetchPayment: jest.Mock
-    parseWebhook: jest.Mock
+    createCheckout: Mock
+    refund: Mock
+    fetchPayment: Mock
+    parseWebhook: Mock
   }
   let providers: PaymentProvidersService
 
@@ -93,7 +94,7 @@ describe("PaymentsService", () => {
       Promise.resolve({ ...paymentRow, ...data }),
     )
 
-    auditLogs = { createLog: jest.fn() }
+    auditLogs = { createLog: vi.fn() }
     provider = {
       name: "mock",
       capabilities: {
@@ -105,25 +106,25 @@ describe("PaymentsService", () => {
         supportedCurrencies: ["PHP"],
         supportedMethods: ["test"],
       },
-      createCheckout: jest.fn().mockResolvedValue({
+      createCheckout: vi.fn().mockResolvedValue({
         id: "mock_pay_ref",
         checkoutUrl: "/patient/payments/checkout/pay_ref",
         state: "pending",
       }),
-      refund: jest.fn().mockResolvedValue({ id: "refund-1", accepted: true }),
-      fetchPayment: jest.fn().mockResolvedValue({
+      refund: vi.fn().mockResolvedValue({ id: "refund-1", accepted: true }),
+      fetchPayment: vi.fn().mockResolvedValue({
         providerReference: "mock_pay_ref",
         state: "pending",
       }),
-      parseWebhook: jest.fn().mockResolvedValue([]),
+      parseWebhook: vi.fn().mockResolvedValue([]),
     }
 
     providers = {
       active: provider,
       activeProviderId: "mock",
       paymentCurrency: "PHP",
-      resolve: jest.fn().mockReturnValue(provider),
-      describe: jest.fn().mockReturnValue([
+      resolve: vi.fn().mockReturnValue(provider),
+      describe: vi.fn().mockReturnValue([
         {
           id: "mock",
           label: "Local test checkout",
@@ -406,7 +407,7 @@ describe("PaymentsService", () => {
         ...provider,
         capabilities: { ...provider.capabilities, refunds: false },
       }
-      ;(providers.resolve as jest.Mock).mockReturnValue(limited)
+      ;(providers.resolve as Mock).mockReturnValue(limited)
 
       await expect(
         service.refund("admin-1", "pay-1", "Doctor unavailable"),

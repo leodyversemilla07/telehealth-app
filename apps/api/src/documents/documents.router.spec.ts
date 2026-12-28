@@ -1,3 +1,4 @@
+import type { Mock } from "vitest"
 import type { AuthedTrpcContext } from "../trpc/context.types"
 import { DocumentsRouter } from "./documents.router"
 import { DocumentsService } from "./documents.service"
@@ -5,8 +6,8 @@ import { DocumentsService } from "./documents.service"
 describe("DocumentsRouter", () => {
   let router: DocumentsRouter
   let service: {
-    listForAppointment: jest.Mock
-    listForUser: jest.Mock
+    listForAppointment: Mock
+    listForUser: Mock
   }
 
   const ctx = {
@@ -15,8 +16,8 @@ describe("DocumentsRouter", () => {
 
   beforeEach(() => {
     service = {
-      listForAppointment: jest.fn().mockResolvedValue([]),
-      listForUser: jest.fn().mockResolvedValue([]),
+      listForAppointment: vi.fn().mockResolvedValue([]),
+      listForUser: vi.fn().mockResolvedValue([]),
     }
     router = new DocumentsRouter(service as unknown as DocumentsService)
   })

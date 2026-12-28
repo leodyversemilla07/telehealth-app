@@ -6,10 +6,10 @@ const originalRedisUrl = process.env.REDIS_URL
 function mockRedis() {
   return {
     configured: true,
-    cacheGet: jest.fn(),
-    cacheSet: jest.fn(),
-    cacheDelete: jest.fn(),
-    cacheScan: jest.fn(),
+    cacheGet: vi.fn(),
+    cacheSet: vi.fn(),
+    cacheDelete: vi.fn(),
+    cacheScan: vi.fn(),
   }
 }
 

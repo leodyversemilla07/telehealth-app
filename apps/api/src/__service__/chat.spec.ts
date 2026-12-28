@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
 import { createPrisma8Mock, type Prisma8Mock } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { ChatService } from "../chat/chat.service"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
@@ -12,11 +13,11 @@ import { PrismaService } from "../prisma/prisma.service"
 describe("ChatService (service-level, mocked Prisma)", () => {
   let service: ChatService
   let prisma: Prisma8Mock
-  let socket: { emitToUser: jest.Mock }
+  let socket: { emitToUser: Mock }
 
   beforeEach(async () => {
     prisma = createPrisma8Mock()
-    socket = { emitToUser: jest.fn() }
+    socket = { emitToUser: vi.fn() }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

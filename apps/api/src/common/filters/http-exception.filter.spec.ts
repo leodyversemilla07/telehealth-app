@@ -4,15 +4,16 @@ import {
   HttpStatus,
   Logger,
 } from "@nestjs/common"
+import type { Mock } from "vitest"
 import { HttpExceptionFilter } from "./http-exception.filter"
 
 describe("HttpExceptionFilter", () => {
   let filter: HttpExceptionFilter
   let req: { url: string; requestId?: string }
   let res: {
-    setHeader: jest.Mock
-    status: jest.Mock
-    json: jest.Mock
+    setHeader: Mock
+    status: Mock
+    json: Mock
   }
   let host: ArgumentsHost
 
@@ -20,9 +21,9 @@ describe("HttpExceptionFilter", () => {
     filter = new HttpExceptionFilter()
     req = { url: "/api/things" }
     res = {
-      setHeader: jest.fn(),
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn(),
+      setHeader: vi.fn(),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
     }
     host = {
       switchToHttp: () => ({
@@ -33,7 +34,7 @@ describe("HttpExceptionFilter", () => {
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   it("shapes a plain HttpException with a derived code", () => {
@@ -90,7 +91,7 @@ describe("HttpExceptionFilter", () => {
   })
 
   it("maps an unknown error to a 500 and logs a stack", () => {
-    const errorSpy = jest
+    const errorSpy = vi
       .spyOn(Logger.prototype, "error")
       .mockImplementation(() => undefined)
     const boom = new Error("kaboom")
@@ -105,7 +106,7 @@ describe("HttpExceptionFilter", () => {
   })
 
   it("logs a warn for client errors and prefixes with the request id", () => {
-    const warnSpy = jest
+    const warnSpy = vi
       .spyOn(Logger.prototype, "warn")
       .mockImplementation(() => undefined)
     req.requestId = "req-123"

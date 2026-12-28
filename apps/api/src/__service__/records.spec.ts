@@ -25,7 +25,7 @@ describe("RecordsService (service-level, mocked Prisma)", () => {
         },
         {
           provide: AuditLogsService,
-          useValue: { createLog: jest.fn() },
+          useValue: { createLog: vi.fn() },
         },
       ],
     }).compile()

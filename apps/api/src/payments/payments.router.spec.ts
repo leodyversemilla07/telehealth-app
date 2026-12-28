@@ -1,3 +1,4 @@
+import type { Mock } from "vitest"
 import type { AuthedTrpcContext } from "../trpc/context.types"
 import { PaymentsRouter } from "./payments.router"
 import { PaymentsService } from "./payments.service"
@@ -5,15 +6,15 @@ import { PaymentsService } from "./payments.service"
 describe("PaymentsRouter", () => {
   let router: PaymentsRouter
   let service: {
-    createCheckout: jest.Mock
-    findMyPayments: jest.Mock
-    findOne: jest.Mock
-    list: jest.Mock
-    refund: jest.Mock
-    reconcile: jest.Mock
-    confirmPayment: jest.Mock
-    listProviders: jest.Mock
-    getActiveProvider: jest.Mock
+    createCheckout: Mock
+    findMyPayments: Mock
+    findOne: Mock
+    list: Mock
+    refund: Mock
+    reconcile: Mock
+    confirmPayment: Mock
+    listProviders: Mock
+    getActiveProvider: Mock
     activeCapabilities: { manualConfirmation: boolean }
   }
 
@@ -32,21 +33,21 @@ describe("PaymentsRouter", () => {
 
   beforeEach(() => {
     service = {
-      createCheckout: jest.fn().mockResolvedValue({ id: "pay-1" }),
-      findMyPayments: jest.fn().mockResolvedValue([]),
-      findOne: jest.fn().mockResolvedValue({ id: "pay-1" }),
-      list: jest.fn().mockResolvedValue([]),
-      refund: jest.fn().mockResolvedValue({ id: "pay-1", status: "REFUNDED" }),
-      reconcile: jest.fn().mockResolvedValue({ reconciled: true }),
-      confirmPayment: jest
+      createCheckout: vi.fn().mockResolvedValue({ id: "pay-1" }),
+      findMyPayments: vi.fn().mockResolvedValue([]),
+      findOne: vi.fn().mockResolvedValue({ id: "pay-1" }),
+      list: vi.fn().mockResolvedValue([]),
+      refund: vi.fn().mockResolvedValue({ id: "pay-1", status: "REFUNDED" }),
+      reconcile: vi.fn().mockResolvedValue({ reconciled: true }),
+      confirmPayment: vi
         .fn()
         .mockResolvedValue({ id: "pay-1", status: "PAID" }),
-      listProviders: jest
+      listProviders: vi
         .fn()
         .mockReturnValue([
           { id: "mock", label: "Local test checkout", active: true },
         ]),
-      getActiveProvider: jest.fn().mockReturnValue({
+      getActiveProvider: vi.fn().mockReturnValue({
         id: "mock",
         label: "Local test checkout",
         testMode: true,

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest"
 import type { AuthedTrpcContext } from "../trpc/context.types"
 import { PushRouter } from "./push.router"
 import { PushService } from "./push.service"
@@ -5,9 +6,9 @@ import { PushService } from "./push.service"
 describe("PushRouter", () => {
   let router: PushRouter
   let service: {
-    getVapidPublicKey: jest.Mock
-    subscribe: jest.Mock
-    unsubscribe: jest.Mock
+    getVapidPublicKey: Mock
+    subscribe: Mock
+    unsubscribe: Mock
   }
 
   const ctx = {
@@ -21,9 +22,9 @@ describe("PushRouter", () => {
 
   beforeEach(() => {
     service = {
-      getVapidPublicKey: jest.fn().mockReturnValue("public-key"),
-      subscribe: jest.fn().mockResolvedValue({ id: "sub-1" }),
-      unsubscribe: jest.fn().mockResolvedValue({ success: true }),
+      getVapidPublicKey: vi.fn().mockReturnValue("public-key"),
+      subscribe: vi.fn().mockResolvedValue({ id: "sub-1" }),
+      unsubscribe: vi.fn().mockResolvedValue({ success: true }),
     }
     router = new PushRouter(service as unknown as PushService)
   })

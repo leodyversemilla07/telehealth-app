@@ -14,7 +14,7 @@ function fakeProvider(name: string): LlmProvider {
   return {
     name,
     capabilities: CAPABILITIES,
-    complete: jest.fn(),
+    complete: vi.fn(),
   }
 }
 

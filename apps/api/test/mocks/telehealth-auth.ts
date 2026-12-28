@@ -2,10 +2,9 @@
  * Mock for @telehealth/auth (packages/auth) — used by full-AppModule e2e
  * specs (CRM-style: compile the real AppModule, drive it over HTTP).
  *
- * packages/auth is ESM-only (better-auth) so jest CJS cannot load it. This
- * stub mirrors the real contract: `createAuth(config)` returns an `auth`
+ * This Vitest stub mirrors the real contract: `createAuth(config)` returns an `auth`
  * object whose `api.getSession({ headers })` resolves the request session —
- * here a shared jest.fn so specs can seed sessions per request.
+ * here a shared vi.fn so specs can seed sessions per request.
  */
 
 export type MockUserSession = {
@@ -18,12 +17,11 @@ export type MockUserSession = {
   session?: { id?: string }
 }
 
-export const mockGetSession = jest.fn<
-  Promise<MockUserSession | null>,
-  [{ headers: Headers }]
+export const mockGetSession = vi.fn<
+  (options: { headers: Headers }) => Promise<MockUserSession | null>
 >(() => Promise.resolve(null))
 
-export const createAuth = jest.fn((config: object) => ({
+export const createAuth = vi.fn((config: object) => ({
   ...config,
   api: { getSession: mockGetSession },
 }))

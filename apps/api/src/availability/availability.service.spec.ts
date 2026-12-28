@@ -25,7 +25,7 @@ describe("AvailabilityService", () => {
         },
         {
           provide: NotificationsService,
-          useValue: { createNotification: jest.fn() },
+          useValue: { createNotification: vi.fn() },
         },
       ],
     }).compile()

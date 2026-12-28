@@ -5,6 +5,7 @@ import {
   type Prisma8Mock,
   queryWhere,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
@@ -15,14 +16,14 @@ import { UsersService } from "./users.service"
 describe("Banned user security", () => {
   let service: UsersService
   let prisma: Prisma8Mock
-  let socketMock: { disconnectUser: jest.Mock }
+  let socketMock: { disconnectUser: Mock }
 
   beforeEach(async () => {
     const prismaMock = createPrisma8Mock()
     prisma = prismaMock
-    const auditMock = { createLog: jest.fn() }
-    const alertsMock = { createAlert: jest.fn() }
-    const socketMockValue = { disconnectUser: jest.fn() }
+    const auditMock = { createLog: vi.fn() }
+    const alertsMock = { createAlert: vi.fn() }
+    const socketMockValue = { disconnectUser: vi.fn() }
     socketMock = socketMockValue
 
     const module: TestingModule = await Test.createTestingModule({
@@ -46,7 +47,7 @@ describe("Banned user security", () => {
         },
         {
           provide: StorageService,
-          useValue: { listFiles: jest.fn(), deleteFile: jest.fn() },
+          useValue: { listFiles: vi.fn(), deleteFile: vi.fn() },
         },
       ],
     }).compile()

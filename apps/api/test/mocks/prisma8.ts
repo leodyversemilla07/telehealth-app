@@ -1,3 +1,4 @@
+import type { Mock } from "vitest"
 /**
  * Prisma ORM 8 test doubles.
  *
@@ -8,9 +9,9 @@
  *
  * Every model exposes:
  *  - chain methods (where/include/select/orderBy/limit/offset/distinct/with/
- *    cursor/groupBy/having) as jest.fn()s returning immutable builder views;
+ *    cursor/groupBy/having) as vi.fn()s returning immutable builder views;
  *  - terminal methods (all/first/firstOrThrow/aggregate and the Prisma 8 write
- *    terminals) as jest.fn()s. The shared terminal mock receives the builder
+ *    terminals) as vi.fn()s. The shared terminal mock receives the builder
  *    as `this`, so `terminal.mock.contexts[n].__ops` records the chain calls
  *    that led to it.
  *
@@ -38,7 +39,7 @@ export interface QueryRecord {
   ops: QueryOp[]
 }
 
-export type ModelMock = Record<string, jest.Mock> &
+export type ModelMock = Record<string, Mock> &
   Record<string, unknown> & {
     __name: string
     __queries: QueryRecord[]
@@ -48,14 +49,14 @@ export type ModelMock = Record<string, jest.Mock> &
 export type Prisma8Mock = {
   orm: { public: Record<string, ModelMock> }
   raw: {
-    sql: jest.Mock
+    sql: Mock
   }
   sql: Record<string, unknown>
-  query: jest.Mock
-  execute: jest.Mock
-  transaction: jest.Mock
+  query: Mock
+  execute: Mock
+  transaction: Mock
   contract: Record<string, unknown>
-  close: jest.Mock
+  close: Mock
   model: (name: string) => ModelMock
   reset: () => void
   __models: Record<string, ModelMock>
@@ -111,8 +112,8 @@ const TERMINAL_DEFAULTS: Record<string, () => unknown> = {
 
 export function createModelMock(name: string): ModelMock {
   const queries: QueryRecord[] = []
-  const chainImpl: Record<string, jest.Mock> = {}
-  const terminalImpl: Record<string, jest.Mock> = {}
+  const chainImpl: Record<string, Mock> = {}
+  const terminalImpl: Record<string, Mock> = {}
 
   const makeBuilder = (ops: QueryOp[]): Record<string, unknown> => {
     const builder: Record<string, unknown> = {
@@ -127,7 +128,7 @@ export function createModelMock(name: string): ModelMock {
   }
 
   for (const method of CHAIN_METHODS) {
-    chainImpl[method] = jest.fn(function (
+    chainImpl[method] = vi.fn(function (
       this: { __ops?: QueryOp[] },
       ...args: unknown[]
     ) {
@@ -154,7 +155,7 @@ export function createModelMock(name: string): ModelMock {
   }
 
   for (const method of TERMINAL_METHODS) {
-    terminalImpl[method] = jest.fn(function (
+    terminalImpl[method] = vi.fn(function (
       this: { __ops?: QueryOp[] },
       ...args: unknown[]
     ) {
@@ -224,20 +225,19 @@ export function createPrisma8Mock(): Prisma8Mock {
     return builder
   }
 
-  const rawSql = jest.fn(
-    (strings: TemplateStringsArray, ...values: unknown[]) =>
-      createSqlBuilder(strings, values),
+  const rawSql = vi.fn((strings: TemplateStringsArray, ...values: unknown[]) =>
+    createSqlBuilder(strings, values),
   )
 
   const mock: Prisma8Mock = {
     orm: { public: publicNamespace },
     raw: { sql: rawSql },
     sql: {},
-    query: jest.fn().mockResolvedValue([]),
-    execute: jest.fn().mockResolvedValue(0),
-    transaction: jest.fn(),
+    query: vi.fn().mockResolvedValue([]),
+    execute: vi.fn().mockResolvedValue(0),
+    transaction: vi.fn(),
     contract: {},
-    close: jest.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
     model: getModel,
     reset() {
       mock.transaction.mockClear()
@@ -263,10 +263,7 @@ export function createPrisma8Mock(): Prisma8Mock {
 }
 
 /** Retrieve the chain-operation context of the Nth call to a terminal mock. */
-export function queryContext(
-  terminalMock: jest.Mock,
-  callIndex = -1,
-): QueryContext {
+export function queryContext(terminalMock: Mock, callIndex = -1): QueryContext {
   const contexts = (terminalMock.mock.contexts ?? []) as Array<{
     __ops?: QueryOp[]
   }>
@@ -290,7 +287,7 @@ export function queryContext(
 }
 
 /** Return the query `where` predicates recorded for a terminal call. */
-export function whereArgs(terminalMock: jest.Mock, callIndex = -1): unknown[] {
+export function whereArgs(terminalMock: Mock, callIndex = -1): unknown[] {
   return queryContext(terminalMock, callIndex).where.map((args) => args[0])
 }
 
@@ -413,7 +410,7 @@ function mergePlain(
 
 /** Combined, evaluated `where` filters of a terminal call. */
 export function queryWhere(
-  terminalMock: jest.Mock,
+  terminalMock: Mock,
   callIndex = -1,
 ): Record<string, unknown> {
   const filters = whereArgs(terminalMock, callIndex)
@@ -435,7 +432,7 @@ export function evaluateOrderBy(orderBy: unknown): unknown {
 
 /** Combined, evaluated `orderBy` clauses of a terminal call. */
 export function queryOrderBy(
-  terminalMock: jest.Mock,
+  terminalMock: Mock,
   callIndex = -1,
 ): Record<string, unknown> {
   const clauses = queryContext(terminalMock, callIndex)
@@ -488,7 +485,7 @@ export function evaluateSelection(selection: unknown): unknown {
 
 /** Combined `include` spec of a terminal call, e.g. `{ patient: {...} }`. */
 export function queryInclude(
-  terminalMock: jest.Mock,
+  terminalMock: Mock,
   callIndex = -1,
 ): Record<string, unknown> {
   const includes = queryContext(terminalMock, callIndex).include
@@ -502,7 +499,7 @@ export function queryInclude(
 }
 
 /** Flattened `select(...)` field names of a terminal call. */
-export function querySelect(terminalMock: jest.Mock, callIndex = -1): string[] {
+export function querySelect(terminalMock: Mock, callIndex = -1): string[] {
   const args = queryContext(terminalMock, callIndex).select
   return args.flatMap((entry) =>
     entry.filter((v): v is string => typeof v === "string"),
@@ -510,12 +507,12 @@ export function querySelect(terminalMock: jest.Mock, callIndex = -1): string[] {
 }
 
 /** Return the limit/offset of the latest of each chain call. */
-export function queryLimit(terminalMock: jest.Mock, callIndex = -1): unknown {
+export function queryLimit(terminalMock: Mock, callIndex = -1): unknown {
   const calls = queryContext(terminalMock, callIndex).limit
   return calls.length ? calls[calls.length - 1]?.[0] : undefined
 }
 
-export function queryOffset(terminalMock: jest.Mock, callIndex = -1): unknown {
+export function queryOffset(terminalMock: Mock, callIndex = -1): unknown {
   const calls = queryContext(terminalMock, callIndex).offset
   return calls.length ? calls[calls.length - 1]?.[0] : undefined
 }

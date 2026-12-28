@@ -8,6 +8,7 @@ import {
   queryOrderBy,
   queryWhere,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { PrismaService } from "../prisma/prisma.service"
 import { PushService } from "../push/push.service"
 import { NotificationsService } from "./notifications.service"
@@ -16,8 +17,8 @@ import { SocketService } from "./socket.service"
 describe("NotificationsService", () => {
   let service: NotificationsService
   let prismaMock: Prisma8Mock
-  let socket: { emitToUser: jest.Mock }
-  let push: { sendToUser: jest.Mock }
+  let socket: { emitToUser: Mock }
+  let push: { sendToUser: Mock }
 
   const notification = () => prismaMock.orm.public.Notification
   const notificationPreference = () =>
@@ -25,8 +26,8 @@ describe("NotificationsService", () => {
 
   beforeEach(async () => {
     prismaMock = createPrisma8Mock()
-    const socketMock = { emitToUser: jest.fn() }
-    const pushMock = { sendToUser: jest.fn().mockResolvedValue(undefined) }
+    const socketMock = { emitToUser: vi.fn() }
+    const pushMock = { sendToUser: vi.fn().mockResolvedValue(undefined) }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

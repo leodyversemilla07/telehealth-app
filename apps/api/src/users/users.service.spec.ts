@@ -8,6 +8,7 @@ import {
   queryOffset,
   queryWhere,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { SocketService } from "../notifications/socket.service"
 import { PrismaService } from "../prisma/prisma.service"
@@ -16,11 +17,11 @@ import { StorageService } from "../storage/storage.service"
 import { UsersService } from "./users.service"
 
 type MockAuditLogs = {
-  createLog: jest.Mock
+  createLog: Mock
 }
 
 type MockAlerts = {
-  createAlert: jest.Mock
+  createAlert: Mock
 }
 
 describe("UsersService", () => {
@@ -28,16 +29,16 @@ describe("UsersService", () => {
   let prisma: Prisma8Mock
   let auditLogs: MockAuditLogs
   let alerts: MockAlerts
-  let storage: { deleteFile: jest.Mock; listFiles: jest.Mock }
-  let socket: { disconnectUser: jest.Mock }
+  let storage: { deleteFile: Mock; listFiles: Mock }
+  let socket: { disconnectUser: Mock }
 
   beforeEach(async () => {
     const prismaMock = createPrisma8Mock()
     prisma = prismaMock
-    const auditMock: MockAuditLogs = { createLog: jest.fn() }
-    const alertsMock: MockAlerts = { createAlert: jest.fn() }
-    socket = { disconnectUser: jest.fn() }
-    const storageMock = { deleteFile: jest.fn(), listFiles: jest.fn() }
+    const auditMock: MockAuditLogs = { createLog: vi.fn() }
+    const alertsMock: MockAlerts = { createAlert: vi.fn() }
+    socket = { disconnectUser: vi.fn() }
+    const storageMock = { deleteFile: vi.fn(), listFiles: vi.fn() }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -73,8 +74,8 @@ describe("UsersService", () => {
       SecurityAlertsService,
     ) as unknown as MockAlerts
     storage = module.get<StorageService>(StorageService) as unknown as {
-      deleteFile: jest.Mock
-      listFiles: jest.Mock
+      deleteFile: Mock
+      listFiles: Mock
     }
   })
 

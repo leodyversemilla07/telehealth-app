@@ -5,21 +5,23 @@ import {
   type Prisma8Mock,
   queryWhere,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { sendNotification, setVapidDetails } from "web-push"
 import { PrismaService } from "../prisma/prisma.service"
 import { PushService } from "./push.service"
 
-jest.mock("web-push", () => ({
-  setVapidDetails: jest.fn(),
-  sendNotification: jest.fn(),
+vi.mock("web-push", () => ({
+  setVapidDetails: vi.fn(),
+  sendNotification: vi.fn(),
 }))
 
-const setVapidDetailsMock = setVapidDetails as jest.Mock
-const sendNotificationMock = sendNotification as jest.Mock
+const setVapidDetailsMock = setVapidDetails as Mock
+const sendNotificationMock = sendNotification as Mock
 
 describe("PushService", () => {
   let service: PushService
   let prisma: Prisma8Mock
+  let configMock: { get: ReturnType<typeof vi.fn> }
 
   const dto = {
     endpoint: "https://push.example.com/sub/abc",
@@ -29,10 +31,10 @@ describe("PushService", () => {
 
   beforeEach(async () => {
     prisma = createPrisma8Mock()
-    jest.clearAllMocks()
+    vi.clearAllMocks()
 
-    const configMock = {
-      get: jest.fn((key: string) => {
+    configMock = {
+      get: vi.fn((key: string) => {
         if (key === "VAPID_PUBLIC_KEY") return "public-key"
         if (key === "VAPID_PRIVATE_KEY") return "private-key"
         return undefined
@@ -63,9 +65,7 @@ describe("PushService", () => {
     })
 
     it("should stay disabled without keys", () => {
-      jest.replaceProperty(service, "config", {
-        get: jest.fn().mockReturnValue(undefined),
-      } as unknown as ConfigService)
+      configMock.get.mockReturnValue(undefined)
 
       service.onModuleInit()
 

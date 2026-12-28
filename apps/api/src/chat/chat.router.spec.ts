@@ -1,3 +1,4 @@
+import type { Mock } from "vitest"
 import type { AuthedTrpcContext } from "../trpc/context.types"
 import { ChatRouter } from "./chat.router"
 import { ChatService } from "./chat.service"
@@ -5,12 +6,12 @@ import { ChatService } from "./chat.service"
 describe("ChatRouter", () => {
   let router: ChatRouter
   let service: {
-    sendMessage: jest.Mock
-    getConversation: jest.Mock
-    getConversations: jest.Mock
-    markAsRead: jest.Mock
-    getUnreadCount: jest.Mock
-    getContacts: jest.Mock
+    sendMessage: Mock
+    getConversation: Mock
+    getConversations: Mock
+    markAsRead: Mock
+    getUnreadCount: Mock
+    getContacts: Mock
   }
 
   const ctx = {
@@ -19,12 +20,12 @@ describe("ChatRouter", () => {
 
   beforeEach(() => {
     service = {
-      sendMessage: jest.fn().mockResolvedValue({ id: "msg-1" }),
-      getConversation: jest.fn().mockResolvedValue([]),
-      getConversations: jest.fn().mockResolvedValue([]),
-      markAsRead: jest.fn().mockResolvedValue({ count: 1 }),
-      getUnreadCount: jest.fn().mockResolvedValue(3),
-      getContacts: jest.fn().mockResolvedValue([]),
+      sendMessage: vi.fn().mockResolvedValue({ id: "msg-1" }),
+      getConversation: vi.fn().mockResolvedValue([]),
+      getConversations: vi.fn().mockResolvedValue([]),
+      markAsRead: vi.fn().mockResolvedValue({ count: 1 }),
+      getUnreadCount: vi.fn().mockResolvedValue(3),
+      getContacts: vi.fn().mockResolvedValue([]),
     }
     router = new ChatRouter(service as unknown as ChatService)
   })

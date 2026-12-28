@@ -1,10 +1,11 @@
+import type { Mock } from "vitest"
 import type { AuthedTrpcContext } from "../trpc/context.types"
 import { RecommendationsRouter } from "./recommendations.router"
 import { RecommendationsService } from "./recommendations.service"
 
 describe("RecommendationsRouter", () => {
   let router: RecommendationsRouter
-  let service: { getRecommendation: jest.Mock; checkSymptoms: jest.Mock }
+  let service: { getRecommendation: Mock; checkSymptoms: Mock }
 
   const ctx = {
     user: { id: "user-1", role: "PATIENT" },
@@ -12,10 +13,10 @@ describe("RecommendationsRouter", () => {
 
   beforeEach(() => {
     service = {
-      getRecommendation: jest
+      getRecommendation: vi
         .fn()
         .mockResolvedValue({ specialties: ["Cardiology"], doctors: [] }),
-      checkSymptoms: jest.fn().mockResolvedValue({
+      checkSymptoms: vi.fn().mockResolvedValue({
         severity: "low",
         specialties: ["Cardiology"],
         doctors: [],

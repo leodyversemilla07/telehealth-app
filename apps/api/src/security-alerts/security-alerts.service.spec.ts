@@ -5,12 +5,13 @@ import {
   queryOrderBy,
   queryWhere,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { EmailService } from "../common/services/email.service"
 import { PrismaService } from "../prisma/prisma.service"
 import { SecurityAlertsService } from "./security-alerts.service"
 
 type MockEmailService = {
-  sendSecurityAlert: jest.Mock
+  sendSecurityAlert: Mock
 }
 
 describe("SecurityAlertsService", () => {
@@ -20,7 +21,7 @@ describe("SecurityAlertsService", () => {
 
   beforeEach(async () => {
     prisma = createPrisma8Mock()
-    const emailMock: MockEmailService = { sendSecurityAlert: jest.fn() }
+    const emailMock: MockEmailService = { sendSecurityAlert: vi.fn() }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

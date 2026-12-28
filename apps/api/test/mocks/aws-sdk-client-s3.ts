@@ -1,8 +1,7 @@
 /**
- * Jest mock for @aws-sdk/client-s3 (moduleNameMapper target in jest config).
+ * Vitest test double for @aws-sdk/client-s3. The
  *
- * S3Storage dynamically imports the real SDK; jest cannot load the real ESM
- * graph inside its vm, so tests redirect to this lightweight double. The
+ * S3Storage dynamically imports the SDK, so tests redirect to this lightweight double. The
  * command classes hold their `input` and S3Client captures the constructor
  * config on `this.cfg` for assertions.
  */
@@ -14,7 +13,7 @@ export class S3Client {
     this.cfg = cfg
   }
 
-  // jest mocks/overrides this in specs – jest mocks/overrides this in specs
+  // Tests spy on or replace this method as needed.
   async send(_command: unknown): Promise<unknown> {
     return {}
   }

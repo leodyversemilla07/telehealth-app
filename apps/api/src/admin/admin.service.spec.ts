@@ -1,6 +1,7 @@
 import { NotFoundException } from "@nestjs/common"
 import { Test, TestingModule } from "@nestjs/testing"
 import { createPrisma8Mock, type Prisma8Mock } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { AuditLogsService } from "../audit-logs/audit-logs.service"
 import { CacheService } from "../common/cache/cache.service"
 import { DoctorsService } from "../doctors/doctors.service"
@@ -9,7 +10,7 @@ import { RedisService } from "../redis/redis.service"
 import { UsersService } from "../users/users.service"
 import { AdminService } from "./admin.service"
 
-type MockService<T> = { [K in keyof T]: jest.Mock }
+type MockService<T> = { [K in keyof T]: Mock }
 
 type MockUsersService = MockService<
   Pick<
@@ -44,25 +45,25 @@ describe("AdminService", () => {
   beforeEach(async () => {
     delete process.env.REDIS_URL
     const usersMock: MockUsersService = {
-      findAll: jest.fn(),
-      findById: jest.fn(),
-      updateProfile: jest.fn(),
-      banUser: jest.fn(),
-      unbanUser: jest.fn(),
-      setRole: jest.fn(),
+      findAll: vi.fn(),
+      findById: vi.fn(),
+      updateProfile: vi.fn(),
+      banUser: vi.fn(),
+      unbanUser: vi.fn(),
+      setRole: vi.fn(),
     }
 
     const doctorsMock: MockDoctorsService = {
-      findAll: jest.fn(),
-      approve: jest.fn(),
-      reject: jest.fn(),
-      verify: jest.fn(),
-      unverify: jest.fn(),
+      findAll: vi.fn(),
+      approve: vi.fn(),
+      reject: vi.fn(),
+      verify: vi.fn(),
+      unverify: vi.fn(),
     }
 
     const prismaMock = createPrisma8Mock()
 
-    const auditLogsMock = { createLog: jest.fn() }
+    const auditLogsMock = { createLog: vi.fn() }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

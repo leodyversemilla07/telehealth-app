@@ -150,7 +150,7 @@ describe("StripePaymentProvider", () => {
   })
 
   it("creates a checkout session with the metadata reference", async () => {
-    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
           id: "cs_1",
@@ -190,7 +190,7 @@ describe("StripePaymentProvider", () => {
   })
 
   it("fails when the provider rejects the checkout", async () => {
-    const fetchMock = jest
+    const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response("nope", { status: 422 }))
     await expect(
@@ -208,7 +208,7 @@ describe("StripePaymentProvider", () => {
   })
 
   it("requests a refund through the refunds endpoint", async () => {
-    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ id: "re_1", status: "succeeded" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -233,7 +233,7 @@ describe("StripePaymentProvider", () => {
   })
 
   it("reports a rejected refund", async () => {
-    const fetchMock = jest
+    const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(new Response("nope", { status: 400 }))
     const result = await provider.refund({
@@ -245,7 +245,7 @@ describe("StripePaymentProvider", () => {
   })
 
   it("fetches the current state of a checkout session", async () => {
-    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
           id: "cs_1",

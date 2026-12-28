@@ -1,3 +1,4 @@
+import type { Mock } from "vitest"
 import type { AuthedTrpcContext } from "../trpc/context.types"
 import { SecurityAlertsRouter } from "./security-alerts.router"
 import { SecurityAlertsService } from "./security-alerts.service"
@@ -5,8 +6,8 @@ import { SecurityAlertsService } from "./security-alerts.service"
 describe("SecurityAlertsRouter", () => {
   let router: SecurityAlertsRouter
   let service: {
-    getAlerts: jest.Mock
-    markAsRead: jest.Mock
+    getAlerts: Mock
+    markAsRead: Mock
   }
 
   const ctx = {
@@ -15,8 +16,8 @@ describe("SecurityAlertsRouter", () => {
 
   beforeEach(() => {
     service = {
-      getAlerts: jest.fn().mockResolvedValue([]),
-      markAsRead: jest.fn().mockResolvedValue({ success: true }),
+      getAlerts: vi.fn().mockResolvedValue([]),
+      markAsRead: vi.fn().mockResolvedValue({ success: true }),
     }
     router = new SecurityAlertsRouter(
       service as unknown as SecurityAlertsService,

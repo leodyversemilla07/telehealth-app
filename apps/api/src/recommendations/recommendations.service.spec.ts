@@ -5,6 +5,7 @@ import {
   type Prisma8Mock,
   queryWhere,
 } from "@test/mocks/prisma8"
+import type { Mock } from "vitest"
 import { LlmService } from "../ai/llm.service"
 import { ConsentService } from "../consent/consent.service"
 import { PrismaService } from "../prisma/prisma.service"
@@ -13,16 +14,16 @@ import { RecommendationsService } from "./recommendations.service"
 describe("RecommendationsService", () => {
   let service: RecommendationsService
   let prisma: Prisma8Mock
-  let consent: { hasConsented: jest.Mock }
+  let consent: { hasConsented: Mock }
   let llm: {
-    completeJson: jest.Mock
+    completeJson: Mock
     isConfigured: boolean
   }
 
   beforeEach(async () => {
     prisma = createPrisma8Mock()
-    consent = { hasConsented: jest.fn().mockResolvedValue(true) }
-    llm = { completeJson: jest.fn(), isConfigured: true }
+    consent = { hasConsented: vi.fn().mockResolvedValue(true) }
+    llm = { completeJson: vi.fn(), isConfigured: true }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
