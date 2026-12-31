@@ -44,6 +44,8 @@ export function NotificationBell() {
   useNotificationSocket(isOpen)
 
   const unreadCount = unreadData?.count ?? 0
+  // Keep the accessible name aligned with the visible badge (WCAG 2.5.3).
+  const unreadLabel = unreadCount > 9 ? "9+" : String(unreadCount)
 
   // Push toggle label & icon
   const pushLabel = push.isSubscribed
@@ -57,7 +59,11 @@ export function NotificationBell() {
   return (
     <DropdownMenu onOpenChange={setIsOpen}>
       <DropdownMenuTrigger
-        aria-label="Notifications"
+        aria-label={
+          unreadCount > 0
+            ? `Notifications, ${unreadLabel} unread`
+            : "Notifications"
+        }
         className="relative h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-muted"
       >
         <Bell className="h-4 w-4" />
@@ -66,7 +72,7 @@ export function NotificationBell() {
             variant="destructive"
             className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs font-bold"
           >
-            {unreadCount > 9 ? "9+" : unreadCount}
+            {unreadLabel}
           </Badge>
         )}
       </DropdownMenuTrigger>

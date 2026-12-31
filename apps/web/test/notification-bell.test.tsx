@@ -5,6 +5,7 @@ import { NotificationBell } from "@/components/notification-bell"
 const state = vi.hoisted(() => ({
   push: vi.fn(),
   markRead: vi.fn(),
+  unreadCount: 0,
   notifications: [] as Array<{
     id: string
     title: string
@@ -25,7 +26,7 @@ vi.mock("@/hooks/use-notifications", () => ({
     data: { items: state.notifications },
     isPending: false,
   }),
-  useUnreadCount: () => ({ data: { count: 0 } }),
+  useUnreadCount: () => ({ data: { count: state.unreadCount } }),
 }))
 vi.mock("@/hooks/use-push-notifications", () => ({
   usePushNotifications: () => ({
@@ -56,8 +57,13 @@ vi.mock("@workspace/ui/components/dropdown-menu", () => ({
     </button>
   ),
   DropdownMenuSeparator: () => <hr />,
-  DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => (
-    <button type="button">{children}</button>
+  DropdownMenuTrigger: ({
+    children,
+    ...props
+  }: React.ComponentProps<"button">) => (
+    <button type="button" {...props}>
+      {children}
+    </button>
   ),
 }))
 vi.mock("@workspace/ui/components/tooltip", () => ({
@@ -86,6 +92,27 @@ describe("NotificationBell", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     state.notifications = [notification()]
+    state.unreadCount = 0
+  })
+
+  it("announces the unread count alongside the visible badge", () => {
+    state.unreadCount = 3
+    render(<NotificationBell />)
+
+    expect(
+      screen.getByRole("button", { name: "Notifications, 3 unread" }),
+    ).toBeTruthy()
+    expect(screen.getByText("3")).toBeTruthy()
+  })
+
+  it("caps the badge and accessible count at 9+", () => {
+    state.unreadCount = 12
+    render(<NotificationBell />)
+
+    expect(
+      screen.getByRole("button", { name: "Notifications, 9+ unread" }),
+    ).toBeTruthy()
+    expect(screen.getByText("9+")).toBeTruthy()
   })
 
   it("opens the linked appointment even when the notification is already read", () => {
