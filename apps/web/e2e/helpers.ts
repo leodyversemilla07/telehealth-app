@@ -181,6 +181,55 @@ export async function trpcPost<T>(
   return body.result?.data as T
 }
 
+export type BookableSlot = {
+  startTime: string
+  endTime: string
+  scheduleId: string
+}
+
+/** ISO date for a day offset from today in PHT (UTC+8). */
+export function phtDateAfter(days: number): string {
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+  }).format(new Date())
+  const [year, month, day] = today.split("-").map(Number)
+  if (!year || !month || !day) {
+    throw new Error(`Could not parse the PHT date "${today}"`)
+  }
+  return new Date(Date.UTC(year, month - 1, day + days))
+    .toISOString()
+    .slice(0, 10)
+}
+
+/**
+ * Find an open weekday slot at least `minDaysAhead` days ahead in PHT,
+ * matching the seeded Mon-Fri availability and leaving enough notice for the
+ * patient to cancel it during cleanup (default: 3 days > 24h window).
+ */
+export async function findFutureSlot(
+  request: APIRequestContext,
+  doctorId: string,
+  minDaysAhead = 3,
+): Promise<BookableSlot> {
+  const maxDaysAhead = minDaysAhead + 14
+  for (let offset = minDaysAhead; offset <= maxDaysAhead; offset++) {
+    const date = phtDateAfter(offset)
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
+    if (weekday === 0 || weekday === 6) continue
+
+    const slots = await trpcGet<BookableSlot[]>(
+      request,
+      "availability.getAvailableSlots",
+      { doctorId, date },
+    )
+    const slot = slots[0]
+    if (slot) return slot
+  }
+  throw new Error(
+    `No bookable weekday slot found ${minDaysAhead}-${maxDaysAhead} days ahead`,
+  )
+}
+
 /**
  * Best-effort cleanup for a spec-created appointment: sign in as the patient
  * in a fresh context and cancel it so its slot is released for later runs.

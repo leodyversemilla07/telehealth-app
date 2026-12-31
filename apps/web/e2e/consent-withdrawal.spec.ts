@@ -5,6 +5,7 @@ import {
 } from "@workspace/shared"
 import {
   cancelAppointmentAsPatient,
+  findFutureSlot,
   loginAs,
   trpcGet,
   trpcPost,
@@ -18,16 +19,6 @@ import {
  * checks that the appointment was cancelled. The seeded appointment stays
  * untouched so the other specs can use it.
  */
-
-/** Next weekday (PHT) so the seeded Mon-Fri availability applies. */
-function nextWeekday(): string {
-  const now = new Date()
-  const day = now.getUTCDay()
-  const offset = day === 0 ? 2 : day === 6 ? 3 : 1
-  const target = new Date(now)
-  target.setUTCDate(target.getUTCDate() + offset)
-  return target.toISOString().slice(0, 10)
-}
 
 test.describe("Consent withdrawal and export", () => {
   test.describe.configure({ mode: "serial" })
@@ -51,16 +42,7 @@ test.describe("Consent withdrawal and export", () => {
     const doctor = doctors[0]
     if (!doctor) throw new Error("the seed provides an approved doctor")
 
-    const slots = await trpcGet<
-      Array<{ startTime: string; endTime: string; scheduleId: string }>
-    >(page.request, "availability.getAvailableSlots", {
-      doctorId: doctor.id,
-      date: nextWeekday(),
-    })
-    const slot = slots[0]
-    if (!slot) {
-      throw new Error("the seed provides availability on weekdays")
-    }
+    const slot = await findFutureSlot(page.request, doctor.id)
 
     const appointment = await trpcPost<{ id: string }>(
       page.request,

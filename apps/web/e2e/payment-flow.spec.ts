@@ -1,10 +1,11 @@
-import { type APIRequestContext, expect, test } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import {
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
   REMOTE_CONSULTATION_NOTICE_VERSION,
 } from "@workspace/shared"
 import {
   cancelAppointmentAsPatient,
+  findFutureSlot,
   loginAs,
   trpcGet,
   trpcPost,
@@ -26,50 +27,6 @@ import {
  * only the checkout page lives inside the app. The spec therefore never
  * names a gateway - it only exercises the app's own behaviour.
  */
-
-type Slot = {
-  startTime: string
-  endTime: string
-  scheduleId: string
-}
-
-/** ISO date for a day offset from today in PHT (UTC+8). */
-function phtDateAfter(days: number): string {
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Manila",
-  }).format(new Date())
-  const [year, month, day] = today.split("-").map(Number)
-  if (!year || !month || !day) {
-    throw new Error(`Could not parse the PHT date "${today}"`)
-  }
-  return new Date(Date.UTC(year, month - 1, day + days))
-    .toISOString()
-    .slice(0, 10)
-}
-
-/**
- * Find an open weekday slot far enough ahead for the seeded Mon-Fri
- * availability and for the patient to cancel it during cleanup.
- */
-async function findFutureSlot(
-  request: APIRequestContext,
-  doctorId: string,
-): Promise<Slot> {
-  for (let offset = 3; offset <= 17; offset++) {
-    const date = phtDateAfter(offset)
-    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
-    if (weekday === 0 || weekday === 6) continue
-
-    const slots = await trpcGet<Slot[]>(
-      request,
-      "availability.getAvailableSlots",
-      { doctorId, date },
-    )
-    const slot = slots[0]
-    if (slot) return slot
-  }
-  throw new Error("No bookable weekday slot found in the next two weeks")
-}
 
 test.describe("Consultation payment", () => {
   test.describe.configure({ mode: "serial" })
