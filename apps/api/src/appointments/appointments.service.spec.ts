@@ -1077,6 +1077,19 @@ describe("AppointmentsService", () => {
       saturday: '["09:00-17:00"]',
     }
 
+    const allDaySchema = {
+      id: "sched-1",
+      doctorId: "doc-1",
+      slotDuration: 60,
+      monday: '["00:00-24:00"]',
+      tuesday: '["00:00-24:00"]',
+      wednesday: '["00:00-24:00"]',
+      thursday: '["00:00-24:00"]',
+      friday: '["00:00-24:00"]',
+      saturday: '["00:00-24:00"]',
+      sunday: '["00:00-24:00"]',
+    }
+
     it("should throw NotFoundException if appointment does not exist", async () => {
       prisma.orm.public.Appointment.first.mockResolvedValue(null)
       await expect(service.reschedule("apt-1", dto, "user-1")).rejects.toThrow(
@@ -1122,6 +1135,69 @@ describe("AppointmentsService", () => {
       await expect(service.reschedule("apt-1", dto, "user-1")).rejects.toThrow(
         BadRequestException,
       )
+    })
+
+    it("accepts a slot across UTC midnight that stays within one PHT day", async () => {
+      // 23:00Z-00:00Z is 07:00-08:00 PHT on the same calendar day.
+      const crossUtcMidnight = {
+        startTime: "2099-08-07T23:00:00.000Z",
+        endTime: "2099-08-08T00:00:00.000Z",
+      }
+      prisma.orm.public.Appointment.first
+        .mockResolvedValueOnce(apt())
+        .mockResolvedValueOnce(apt())
+        .mockResolvedValueOnce(null)
+      prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue(
+        allDaySchema,
+      )
+      prisma.orm.public.TimeOff.first.mockResolvedValue(null)
+      const rescheduled = apt({
+        startTime: new Date(crossUtcMidnight.startTime),
+      })
+      prisma.orm.public.Appointment.updateFirst.mockResolvedValue(rescheduled)
+
+      await expect(
+        service.reschedule("apt-1", crossUtcMidnight, "user-1"),
+      ).resolves.toEqual(rescheduled)
+    })
+
+    it("accepts a slot ending exactly at PHT midnight (24:00)", async () => {
+      // 15:00Z-16:00Z is 23:00-24:00 PHT.
+      const endsAtPhtMidnight = {
+        startTime: "2099-08-07T15:00:00.000Z",
+        endTime: "2099-08-07T16:00:00.000Z",
+      }
+      prisma.orm.public.Appointment.first
+        .mockResolvedValueOnce(apt())
+        .mockResolvedValueOnce(apt())
+        .mockResolvedValueOnce(null)
+      prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue(
+        allDaySchema,
+      )
+      prisma.orm.public.TimeOff.first.mockResolvedValue(null)
+      const rescheduled = apt({
+        startTime: new Date(endsAtPhtMidnight.startTime),
+      })
+      prisma.orm.public.Appointment.updateFirst.mockResolvedValue(rescheduled)
+
+      await expect(
+        service.reschedule("apt-1", endsAtPhtMidnight, "user-1"),
+      ).resolves.toEqual(rescheduled)
+    })
+
+    it("rejects an end just past PHT midnight", async () => {
+      const pastPhtMidnight = {
+        startTime: "2099-08-07T15:00:00.000Z",
+        endTime: "2099-08-07T16:00:30.000Z",
+      }
+      prisma.orm.public.Appointment.first.mockResolvedValue(apt())
+      prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue(
+        allDaySchema,
+      )
+
+      await expect(
+        service.reschedule("apt-1", pastPhtMidnight, "user-1"),
+      ).rejects.toThrow(BadRequestException)
     })
 
     it("should throw ConflictException on overlapping time-off", async () => {

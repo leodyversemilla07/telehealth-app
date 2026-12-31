@@ -225,20 +225,44 @@ export class AppointmentsService {
     start: Date,
     end: Date,
   ): boolean {
-    if (
-      start.getUTCFullYear() !== end.getUTCFullYear() ||
-      start.getUTCMonth() !== end.getUTCMonth() ||
-      start.getUTCDate() !== end.getUTCDate()
-    ) {
-      return false
-    }
-
     // The dates are stored as UTC. Convert to PHT (UTC+8) explicitly so the
     // schedule comparison works regardless of server timezone.
     const phtOffsetMs = 8 * 60 * 60 * 1000
+    const dayMs = 24 * 60 * 60 * 1000
 
     const phtStart = new Date(start.getTime() + phtOffsetMs)
     const phtEnd = new Date(end.getTime() + phtOffsetMs)
+
+    // Compare calendar days in PHT, not UTC: a 07:00-08:00 PHT appointment
+    // crosses UTC midnight (23:00Z-00:00Z) but is still a valid same-day slot.
+    const phtStartDay = Date.UTC(
+      phtStart.getUTCFullYear(),
+      phtStart.getUTCMonth(),
+      phtStart.getUTCDate(),
+    )
+    const phtEndDay = Date.UTC(
+      phtEnd.getUTCFullYear(),
+      phtEnd.getUTCMonth(),
+      phtEnd.getUTCDate(),
+    )
+    const dayDiff = (phtEndDay - phtStartDay) / dayMs
+
+    const phtStartMinutes =
+      phtStart.getUTCHours() * 60 + phtStart.getUTCMinutes()
+    const rawPhtEndMinutes = phtEnd.getUTCHours() * 60 + phtEnd.getUTCMinutes()
+
+    // Only slots within one PHT calendar day are valid, except a slot ending
+    // exactly at the next PHT midnight ("24:00" on the previous day's
+    // schedule).
+    const endsAtNextPhtMidnight =
+      dayDiff === 1 &&
+      phtEnd.getUTCHours() === 0 &&
+      phtEnd.getUTCMinutes() === 0 &&
+      phtEnd.getUTCSeconds() === 0 &&
+      phtEnd.getUTCMilliseconds() === 0
+    if (dayDiff !== 0 && !endsAtNextPhtMidnight) {
+      return false
+    }
 
     const dayKey = DAY_BY_INDEX[phtStart.getUTCDay()]
     if (!dayKey) return false
@@ -249,16 +273,9 @@ export class AppointmentsService {
     const windows = this.parseScheduleWindows(rawDaySchedule)
     if (windows.length === 0) return false
 
-    const phtStartMinutes =
-      phtStart.getUTCHours() * 60 + phtStart.getUTCMinutes()
-    const rawPhtEndMinutes = phtEnd.getUTCHours() * 60 + phtEnd.getUTCMinutes()
-    // A slot ending exactly at midnight PHT ("24:00") computes to 00:00 the
-    // next UTC day; normalize it back onto the same day so window/duration
-    // math sees a full 24h clock instead of a negative (or near-zero) span.
-    const phtEndMinutes =
-      rawPhtEndMinutes < phtStartMinutes
-        ? rawPhtEndMinutes + 24 * 60
-        : rawPhtEndMinutes
+    // Normalize a PHT-midnight end back onto the starting day's clock so
+    // window/duration math sees a full 24h clock instead of 00:00.
+    const phtEndMinutes = dayDiff * 24 * 60 + rawPhtEndMinutes
     const duration = phtEndMinutes - phtStartMinutes
 
     if (duration <= 0) return false

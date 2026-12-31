@@ -367,6 +367,23 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
       }
     }
 
+    /** Slot spanning UTC midnight: 23:00Z-00:00Z = 07:00-08:00 PHT same day. */
+    function slotAcrossUtcMidnight(daysAhead: number) {
+      const now = new Date()
+      const startMs = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() + daysAhead,
+        23,
+        0,
+        0,
+      )
+      return {
+        startTime: new Date(startMs).toISOString(),
+        endTime: new Date(startMs + 60 * 60_000).toISOString(),
+      }
+    }
+
     it("charges the doctor's listed price and settles the payment (real DB)", async () => {
       const caller = routerHost.appRouter.createCaller(patientCtx())
       const times = slot(30)
@@ -784,6 +801,18 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
         code: "BAD_REQUEST",
         message: expect.stringContaining("at least 24 hours"),
       })
+    })
+
+    it("books a slot spanning UTC midnight within one PHT day", async () => {
+      const caller = routerHost.appRouter.createCaller(patientCtx())
+      const appt = await caller.appointments.create({
+        doctorId: doctorProfileId,
+        scheduleId,
+        ...slotAcrossUtcMidnight(3),
+        ...consultationConsent,
+      })
+
+      expect(appt.status).toBe("BOOKED")
     })
 
     it("books a slot ending exactly at PHT midnight (24:00 wrap fix)", async () => {
