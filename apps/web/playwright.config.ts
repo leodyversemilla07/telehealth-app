@@ -35,7 +35,9 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: "pnpm --filter api run start:dev",
+          // One-shot compile + start, not `start:dev`: watch mode can restart
+          // the API and drop connections in the middle of a long E2E run.
+          command: "pnpm --filter api exec nest start",
           url: API_URL,
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
