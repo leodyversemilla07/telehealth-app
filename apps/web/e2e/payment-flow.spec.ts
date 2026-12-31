@@ -28,6 +28,13 @@ import {
  * names a gateway - it only exercises the app's own behaviour.
  */
 
+type AdminPayment = {
+  appointmentId: string
+  amount: number
+  status: string
+  patientName: string | null
+}
+
 test.describe("Consultation payment", () => {
   test.describe.configure({ mode: "serial" })
 
@@ -149,7 +156,11 @@ test.describe("Consultation payment", () => {
     await loginAs(page, "patient")
 
     await page.goto(`/patient/appointments/${appointmentId}`)
-    // The settled state replaces the "Pay now" button.
+    await expect(page.getByRole("main")).toBeVisible()
+    // The settled receipt is shown instead of the "Pay now" button.
+    await expect(page.getByText(/^paid$/i).first()).toBeVisible({
+      timeout: 15_000,
+    })
     await expect(page.getByRole("button", { name: /pay now/i })).toHaveCount(
       0,
       {
@@ -161,12 +172,28 @@ test.describe("Consultation payment", () => {
   test("5 - the admin console lists the payment", async ({ page }) => {
     await loginAs(page, "admin")
 
+    // Verify this run's payment through the admin API first, so a stale row
+    // from an earlier run can never satisfy the UI assertion below.
+    const payments = await trpcGet<AdminPayment[]>(
+      page.request,
+      "payments.list",
+      { limit: 100 },
+    )
+    const payment = payments.find(
+      (item) => item.appointmentId === appointmentId,
+    )
+    expect(payment).toBeDefined()
+    expect(payment?.status).toBe("PAID")
+    expect(payment?.amount).toBe(500)
+    expect(payment?.patientName).toMatch(/Alice Johnson/)
+
     await page.goto("/admin/payments")
     const main = page.getByRole("main")
     await expect(main).toBeVisible()
     await expect(main.getByText(/^payments$/i).first()).toBeVisible()
 
-    // The desktop layout shows payments in a table, newest first.
+    // The desktop layout shows payments in a table, newest first — so this
+    // run's payment is the first row for Alice.
     const table = main.getByRole("table")
     await expect(table).toBeVisible({ timeout: 15_000 })
 
