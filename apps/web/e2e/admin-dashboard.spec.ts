@@ -42,6 +42,12 @@ test.describe("Admin Portal", () => {
     await loginAs(page, "admin")
     await page.goto("/admin/users")
     const main = page.getByRole("main")
+    // Repeated local runs accumulate sign-up accounts, which pushes the
+    // seeded admin off the first page (newest first). Search for it instead
+    // of relying on it landing on page 1.
+    await main
+      .getByLabel("Search users by name or email")
+      .fill("admin@example.com")
     const table = main.getByRole("table", { includeHidden: true })
     const email = main.getByText("admin@example.com", { exact: true })
     await expect(
