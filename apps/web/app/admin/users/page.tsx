@@ -238,7 +238,7 @@ export default function AdminUsersPage() {
             <span
               className={`-ml-0.5 inline-flex items-center justify-center rounded-full px-1.5 py-0 text-[10px] font-bold ${
                 roleFilter === role
-                  ? "bg-primary-foreground/20 text-primary-foreground"
+                  ? "bg-primary-foreground text-primary"
                   : "bg-muted-foreground/10 text-muted-foreground"
               }`}
             >
