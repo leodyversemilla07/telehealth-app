@@ -30,12 +30,15 @@ test.describe("Patient Chat", () => {
     const composer = page.getByPlaceholder("Type a message...")
     await expect(composer).toBeVisible({ timeout: 10_000 })
 
-    await composer.fill("Hello from the patient portal")
+    // Unique per run so a message left by an earlier local run cannot make
+    // the assertion pass if sending fails.
+    const message = `Hello from the patient portal ${Date.now()}`
+    await composer.fill(message)
     await composer.press("Enter")
 
     // The sent message is displayed in the conversation window
-    await expect(
-      page.getByText("Hello from the patient portal").first(),
-    ).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(message).first()).toBeVisible({
+      timeout: 15_000,
+    })
   })
 })
