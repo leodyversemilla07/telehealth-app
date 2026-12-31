@@ -98,4 +98,22 @@ test.describe("Consultation payment", () => {
       },
     )
   })
+
+  test("5 - the admin console lists the payment", async ({ page }) => {
+    await loginAs(page, "admin")
+
+    await page.goto("/admin/payments")
+    const main = page.getByRole("main")
+    await expect(main).toBeVisible()
+    await expect(main.getByText(/^payments$/i).first()).toBeVisible()
+
+    // The desktop layout shows payments in a table row.
+    const table = main.getByRole("table")
+    await expect(table).toBeVisible({ timeout: 15_000 })
+
+    const row = table.getByRole("row", { name: /alice johnson/i })
+    await expect(row).toBeVisible({ timeout: 15_000 })
+    await expect(row).toContainText(/₱\s*500\.00/)
+    await expect(row.getByText(/^paid$/i)).toBeVisible()
+  })
 })
