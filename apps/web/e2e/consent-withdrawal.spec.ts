@@ -1,6 +1,9 @@
+import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
 import {
+  CONSULTATION_DATA_SHARING_CONSENT_TYPE,
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+  REMOTE_CONSULTATION_CONSENT_TYPE,
   REMOTE_CONSULTATION_NOTICE_VERSION,
 } from "@workspace/shared"
 import {
@@ -19,6 +22,25 @@ import {
  * checks that the appointment was cancelled. The seeded appointment stays
  * untouched so the other specs can use it.
  */
+
+type ConsentLog = {
+  id: string
+  consentType: string
+  granted: boolean
+  appointmentId: string | null
+  policyVersion: string | null
+}
+
+type ConsentExport = {
+  recordCount: number
+  records: Array<{
+    consentType: string
+    granted: boolean
+    scope: string
+    appointmentId: string | null
+    noticeVersion: string | null
+  }>
+}
 
 test.describe("Consent withdrawal and export", () => {
   test.describe.configure({ mode: "serial" })
@@ -103,6 +125,29 @@ test.describe("Consent withdrawal and export", () => {
   }) => {
     await loginAs(page, "patient")
 
+    // The two newest entries must be this run's revocations for this
+    // appointment — older revoked entries from previous runs must not satisfy
+    // the check.
+    const logs = await trpcGet<ConsentLog[]>(page.request, "consent.list")
+    const recent = logs.slice(0, 2)
+    expect(recent).toHaveLength(2)
+    const dataSharing = recent.find(
+      (log) => log.consentType === CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+    )
+    expect(dataSharing).toMatchObject({
+      granted: false,
+      appointmentId,
+      policyVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+    })
+    const remote = recent.find(
+      (log) => log.consentType === REMOTE_CONSULTATION_CONSENT_TYPE,
+    )
+    expect(remote).toMatchObject({
+      granted: false,
+      appointmentId,
+      policyVersion: REMOTE_CONSULTATION_NOTICE_VERSION,
+    })
+
     await page.goto("/patient/settings/privacy")
     await expect(page.getByRole("main")).toBeVisible()
 
@@ -113,6 +158,9 @@ test.describe("Consent withdrawal and export", () => {
     await expect(page.getByText(/revoked/i).first()).toBeVisible({
       timeout: 15_000,
     })
+    await expect(
+      page.getByText("Consultation Data Sharing").first(),
+    ).toBeVisible({ timeout: 15_000 })
   })
 
   test("4 - the patient can export the consent history", async ({ page }) => {
@@ -128,5 +176,30 @@ test.describe("Consent withdrawal and export", () => {
 
     const download = await downloadPromise
     expect(download.suggestedFilename()).toMatch(/^consent-history-.*\.json$/)
+
+    // The downloaded file must actually contain this appointment's revocation.
+    const path = await download.path()
+    if (!path) throw new Error("The consent history download has no file")
+    const exportData = JSON.parse(await readFile(path, "utf8")) as ConsentExport
+    expect(exportData.recordCount).toBe(exportData.records.length)
+
+    const revocations = exportData.records.filter(
+      (record) =>
+        record.appointmentId === appointmentId && record.granted === false,
+    )
+    const dataSharing = revocations.find(
+      (record) => record.consentType === CONSULTATION_DATA_SHARING_CONSENT_TYPE,
+    )
+    expect(dataSharing).toMatchObject({
+      scope: "appointment",
+      noticeVersion: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+    })
+    const remote = revocations.find(
+      (record) => record.consentType === REMOTE_CONSULTATION_CONSENT_TYPE,
+    )
+    expect(remote).toMatchObject({
+      scope: "appointment",
+      noticeVersion: REMOTE_CONSULTATION_NOTICE_VERSION,
+    })
   })
 })
