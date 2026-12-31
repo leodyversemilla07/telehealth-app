@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto"
-import { expect, type Page } from "@playwright/test"
+import { type APIRequestContext, expect, type Page } from "@playwright/test"
 import { loadRootEnv } from "@telehealth/env"
 
 // The Playwright test process never loads the workspace-root .env files (only
@@ -128,4 +128,50 @@ export async function loginAs(page: Page, role: Role): Promise<void> {
  */
 export async function expectPageTitle(page: Page, name: RegExp): Promise<void> {
   await expect(page.getByRole("main").getByText(name).first()).toBeVisible()
+}
+
+type TrpcResponse<T> = {
+  result?: { data?: T }
+  error?: { message?: string }
+}
+
+/**
+ * Call a tRPC query through the web app's `/api` proxy, preserving the
+ * request context's session cookies.
+ */
+export async function trpcGet<T>(
+  request: APIRequestContext,
+  path: string,
+  input?: unknown,
+): Promise<T> {
+  // The API uses a custom Date transformer, so the input is the raw
+  // serialized object (not the superjson "json" envelope).
+  const query =
+    input === undefined
+      ? ""
+      : `?input=${encodeURIComponent(JSON.stringify(input))}`
+  const response = await request.get(`/api/trpc/${path}${query}`)
+  const body = (await response.json()) as TrpcResponse<T>
+  if (!response.ok() || body.error) {
+    throw new Error(
+      `${path} failed (${response.status()}): ${body.error?.message ?? "unknown error"}`,
+    )
+  }
+  return body.result?.data as T
+}
+
+/** Call a tRPC mutation with the same session and error handling. */
+export async function trpcPost<T>(
+  request: APIRequestContext,
+  path: string,
+  input: unknown,
+): Promise<T> {
+  const response = await request.post(`/api/trpc/${path}`, { data: input })
+  const body = (await response.json()) as TrpcResponse<T>
+  if (!response.ok() || body.error) {
+    throw new Error(
+      `${path} failed (${response.status()}): ${body.error?.message ?? "unknown error"}`,
+    )
+  }
+  return body.result?.data as T
 }

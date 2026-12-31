@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { loginAs } from "./helpers"
+import { loginAs, trpcGet, trpcPost } from "./helpers"
 
 /**
  * Consent withdrawal and consent-history export (SRS F-APPT-11/12).
@@ -13,11 +13,6 @@ import { loginAs } from "./helpers"
 const NOTICE_VERSION = "1.0"
 const REMOTE_NOTICE_VERSION = "1.0"
 
-type TrpcResponse<T> = {
-  result?: { data?: T }
-  error?: { message?: string }
-}
-
 /** Next weekday (PHT) so the seeded Mon-Fri availability applies. */
 function nextWeekday(): string {
   const now = new Date()
@@ -26,44 +21,6 @@ function nextWeekday(): string {
   const target = new Date(now)
   target.setUTCDate(target.getUTCDate() + offset)
   return target.toISOString().slice(0, 10)
-}
-
-async function trpcGet<T>(
-  request: import("@playwright/test").APIRequestContext,
-  path: string,
-  input?: unknown,
-): Promise<T> {
-  // The API uses a custom Date transformer, so the input is the raw
-  // serialized object (not the superjson "json" envelope).
-  const query =
-    input === undefined
-      ? ""
-      : `?input=${encodeURIComponent(JSON.stringify(input))}`
-  // A relative path keeps Playwright's baseURL (the web tier) in play — the
-  // web app proxies /api/* to the API.
-  const response = await request.get(`/api/trpc/${path}${query}`)
-  const body = (await response.json()) as TrpcResponse<T>
-  if (!response.ok() || body.error) {
-    throw new Error(
-      `${path} failed (${response.status()}): ${body.error?.message ?? "unknown error"}`,
-    )
-  }
-  return body.result?.data as T
-}
-
-async function trpcPost<T>(
-  request: import("@playwright/test").APIRequestContext,
-  path: string,
-  input: unknown,
-): Promise<T> {
-  const response = await request.post(`/api/trpc/${path}`, { data: input })
-  const body = (await response.json()) as TrpcResponse<T>
-  if (!response.ok() || body.error) {
-    throw new Error(
-      `${path} failed (${response.status()}): ${body.error?.message ?? "unknown error"}`,
-    )
-  }
-  return body.result?.data as T
 }
 
 test.describe("Consent withdrawal and export", () => {
