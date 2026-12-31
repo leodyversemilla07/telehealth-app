@@ -1,5 +1,10 @@
 import { createHmac } from "node:crypto"
-import { type APIRequestContext, expect, type Page } from "@playwright/test"
+import {
+  type APIRequestContext,
+  type Browser,
+  expect,
+  type Page,
+} from "@playwright/test"
 import { loadRootEnv } from "@telehealth/env"
 
 // The Playwright test process never loads the workspace-root .env files (only
@@ -174,4 +179,32 @@ export async function trpcPost<T>(
     )
   }
   return body.result?.data as T
+}
+
+/**
+ * Best-effort cleanup for a spec-created appointment: sign in as the patient
+ * in a fresh context and cancel it so its slot is released for later runs.
+ * Call from `test.afterAll` so it also runs when an earlier serial test fails
+ * (and therefore later tests, including in-test cleanup, are skipped).
+ */
+export async function cancelAppointmentAsPatient(
+  browser: Browser,
+  appointmentId: string,
+): Promise<void> {
+  if (!appointmentId) return
+
+  // Mirrors WEB_URL in playwright.config.ts (the browser context created here
+  // does not inherit `use.baseURL`).
+  const baseURL = process.env.WEB_URL || "http://localhost:3000"
+  const context = await browser.newContext({ baseURL })
+  const page = await context.newPage()
+  try {
+    await loginAs(page, "patient")
+    await trpcPost(page.request, "appointments.cancel", { id: appointmentId })
+  } catch {
+    // Cleanup is best-effort: an already-cancelled appointment conflicts, and
+    // a cleanup failure must never mask the test result.
+  } finally {
+    await context.close()
+  }
 }

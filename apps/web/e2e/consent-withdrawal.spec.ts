@@ -1,5 +1,14 @@
 import { expect, test } from "@playwright/test"
-import { loginAs, trpcGet, trpcPost } from "./helpers"
+import {
+  CONSULTATION_DATA_SHARING_NOTICE_VERSION,
+  REMOTE_CONSULTATION_NOTICE_VERSION,
+} from "@workspace/shared"
+import {
+  cancelAppointmentAsPatient,
+  loginAs,
+  trpcGet,
+  trpcPost,
+} from "./helpers"
 
 /**
  * Consent withdrawal and consent-history export (SRS F-APPT-11/12).
@@ -9,9 +18,6 @@ import { loginAs, trpcGet, trpcPost } from "./helpers"
  * checks that the appointment was cancelled. The seeded appointment stays
  * untouched so the other specs can use it.
  */
-
-const NOTICE_VERSION = "1.0"
-const REMOTE_NOTICE_VERSION = "1.0"
 
 /** Next weekday (PHT) so the seeded Mon-Fri availability applies. */
 function nextWeekday(): string {
@@ -27,6 +33,12 @@ test.describe("Consent withdrawal and export", () => {
   test.describe.configure({ mode: "serial" })
 
   let appointmentId = ""
+
+  test.afterAll(async ({ browser }) => {
+    // No-op once withdrawal cancelled it; releases the slot if a test failed
+    // before the withdrawal completed.
+    await cancelAppointmentAsPatient(browser, appointmentId)
+  })
 
   test("1 - the patient books an appointment for the withdrawal test", async ({
     page,
@@ -62,11 +74,11 @@ test.describe("Consent withdrawal and export", () => {
         type: "VIDEO",
         consultationDataSharingConsent: {
           granted: true,
-          version: NOTICE_VERSION,
+          version: CONSULTATION_DATA_SHARING_NOTICE_VERSION,
         },
         remoteConsultationConsent: {
           granted: true,
-          version: REMOTE_NOTICE_VERSION,
+          version: REMOTE_CONSULTATION_NOTICE_VERSION,
         },
       },
     )

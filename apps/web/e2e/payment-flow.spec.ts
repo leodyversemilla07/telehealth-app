@@ -3,7 +3,12 @@ import {
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
   REMOTE_CONSULTATION_NOTICE_VERSION,
 } from "@workspace/shared"
-import { loginAs, trpcGet, trpcPost } from "./helpers"
+import {
+  cancelAppointmentAsPatient,
+  loginAs,
+  trpcGet,
+  trpcPost,
+} from "./helpers"
 
 /**
  * Consultation payment flow (local test provider).
@@ -70,6 +75,12 @@ test.describe("Consultation payment", () => {
   test.describe.configure({ mode: "serial" })
 
   let appointmentId = ""
+
+  test.afterAll(async ({ browser }) => {
+    // Release the slot even if a test above failed (serial mode skips the
+    // remaining tests, including any in-test cleanup).
+    await cancelAppointmentAsPatient(browser, appointmentId)
+  })
 
   test("1 - the appointment page shows the consultation fee", async ({
     page,
@@ -191,38 +202,24 @@ test.describe("Consultation payment", () => {
   })
 
   test("5 - the admin console lists the payment", async ({ page }) => {
-    try {
-      await loginAs(page, "admin")
+    await loginAs(page, "admin")
 
-      await page.goto("/admin/payments")
-      const main = page.getByRole("main")
-      await expect(main).toBeVisible()
-      await expect(main.getByText(/^payments$/i).first()).toBeVisible()
+    await page.goto("/admin/payments")
+    const main = page.getByRole("main")
+    await expect(main).toBeVisible()
+    await expect(main.getByText(/^payments$/i).first()).toBeVisible()
 
-      // The desktop layout shows payments in a table, newest first.
-      const table = main.getByRole("table")
-      await expect(table).toBeVisible({ timeout: 15_000 })
+    // The desktop layout shows payments in a table, newest first.
+    const table = main.getByRole("table")
+    await expect(table).toBeVisible({ timeout: 15_000 })
 
-      const row = table
-        .locator("tbody")
-        .getByRole("row")
-        .filter({ hasText: /Alice Johnson/ })
-        .first()
-      await expect(row).toBeVisible({ timeout: 15_000 })
-      await expect(row).toContainText(/₱\s*500\.00/)
-      await expect(row.getByText(/^paid$/i)).toBeVisible()
-    } finally {
-      // Release the slot so repeated local runs stay bookable. Admin can
-      // cancel regardless of the patient cancellation window.
-      if (appointmentId) {
-        try {
-          await trpcPost(page.request, "appointments.cancel", {
-            id: appointmentId,
-          })
-        } catch {
-          // Cleanup is best-effort: never mask the payment assertions above.
-        }
-      }
-    }
+    const row = table
+      .locator("tbody")
+      .getByRole("row")
+      .filter({ hasText: /Alice Johnson/ })
+      .first()
+    await expect(row).toBeVisible({ timeout: 15_000 })
+    await expect(row).toContainText(/₱\s*500\.00/)
+    await expect(row.getByText(/^paid$/i)).toBeVisible()
   })
 })
