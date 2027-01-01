@@ -97,13 +97,6 @@ export function useMarkAllAsRead() {
 
 // ─── Socket.io Hook ────────────────────────────────────────────────────────
 
-function getSocketUrl(): string {
-  // Connect to the API server for WebSocket support.
-  // In production, nginx proxies WebSocket connections to the API.
-  if (typeof window === "undefined") return ""
-  return window.location.origin
-}
-
 export function useNotificationSocket(enabled = true) {
   const queryClient = useQueryClient()
   const trpc = useTRPC()
@@ -119,50 +112,35 @@ export function useNotificationSocket(enabled = true) {
   }, [queryClient, trpc])
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || typeof window === "undefined") return
 
-    let cancelled = false
-    const url = getSocketUrl()
+    // Same-origin through the Next.js/nginx proxy, so the session cookie
+    // authenticates the socket just like the chat socket. Avoid exchanging
+    // the session for a bearer token the gateway does not accept.
+    const socket = socketIO(window.location.origin, {
+      withCredentials: true,
+      transports: ["polling", "websocket"],
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 30000,
+    })
+    socketRef.current = socket
 
-    // Get session token for cross-origin WebSocket auth
-    const connectSocket = async (token?: string) => {
-      const opts: Record<string, unknown> = {
-        withCredentials: true,
-        transports: ["polling", "websocket"],
-        reconnection: true,
-        reconnectionAttempts: 10,
-        reconnectionDelay: 1000,
-        reconnectionDelayMax: 30000,
-      }
-      if (token) {
-        opts.auth = { token }
-      }
-      socketRef.current = socketIO(url, opts)
-
-      socketRef.current.on("notification", () => {
-        invalidateAll()
-      })
-
-      socketRef.current.on("connect_error", (err) => {
-        log.warn("connection error:", err.message)
-      })
+    const onNotification = () => {
+      invalidateAll()
+    }
+    const onConnectError = (err: Error) => {
+      log.warn("connection error:", err.message)
     }
 
-    // Fetch session token for cross-origin WebSocket auth
-    // Uses the Better Auth REST endpoint directly for socket initialization
-    fetch("/api/auth/get-session", { credentials: "include" })
-      .then((r) => r.json())
-      .then((data) => {
-        if (!cancelled) connectSocket(data?.session?.token)
-      })
-      .catch(() => {
-        log.debug("Session fetch failed, connecting socket without auth")
-        if (!cancelled) connectSocket()
-      })
+    socket.on("notification", onNotification)
+    socket.on("connect_error", onConnectError)
 
     return () => {
-      cancelled = true
-      socketRef.current?.disconnect()
+      socket.off("notification", onNotification)
+      socket.off("connect_error", onConnectError)
+      socket.disconnect()
       socketRef.current = null
     }
   }, [enabled, invalidateAll])

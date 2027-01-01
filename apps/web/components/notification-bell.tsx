@@ -17,7 +17,6 @@ import {
 } from "@workspace/ui/components/tooltip"
 import { Bell, BellOff, BellRing, CheckCheck } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
 import {
   useMarkAllAsRead,
   useMarkAsRead,
@@ -30,7 +29,6 @@ import { toDate } from "@/lib/dates"
 
 export function NotificationBell() {
   const router = useRouter()
-  const [isOpen, setIsOpen] = useState(false)
   const push = usePushNotifications()
 
   // Shared hooks with consistent query keys
@@ -40,8 +38,10 @@ export function NotificationBell() {
   const markReadMutation = useMarkAsRead()
   const markAllReadMutation = useMarkAllAsRead()
 
-  // Real-time socket — only connects when dropdown is open
-  useNotificationSocket(isOpen)
+  // Keep the socket connected while the bell is mounted (including when the
+  // dropdown is closed) so new notifications update the badge in real time
+  // instead of waiting for the 30-second polling fallback.
+  useNotificationSocket()
 
   const unreadCount = unreadData?.count ?? 0
   // Keep the accessible name aligned with the visible badge (WCAG 2.5.3).
@@ -57,7 +57,7 @@ export function NotificationBell() {
   const PushIcon = push.isSubscribed ? BellRing : BellOff
 
   return (
-    <DropdownMenu onOpenChange={setIsOpen}>
+    <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={
           unreadCount > 0

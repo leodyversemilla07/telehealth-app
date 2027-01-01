@@ -16,12 +16,13 @@ const state = vi.hoisted(() => ({
   }>,
 }))
 const navigation = vi.hoisted(() => ({ push: vi.fn() }))
+const socket = vi.hoisted(() => ({ useNotificationSocket: vi.fn() }))
 
 vi.mock("next/navigation", () => ({ useRouter: () => navigation }))
 vi.mock("@/hooks/use-notifications", () => ({
   useMarkAllAsRead: () => ({ mutate: vi.fn(), isPending: false }),
   useMarkAsRead: () => ({ mutate: state.markRead }),
-  useNotificationSocket: vi.fn(),
+  useNotificationSocket: socket.useNotificationSocket,
   useNotifications: () => ({
     data: { items: state.notifications },
     isPending: false,
@@ -113,6 +114,13 @@ describe("NotificationBell", () => {
       screen.getByRole("button", { name: "Notifications, 9+ unread" }),
     ).toBeTruthy()
     expect(screen.getByText("9+")).toBeTruthy()
+  })
+
+  it("keeps the notification socket enabled while the bell is closed", () => {
+    render(<NotificationBell />)
+
+    expect(socket.useNotificationSocket).toHaveBeenCalled()
+    expect(socket.useNotificationSocket).not.toHaveBeenCalledWith(false)
   })
 
   it("opens the linked appointment even when the notification is already read", () => {
