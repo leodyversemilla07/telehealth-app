@@ -105,6 +105,26 @@ describe("HttpExceptionFilter", () => {
     expect(errorSpy).toHaveBeenCalled()
   })
 
+  it("maps a payload-too-large exception to 413 as a validation error", () => {
+    const warnSpy = vi
+      .spyOn(Logger.prototype, "warn")
+      .mockImplementation(() => undefined)
+
+    filter.catch(
+      new HttpException("File too large", HttpStatus.PAYLOAD_TOO_LARGE),
+      host,
+    )
+
+    expect(res.status).toHaveBeenCalledWith(HttpStatus.PAYLOAD_TOO_LARGE)
+    const payload = res.json.mock.calls[0][0] as Record<string, unknown>
+    expect(payload).toMatchObject({
+      statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
+      message: "File too large",
+      code: "VALIDATION_ERROR",
+    })
+    expect(warnSpy).toHaveBeenCalled()
+  })
+
   it("logs a warn for client errors and prefixes with the request id", () => {
     const warnSpy = vi
       .spyOn(Logger.prototype, "warn")

@@ -34,6 +34,12 @@ const nextConfig = {
   // Optimize tree-shaking for icon libraries
   experimental: {
     optimizePackageImports: ["lucide-react", "@workspace/ui"],
+    // Next buffers request bodies before proxying /api rewrites. The default
+    // 10MB cap is below a max-size 10MB clinical document once multipart
+    // overhead is added, which truncates the upload and makes the API fail
+    // with a socket hang-up instead of returning its 413 validation error.
+    // Leave headroom so the API's own 10MB limit remains authoritative.
+    proxyClientMaxBodySize: "11mb",
   },
 
   // Turbopack configuration

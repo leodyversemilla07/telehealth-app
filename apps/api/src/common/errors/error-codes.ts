@@ -45,8 +45,10 @@ export function codeForStatus(status: number): ErrorCode {
       return ERROR_CODES.VALIDATION_ERROR
     case 429:
       return ERROR_CODES.RATE_LIMITED
-    // 400 has no dedicated Appendix C entry; treat input errors as validation.
+    // 400 and 413 have no dedicated Appendix C entries; treat them as
+    // validation errors rather than internal failures.
     case 400:
+    case 413:
       return ERROR_CODES.VALIDATION_ERROR
     default:
       return ERROR_CODES.INTERNAL_ERROR

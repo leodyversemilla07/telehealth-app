@@ -19,13 +19,6 @@ export interface MedicalDocumentDto {
   fileUrl: string
 }
 
-export const documentKeys = {
-  all: ["documents"] as const,
-  appointment: (appointmentId: string) =>
-    [...documentKeys.all, "appointment", appointmentId] as const,
-  mine: () => [...documentKeys.all, "mine"] as const,
-}
-
 /** Documents uploaded for a specific appointment (patient or doctor view). */
 export function useAppointmentDocuments(appointmentId: string) {
   const trpc = useTRPC()
@@ -47,6 +40,7 @@ interface UploadDocumentInput {
  */
 export function useUploadDocument() {
   const qc = useQueryClient()
+  const trpc = useTRPC()
   return useMutation({
     mutationFn: ({ appointmentId, type, file }: UploadDocumentInput) => {
       const form = new FormData()
@@ -57,9 +51,11 @@ export function useUploadDocument() {
     },
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({
-        queryKey: documentKeys.appointment(vars.appointmentId),
+        queryKey: trpc.documents.byAppointment.queryKey({
+          appointmentId: vars.appointmentId,
+        }),
       })
-      qc.invalidateQueries({ queryKey: documentKeys.mine() })
+      qc.invalidateQueries({ queryKey: trpc.documents.mine.queryKey() })
     },
   })
 }

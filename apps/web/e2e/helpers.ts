@@ -27,6 +27,11 @@ export const CREDENTIALS = {
   admin: { email: "admin@example.com", password: "Admin123!" },
 } as const
 
+export const OTHER_PATIENT_CREDENTIALS = {
+  email: "bob@example.com",
+  password: "Patient123!",
+} as const
+
 export type Role = keyof typeof CREDENTIALS
 
 // Mirrors packages/db/prisma/seed.ts — the seeded DOCTOR/ADMIN 2FA secret.
@@ -67,6 +72,16 @@ export function totp(secret: string): string {
   return String(bin % 1_000_000).padStart(6, "0")
 }
 
+async function submitSignIn(
+  page: Page,
+  credentials: { email: string; password: string },
+): Promise<void> {
+  await page.goto("/sign-in")
+  await page.getByLabel(/email/i).fill(credentials.email)
+  await page.getByLabel("Password", { exact: true }).fill(credentials.password)
+  await page.getByRole("button", { name: /sign in/i }).click()
+}
+
 /** Sign in with a seeded account and wait for the role-specific redirect. */
 export async function loginAs(page: Page, role: Role): Promise<void> {
   const redirect = {
@@ -75,12 +90,7 @@ export async function loginAs(page: Page, role: Role): Promise<void> {
     admin: /\/admin\/dashboard/,
   }[role]
 
-  await page.goto("/sign-in")
-  await page.getByLabel(/email/i).fill(CREDENTIALS[role].email)
-  await page
-    .getByLabel("Password", { exact: true })
-    .fill(CREDENTIALS[role].password)
-  await page.getByRole("button", { name: /sign in/i }).click()
+  await submitSignIn(page, CREDENTIALS[role])
 
   const privileged = role === "doctor" || role === "admin"
   // AUTH_DISABLE_2FA local-dev mode: the seed leaves privileged accounts
@@ -125,6 +135,12 @@ export async function loginAs(page: Page, role: Role): Promise<void> {
     // No TOTP step may have appeared anywhere on the way to the dashboard.
     await expect(page.getByLabel("Security Verification Code")).toHaveCount(0)
   }
+}
+
+/** Sign in as the seeded second patient (for cross-patient access checks). */
+export async function loginAsOtherPatient(page: Page): Promise<void> {
+  await submitSignIn(page, OTHER_PATIENT_CREDENTIALS)
+  await expect(page).toHaveURL(/\/patient\/dashboard/, { timeout: 15_000 })
 }
 
 /**

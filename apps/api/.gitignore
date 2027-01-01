@@ -4,3 +4,6 @@ node_modules
 
 /generated/prisma
 src/generated/
+
+# Local file-storage uploads (avatars and private medical documents)
+/uploads/
