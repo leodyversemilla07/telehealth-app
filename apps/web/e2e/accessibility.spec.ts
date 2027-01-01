@@ -110,9 +110,15 @@ const AUTHENTICATED_PAGES: Array<{
     path: "/patient/appointments/book",
     label: "appointment booking",
   },
+  { role: "patient", path: "/patient/chat", label: "patient chat" },
   { role: "patient", path: "/patient/symptoms", label: "symptom checker" },
   { role: "patient", path: "/patient/payments", label: "patient payments" },
   { role: "patient", path: "/patient/records", label: "patient records" },
+  {
+    role: "patient",
+    path: "/patient/prescriptions",
+    label: "patient prescriptions",
+  },
   {
     role: "patient",
     path: "/patient/settings/profile",
@@ -128,6 +134,16 @@ const AUTHENTICATED_PAGES: Array<{
     path: "/patient/settings/privacy",
     label: "patient privacy settings",
   },
+  {
+    role: "patient",
+    path: "/patient/settings/health",
+    label: "patient health settings",
+  },
+  {
+    role: "patient",
+    path: "/patient/settings/two-factor",
+    label: "patient two-factor settings",
+  },
   { role: "doctor", path: "/doctor/dashboard", label: "doctor dashboard" },
   { role: "doctor", path: "/doctor/patients", label: "doctor patients" },
   {
@@ -136,6 +152,8 @@ const AUTHENTICATED_PAGES: Array<{
     label: "doctor consultations",
   },
   { role: "doctor", path: "/doctor/records", label: "doctor records" },
+  { role: "doctor", path: "/doctor/chat", label: "doctor chat" },
+  { role: "doctor", path: "/doctor/schedule", label: "doctor schedule" },
   { role: "admin", path: "/admin/dashboard", label: "admin dashboard" },
   { role: "admin", path: "/admin/users", label: "admin users" },
   { role: "admin", path: "/admin/doctors", label: "admin doctors" },
