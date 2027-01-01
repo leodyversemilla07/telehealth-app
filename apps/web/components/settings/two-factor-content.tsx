@@ -37,8 +37,14 @@ export function TwoFactorContent() {
       return data
     },
     onSuccess: (data: unknown) => {
-      const d = data as { totpURI?: string } | null
+      const d = data as {
+        totpURI?: string
+        backupCodes?: string[]
+      } | null
       setTotpUri(d?.totpURI ?? "")
+      // Backup codes are returned once when enrollment starts; keep them so
+      // the final step can display/download them after TOTP verification.
+      setBackupCodes(d?.backupCodes ?? [])
       setStep("verify")
     },
     onError: (err: { message?: string }) =>
@@ -54,9 +60,11 @@ export function TwoFactorContent() {
     onSuccess: (data: unknown) => {
       const d = data as { backupCodes?: string[] } | null
       toast({ title: "2FA enabled!", type: "success" })
-      refetch()
-      setBackupCodes(d?.backupCodes ?? [])
+      if (d?.backupCodes?.length) setBackupCodes(d.backupCodes)
       setStep("backup")
+      // Do not refetch session state here: authClient.useSession() can update
+      // is2FAEnabled and replace this wizard immediately, hiding the one-time
+      // backup-code stage. Re-fetch after the user selects Done.
     },
     onError: (err: { message?: string }) =>
       toast({ title: err.message || "Invalid code", type: "error" }),
@@ -98,7 +106,7 @@ export function TwoFactorContent() {
         </p>
       </div>
 
-      {is2FAEnabled ? (
+      {is2FAEnabled && step !== "backup" ? (
         <div className="space-y-4">
           <div className="flex items-center gap-3 p-4 rounded-lg border border-success/20 bg-success/5">
             <ShieldCheck className="h-5 w-5 text-success shrink-0" />
@@ -258,6 +266,7 @@ export function TwoFactorContent() {
                       onClick={() => {
                         setShowWizard(false)
                         setStep("password")
+                        void refetch()
                       }}
                     >
                       Done

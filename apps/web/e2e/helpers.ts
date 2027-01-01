@@ -82,6 +82,70 @@ async function submitSignIn(
   await page.getByRole("button", { name: /sign in/i }).click()
 }
 
+/**
+ * Sign in with fixture credentials and wait for the expected landing URL.
+ * When `twoFactorSecret` is supplied, complete the TOTP challenge using that
+ * raw secret (or supply `verificationCode` to exercise backup codes).
+ */
+export async function loginAsFixtureUser(
+  page: Page,
+  credentials: { email: string; password: string },
+  options: {
+    expectedUrl?: RegExp
+    twoFactorSecret?: string
+    verificationCode?: string
+  } = {},
+): Promise<void> {
+  await submitSignIn(page, credentials)
+  if (options.twoFactorSecret || options.verificationCode) {
+    const codeInput = page.getByLabel("Security Verification Code")
+    await expect(codeInput).toBeVisible({ timeout: 15_000 })
+    await codeInput.fill(
+      options.verificationCode ?? totp(options.twoFactorSecret ?? ""),
+    )
+    await page.getByRole("button", { name: /verify code/i }).click()
+  }
+  await expect(page).toHaveURL(options.expectedUrl ?? /\/patient\/dashboard/, {
+    timeout: 15_000,
+  })
+}
+
+/** Sign out through the sidebar user menu (audited server-side). */
+export async function logoutViaUi(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /user menu/i }).click()
+  await page.getByRole("menuitem", { name: /log out/i }).click()
+  await expect(page).toHaveURL(/\/sign-in/, { timeout: 15_000 })
+}
+
+/**
+ * Decode the base32 `secret` parameter of an otpauth URI back to the raw
+ * Better Auth TOTP secret (enable stores the raw string, then base32-encodes
+ * it only for display in the URI).
+ */
+export function rawSecretFromTotpUri(totpUri: string): string {
+  const secret = new URL(totpUri).searchParams.get("secret")
+  if (!secret) {
+    throw new Error("TOTP URI is missing the secret parameter")
+  }
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+  const bytes: number[] = []
+  let buffer = 0
+  let bits = 0
+  for (const char of secret.toUpperCase().replace(/=+$/, "")) {
+    const value = alphabet.indexOf(char)
+    if (value === -1) {
+      throw new Error(`Invalid base32 character in TOTP URI: ${char}`)
+    }
+    buffer = (buffer << 5) | value
+    bits += 5
+    while (bits >= 8) {
+      bits -= 8
+      bytes.push((buffer >> bits) & 0xff)
+    }
+  }
+  return new TextDecoder().decode(Uint8Array.from(bytes))
+}
+
 /** Sign in with a seeded account and wait for the role-specific redirect. */
 export async function loginAs(page: Page, role: Role): Promise<void> {
   const redirect = {
