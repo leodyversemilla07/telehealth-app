@@ -436,6 +436,9 @@ importers:
       '@telehealth/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@telehealth/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@telehealth/env':
         specifier: workspace:*
         version: link:../../packages/env
