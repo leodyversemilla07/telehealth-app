@@ -210,8 +210,8 @@ export async function findFutureSlot(
   request: APIRequestContext,
   doctorId: string,
   minDaysAhead = 3,
+  maxDaysAhead = minDaysAhead + 14,
 ): Promise<BookableSlot> {
-  const maxDaysAhead = minDaysAhead + 14
   for (let offset = minDaysAhead; offset <= maxDaysAhead; offset++) {
     const date = phtDateAfter(offset)
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
