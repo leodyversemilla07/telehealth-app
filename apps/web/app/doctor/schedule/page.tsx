@@ -681,6 +681,7 @@ export default function DoctorSchedulePage() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
+                          aria-label={`Remove time-off block${to.reason ? `: ${to.reason}` : ""}`}
                           disabled={deleteTimeOffMutation.isPending}
                           onClick={() => setDeleteTimeOffId(to.id)}
                         >
