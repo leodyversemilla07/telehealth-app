@@ -22,6 +22,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { toast } from "@workspace/ui/components/toast"
 import {
   Calendar,
+  Eye,
   FileCheck,
   FileText,
   HeartPulse,
@@ -29,6 +30,7 @@ import {
   Printer,
   User,
 } from "lucide-react"
+import Link from "next/link"
 import { ErrorAlert } from "@/components/error-alert"
 import { usePatientPrescriptions } from "@/hooks/use-records"
 import { toDate } from "@/lib/dates"
@@ -232,15 +234,26 @@ export default function PatientPrescriptionsPage() {
                     PDEA S2 / PRC Credentials Verified. Electronic Signature
                     Encrypted.
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-8 border-border/60 font-semibold"
-                    onClick={() => handlePrint(rx.medicationName)}
-                  >
-                    <Printer className="h-3.5 w-3.5 mr-1" />
-                    Print eRx
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-xs h-8 border-border/60 font-semibold"
+                      render={<Link href={`/patient/prescriptions/${rx.id}`} />}
+                    >
+                      <Eye className="h-3.5 w-3.5 mr-1" />
+                      View Details
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-xs h-8 border-border/60 font-semibold"
+                      onClick={() => handlePrint(rx.medicationName)}
+                    >
+                      <Printer className="h-3.5 w-3.5 mr-1" />
+                      Print eRx
+                    </Button>
+                  </div>
                 </CardFooter>
               </Card>
             )
