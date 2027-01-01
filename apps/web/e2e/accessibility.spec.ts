@@ -1,6 +1,6 @@
-import AxeBuilder from "@axe-core/playwright"
-import { expect, type Page, test } from "@playwright/test"
-import { loginAs, type Role } from "./helpers"
+import { expect, test } from "@playwright/test"
+import { expectPageAccessible, settle } from "./a11y"
+import { loginAs, type Role, trpcGet } from "./helpers"
 
 /**
  * Automated accessibility gate (axe-core in a real browser).
@@ -8,77 +8,7 @@ import { loginAs, type Role } from "./helpers"
  * This is the only place where the rules jsdom cannot judge (colour
  * contrast, focus visibility, target size) are evaluated, so it complements
  * the component-level checks in apps/web/test/a11y-*.test.tsx.
- *
- * Gate policy: serious and critical WCAG 2.x A/AA violations fail the
- * build. Moderate/minor violations are reported but do not fail the run —
- * they are tracked as backlog rather than blocking releases.
  */
-
-/** WCAG 2.0/2.1 A+AA. "best-practice" is opinionated, not conformance. */
-const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
-
-type AxeViolation = {
-  id: string
-  impact: string | null
-  help: string
-  nodes: Array<{ target: string[]; html: string }>
-}
-
-function formatViolations(violations: AxeViolation[]): string {
-  return violations
-    .map((violation) => {
-      const nodes = violation.nodes
-        .map((node) => `    - ${node.target.join(" ")}\n      ${node.html}`)
-        .join("\n")
-      return `[${violation.impact ?? "unknown"}] ${violation.id}: ${violation.help}\n${nodes}`
-    })
-    .join("\n\n")
-}
-
-async function analyze(page: Page): Promise<AxeViolation[]> {
-  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze()
-  return results.violations.map((violation) => ({
-    id: violation.id,
-    impact: violation.impact ?? null,
-    help: violation.help,
-    nodes: violation.nodes.map((node) => ({
-      target: node.target.map(String),
-      html: node.html,
-    })),
-  }))
-}
-
-/** Wait until the client-side data for the page has settled. */
-async function settle(page: Page): Promise<void> {
-  await page.waitForLoadState("networkidle")
-  await expect(page.getByRole("main")).toBeVisible()
-  // Give React Query a tick to flush the last render.
-  await page.waitForTimeout(250)
-}
-
-async function expectAccessible(page: Page, label: string): Promise<void> {
-  const violations = await analyze(page)
-  const blocking = violations.filter(
-    (violation) =>
-      violation.impact === "serious" || violation.impact === "critical",
-  )
-  const advisory = violations.filter(
-    (violation) =>
-      violation.impact !== "serious" && violation.impact !== "critical",
-  )
-
-  if (advisory.length > 0) {
-    // Surface the remaining findings without failing the gate.
-    console.warn(
-      `[a11y] ${label}: ${advisory.length} moderate/minor violation(s)\n${formatViolations(advisory)}`,
-    )
-  }
-
-  expect(
-    formatViolations(blocking),
-    `${label} has ${blocking.length} serious/critical accessibility violation(s)`,
-  ).toBe("")
-}
 
 const PUBLIC_PAGES = [
   { path: "/", label: "landing page" },
@@ -110,6 +40,11 @@ const AUTHENTICATED_PAGES: Array<{
     role: "patient",
     path: "/patient/appointments/book",
     label: "appointment booking",
+  },
+  {
+    role: "patient",
+    path: "/patient/appointments/seed-appointment-1",
+    label: "patient appointment detail",
   },
   { role: "patient", path: "/patient/chat", label: "patient chat" },
   { role: "patient", path: "/patient/symptoms", label: "symptom checker" },
@@ -172,6 +107,11 @@ const AUTHENTICATED_PAGES: Array<{
     role: "doctor",
     path: "/doctor/consultations",
     label: "doctor consultations",
+  },
+  {
+    role: "doctor",
+    path: "/doctor/consultations/seed-appointment-1",
+    label: "doctor consultation detail",
   },
   { role: "doctor", path: "/doctor/records", label: "doctor records" },
   { role: "doctor", path: "/doctor/chat", label: "doctor chat" },
@@ -276,7 +216,7 @@ test.describe("accessibility (axe)", () => {
     }) => {
       await page.goto(path)
       await settle(page)
-      await expectAccessible(page, label)
+      await expectPageAccessible(page, label)
     })
   }
 
@@ -294,7 +234,26 @@ test.describe("accessibility (axe)", () => {
       )) {
         await page.goto(path)
         await settle(page)
-        await expectAccessible(page, `${label} (${path})`)
+        await expectPageAccessible(page, `${label} (${path})`)
+      }
+
+      if (role === "doctor") {
+        // The patient detail route needs a real patient id. The seeded
+        // appointment puts Alice in the doctor's patient list.
+        const { items } = await trpcGet<{ items: Array<{ id: string }> }>(
+          page.request,
+          "records.doctorPatients",
+          {},
+        )
+        const patient = items[0]
+        expect(
+          patient,
+          "the seeded appointment provides a patient",
+        ).toBeDefined()
+        const path = `/doctor/patients/${patient?.id}`
+        await page.goto(path)
+        await settle(page)
+        await expectPageAccessible(page, `doctor patient detail (${path})`)
       }
     })
   }

@@ -3,6 +3,7 @@ import {
   CONSULTATION_DATA_SHARING_NOTICE_VERSION,
   REMOTE_CONSULTATION_NOTICE_VERSION,
 } from "@workspace/shared"
+import { expectPageAccessible } from "./a11y"
 import {
   cancelAppointmentAsPatient,
   findFutureSlot,
@@ -113,6 +114,9 @@ test.describe("Consultation payment", () => {
     })
     await expect(page.getByText(/consultation payment/i).first()).toBeVisible()
     await expect(page.getByText(/₱500\.00/).first()).toBeVisible()
+
+    await expect(page.getByRole("main")).toBeVisible()
+    await expectPageAccessible(page, `payment checkout (${page.url()})`)
 
     await page.getByRole("button", { name: /^pay now$/i }).click()
 
