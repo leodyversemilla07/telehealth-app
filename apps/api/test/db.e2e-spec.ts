@@ -206,7 +206,11 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
     )
   })
   it("lists chat conversations through the mapped chat_messages table", async () => {
-    const startTime = new Date(Date.now() + 30 * 24 * 60 * 60_000)
+    // Keep fixture appointments clear of the deterministic slot offsets used
+    // by the booking tests (for example slot(30)); otherwise a fixture that
+    // starts at the current time can overlap a fixed 04:00 UTC slot and make
+    // the payment test fail depending on the time of day CI runs.
+    const startTime = new Date(Date.now() + 60 * 24 * 60 * 60_000)
     const appointment = await prisma.orm.public.Appointment.create({
       patientId: patientUserId,
       doctorId: doctorProfileId,
@@ -893,7 +897,7 @@ describe("API (e2e) — full AppModule, real Postgres", () => {
 
   it("anonymizes account data while retaining clinical records", async () => {
     const originalEmail = "patient@e2e.ph"
-    const startTime = new Date(Date.now() + 40 * 24 * 60 * 60_000)
+    const startTime = new Date(Date.now() + 70 * 24 * 60 * 60_000)
     const endTime = new Date(startTime.getTime() + 60 * 60_000)
 
     await prisma.orm.public.PatientProfile.where({
