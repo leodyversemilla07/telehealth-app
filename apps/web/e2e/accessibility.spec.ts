@@ -160,6 +160,9 @@ test.describe("accessibility (axe)", () => {
     test(`${role} pages have no serious accessibility violations`, async ({
       page,
     }) => {
+      // Each test scans every route for a role; in local dev mode Next.js
+      // compiles those routes on demand, which can exceed the default 30s.
+      test.setTimeout(120_000)
       await loginAs(page, role)
       for (const { path, label } of AUTHENTICATED_PAGES.filter(
         (entry) => entry.role === role,
