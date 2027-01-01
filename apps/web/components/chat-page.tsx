@@ -424,6 +424,7 @@ export function ChatPage({
                   />
                   <Button
                     size="sm"
+                    aria-label="Send message"
                     onClick={handleSend}
                     disabled={!message.trim() || sendMessage.isPending}
                     className="shrink-0"

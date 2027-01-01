@@ -31,6 +31,12 @@ const nextConfig = {
   // Transpile workspace packages
   transpilePackages: ["@workspace/ui", "@workspace/shared"],
 
+  // Socket.IO's Engine.IO endpoint lives at `/socket.io/` with a trailing
+  // slash. Next's default normalizer would 308 `/socket.io/` to
+  // `/socket.io`, losing the slash the API mount requires; handle both
+  // spellings in `rewrites()` below instead.
+  skipTrailingSlashRedirect: true,
+
   // Optimize tree-shaking for icon libraries
   experimental: {
     optimizePackageImports: ["lucide-react", "@workspace/ui"],
@@ -71,10 +77,17 @@ const nextConfig = {
         source: "/api/:path*",
         destination: `${apiBaseUrl}/api/:path*`,
       },
-      // WebSocket (Socket.io)
+      // WebSocket (Socket.io). Engine.IO only serves the trailing-slash
+      // mount, while the browser client requests `/socket.io/`; map both
+      // forms onto the API's canonical path instead of letting Next strip
+      // the slash with a redirect.
       {
         source: "/socket.io",
-        destination: `${apiBaseUrl}/socket.io`,
+        destination: `${apiBaseUrl}/socket.io/`,
+      },
+      {
+        source: "/socket.io/",
+        destination: `${apiBaseUrl}/socket.io/`,
       },
       {
         source: "/socket.io/:path*",
