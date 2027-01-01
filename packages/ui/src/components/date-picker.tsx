@@ -44,6 +44,7 @@ export function DatePicker({
   disabled,
   id,
 }: DatePickerProps) {
+  const [open, setOpen] = React.useState(false)
   const dateValue = React.useMemo(() => parseDateValue(value), [value])
   const minDate = React.useMemo(() => parseDateValue(min), [min])
   const maxDate = React.useMemo(() => parseDateValue(max), [max])
@@ -59,7 +60,7 @@ export function DatePicker({
   const calendarMax = max ?? `${resolvedToYear}-12-31`
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         id={id}
         disabled={disabled}
@@ -80,7 +81,10 @@ export function DatePicker({
           max={calendarMax}
           value={dateValue ? value : null}
           onValueChange={(next) => {
-            if (typeof next === "string") onChange?.(next)
+            if (typeof next === "string") {
+              onChange?.(next)
+              setOpen(false)
+            }
           }}
         />
       </PopoverContent>

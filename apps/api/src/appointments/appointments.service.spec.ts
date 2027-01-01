@@ -1106,6 +1106,25 @@ describe("AppointmentsService", () => {
       )
     })
 
+    it("should throw UnprocessableEntityException inside the patient notice window", async () => {
+      prisma.orm.public.Appointment.first.mockResolvedValue(
+        apt({ startTime: new Date(Date.now() + 60 * 60_000) }),
+      )
+      prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue(satSchema)
+
+      await expect(
+        service.reschedule("apt-1", dto, "user-1"),
+      ).rejects.toMatchObject({
+        status: 422,
+        response: {
+          code: "CANCELLATION_WINDOW",
+          message: expect.stringContaining("at least 24 hours"),
+          details: { hoursBeforeStart: 24 },
+        },
+      })
+      expect(prisma.orm.public.Appointment.updateFirst).not.toHaveBeenCalled()
+    })
+
     it("should throw NotFoundException if schedule is missing", async () => {
       prisma.orm.public.Appointment.first.mockResolvedValue(apt())
       prisma.orm.public.AvailabilitySchedule.first.mockResolvedValue(null)

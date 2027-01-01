@@ -136,6 +136,28 @@ export class AppointmentsService {
   }
 
   /**
+   * Enforce the patient notice window for cancellation and rescheduling.
+   * The check is one-sided on purpose: it blocks changes inside the window AND
+   * after the appointment has started (an IN_PROGRESS or never-completed slot
+   * must go through the doctor/admin, not be changed retroactively by the
+   * patient).
+   */
+  private assertPatientNoticeWindow(
+    startTime: Date,
+    action: "Cancellations" | "Reschedules",
+  ) {
+    const windowHours = Number(process.env.CANCELLATION_WINDOW_HOURS) || 24
+    const msUntilStart = startTime.getTime() - Date.now()
+    if (msUntilStart < windowHours * 3_600_000) {
+      throw new UnprocessableEntityException({
+        code: ERROR_CODES.CANCELLATION_WINDOW,
+        message: `${action} are only allowed at least ${windowHours} hours before the scheduled appointment time.`,
+        details: { hoursBeforeStart: windowHours },
+      })
+    }
+  }
+
+  /**
    * Translate the PostgreSQL active-slot exclusion constraint (and its legacy
    * exact-slot unique index) into the stable domain error clients expect.
    */
@@ -720,21 +742,8 @@ export class AppointmentsService {
 
         // F-APPT-05 / SRS CANCELLATION_WINDOW: patients may only cancel at
         // least the configured notice period before the appointment start time.
-        // The check is one-sided on purpose: it blocks cancellations inside
-        // the window AND after the appointment has started (an IN_PROGRESS or
-        // never-completed slot must go through the doctor/admin, not be
-        // retroactively cancelled by the patient).
         if (role === "PATIENT") {
-          const windowHours =
-            Number(process.env.CANCELLATION_WINDOW_HOURS) || 24
-          const msUntilStart = appt.startTime.getTime() - Date.now()
-          if (msUntilStart < windowHours * 3_600_000) {
-            throw new UnprocessableEntityException({
-              code: ERROR_CODES.CANCELLATION_WINDOW,
-              message: `Cancellations are only allowed at least ${windowHours} hours before the scheduled appointment time.`,
-              details: { hoursBeforeStart: windowHours },
-            })
-          }
+          this.assertPatientNoticeWindow(appt.startTime, "Cancellations")
         }
 
         const result = await tx.orm.public.Appointment.where({ id })
@@ -1001,6 +1010,10 @@ export class AppointmentsService {
         ) {
           throw new ConflictException("Cannot reschedule this appointment")
         }
+
+        // The same patient notice window that governs cancellation applies
+        // to rescheduling an appointment that is already imminent.
+        this.assertPatientNoticeWindow(current.startTime, "Reschedules")
 
         // Re-check time-off inside the transaction (like create()) so a
         // concurrent time-off insert can't slip between the outside check and
