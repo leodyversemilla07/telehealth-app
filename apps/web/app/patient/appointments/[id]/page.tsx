@@ -471,6 +471,7 @@ export default function AppointmentDetailPage() {
         <Button
           variant="ghost"
           size="icon"
+          aria-label="Back to appointments"
           className="h-9 w-9 text-muted-foreground hover:text-foreground"
           onClick={() => router.push("/patient/appointments")}
         >

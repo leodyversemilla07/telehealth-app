@@ -173,8 +173,14 @@ export function MedicalDocumentsCard({
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label className="text-xs">File (max {DEFAULT_MB}MB)</Label>
+                <Label
+                  htmlFor={`doc-file-${appointmentId}`}
+                  className="text-xs"
+                >
+                  File (max {DEFAULT_MB}MB)
+                </Label>
                 <input
+                  id={`doc-file-${appointmentId}`}
                   ref={fileInputRef}
                   type="file"
                   accept={ACCEPT}

@@ -88,6 +88,7 @@ export default function PrescriptionDetailPage() {
         <Button
           variant="ghost"
           size="icon"
+          aria-label="Back to prescriptions"
           className="h-9 w-9 text-muted-foreground hover:text-foreground"
           onClick={() => router.push("/patient/prescriptions")}
         >
