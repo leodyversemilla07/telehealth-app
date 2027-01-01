@@ -113,6 +113,7 @@ export function NotificationsContent() {
                   checked={prefs?.[key] ?? true}
                   onCheckedChange={() => toggle(key)}
                   disabled={updateMutation.isPending}
+                  aria-label={preferenceLabels[key]}
                 />
               </div>
             ))}
@@ -146,6 +147,7 @@ export function NotificationsContent() {
                   checked={prefs?.[key] ?? key === "pushEnabled"}
                   onCheckedChange={() => toggle(key)}
                   disabled={updateMutation.isPending}
+                  aria-label={preferenceLabels[key]}
                 />
               </div>
             ))}

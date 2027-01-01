@@ -163,6 +163,7 @@ The App Router lives directly under `apps/web/app`; there is no `src/` directory
 | `/doctor/chat`                          | Real-time messaging with patients                       |
 | `/doctor/settings/profile`              | Name, email, and avatar                                 |
 | `/doctor/settings/professional`         | Specialty, bio, PRC license, and consultation fee       |
+| `/doctor/settings/privacy`              | Consent and privacy preferences                         |
 | `/doctor/settings/notifications`        | Notification preferences                                |
 | `/doctor/settings/alerts`               | Security alerts                                         |
 | `/doctor/settings/password`             | Password change                                         |
@@ -180,6 +181,7 @@ The App Router lives directly under `apps/web/app`; there is no `src/` directory
 | `/admin/reports`                | Date-range appointment and platform reports |
 | `/admin/audit-logs`             | Audit trail with filters and pagination     |
 | `/admin/settings/profile`       | Admin profile                               |
+| `/admin/settings/privacy`       | Consent and privacy preferences             |
 | `/admin/settings/notifications` | Notification preferences                    |
 | `/admin/settings/alerts`        | Security alerts                             |
 | `/admin/settings/password`      | Password change                             |
